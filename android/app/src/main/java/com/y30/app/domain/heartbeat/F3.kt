@@ -2,6 +2,7 @@ package com.y30.app.domain.heartbeat
 
 import android.content.Context
 import com.y30.app.net.ApiConfig
+import com.y30.app.net.LlmUsage
 import com.y30.app.prompt.PromptComposer
 import com.y30.app.net.LlmChatMessage
 import com.y30.app.ui.components.DebugLevel
@@ -125,7 +126,10 @@ object F3 {
                     return@withContext Verdict(null, null, "接口 $code", ok = false)
                 }
                 val text = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-                val content = json.parseToJsonElement(text).jsonObject["choices"]
+                val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+                runCatching { LlmUsage.from(root) }
+                    .getOrNull()?.let { com.y30.app.net.UsageStats.record(context, "F3", "", it) }
+                val content = root?.get("choices")
                     ?.jsonArray
                     ?.firstOrNull()?.jsonObject
                     ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull

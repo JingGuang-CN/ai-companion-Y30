@@ -361,7 +361,8 @@ class PhoneEngine(context: Context) {
             val res = PhoneLlm.stream(
                 app, buildHistory(),
                 onDelta = { d -> splitter.feed(d) },
-                control = control
+                control = control,
+                cid = cid()
             )
             if (!res.stopped) splitter.flush()
             if (res.stopped) {

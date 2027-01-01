@@ -610,7 +610,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         try {
             // 带上思考过程取回：正文照常解析，思考内容随后随消息一起落库，
             // 让聊天页能像网页端那样提供「展开思考」。
-            val llmReply = Llm.current().chatWithThought(history, control)
+            val llmReply = Llm.current().chatWithThought(history, control, cid)
             // 停止：连接已断、半截结果作废，直接走 finally 解锁，不落库、不朗读、不跑记忆。
             if (control?.isCancelled == true) {
                 DebugLogger.log(DebugLevel.INFO, "CHAT", "已停止生成：本轮回复丢弃")
