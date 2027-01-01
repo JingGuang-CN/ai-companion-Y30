@@ -1,0 +1,28 @@
+{
+  "name": "y30-desktop-next",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Y30 desktop: thin Electron shell + single Cordis runtime, everything-is-a-plugin",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "electron .",
+    "smoke": "node scripts/smoke.mjs",
+    "smoke:ui": "node scripts/ui-smoke.mjs"
+  },
+  "dependencies": {
+    "cordis": "^4.0.0-rc.15",
+    "onnxruntime-node": "^1.31.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.8.2",
+    "vite": "^8.4.4"
+  }
+}

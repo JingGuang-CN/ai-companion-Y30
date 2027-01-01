@@ -1,0 +1,11 @@
+[package]
+name = "y30-core"
+version = "0.0.1"
+edition = "2021"
+description = "Y30 所有权骨架（seams）。阶段0：Activation/RegistrationHandle/Registry/Coordinator。零依赖。"
+
+[lib]
+name = "y30_core"
+path = "src/lib.rs"
+
+# 纯 std，零依赖：不拉网络，保持骨架可离线编译、可复验。

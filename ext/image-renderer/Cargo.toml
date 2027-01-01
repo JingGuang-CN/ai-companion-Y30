@@ -1,0 +1,9 @@
+[package]
+name = "y30-image-renderer"
+version = "2.1.0"
+edition = "2021"
+description = "Y30 图片渲染引擎示例 sidecar：经 stdio NDJSON-RPC 实现 image.render / convert / thumbnail"
+
+[dependencies]
+serde_json = "1"
+image = { version = "0.25", default-features = true }

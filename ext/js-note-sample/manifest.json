@@ -1,0 +1,41 @@
+{
+  "id": "js-note-sample",
+  "name": "JS 笔记示例",
+  "version": "1.0.0",
+  "description": "JS sidecar 示例（与 image-renderer 对照）：纯 Node 脚本，经 stdio NDJSON-RPC 提供 note 日记摘录与 store 文件读写。逻辑移植自 Y10 的 store + diary-core。",
+  "author": "Y30",
+  "kind": "js",
+  "icon": "note",
+  "depends": [],
+  "provides": [
+    { "name": "note.extract", "version": "1.0" },
+    { "name": "note.append", "version": "1.0" },
+    { "name": "note.list", "version": "1.0" },
+    { "name": "store.read", "version": "1.0" },
+    { "name": "store.write", "version": "1.0" },
+    { "name": "store.list", "version": "1.0" }
+  ],
+  "permissions": [
+    { "type": "read_path",  "path": "{DATA_DIR}/js-note" },
+    { "type": "write_path", "path": "{DATA_DIR}/js-note" }
+  ],
+  "runtime": {
+    "command": "{runtime:node}",
+    "args": ["{PLUGIN_DIR}/plugin.js", "--data-dir", "{DATA_DIR}/js-note"],
+    "env": {
+      "NODE_NO_WARNINGS": "1"
+    },
+    "protocol": "2.0.0"
+  },
+  "ui": {
+    "entries": []
+  },
+  "prompts": [
+    {
+      "id": "js_note_intro",
+      "name": "JS 笔记示例介绍",
+      "kind": "system",
+      "content": "[js-note] 本插件演示 JS sidecar 形态。可用 note.extract 解析「日记...」标记，note.append 落盘，store.read/write/list 读写共享数据区文件。"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+# ---- 依赖 / 构建产物 ----
+node_modules/
+dist/
+target/
+build/
+.gradle/
+.kotlin/
+.tmp/
+__pycache__/
+*.pyc
+
+# ---- 运行时数据 / 日志 ----
+.y30-data/
+.data/
+logs/
+*.log
+*.ndjson
+*.db
+*.db-wal
+*.db-shm
+*.rs.bk
+
+# ---- 本地环境 ----
+.env
+.env.*
+local.properties
+.DS_Store
+Thumbs.db
+
+# ---- 二进制与模型（体积原因不入库，见 README「需要自备的文件」）----
+*.apk
+*.aab
+*.exe
+*.dll
+*.pyd
+*.onnx
+*.aar
+android/app/src/main/assets/sherpa-asr-zh_en/
+android/app/src/main/assets/sherpa-tts-zh_en/
+android/app/src/main/assets/vmem/onnx/
+android/app/libs/
+android/vmem/src/main/assets/vmem/onnx/

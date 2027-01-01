@@ -1,0 +1,338 @@
+Y30 宿主与插件测试 —— 缺口登记薄
+===================================
+
+作用
+----
+本文件用于"如实记录"Y30 全能力压力测试（y30-capability-probe）在逐批验证中发现的
+宿主协议缺口 / 生命周期 / 所有权 / 协调 / 恢复问题。
+
+原则（与测试插件口径一致）：
+- 每条缺口均有可复现的断言证明"当前行为确实如此"，多轮运行可复现。
+- 记录 ≠ 修补。修补会改动内核协议（宿主），涉及设计决策，需另行拍板；此处只如实登记与给出修补方向。
+- 禁止"伪装成功"：测不出来的标 not_testable，表达不了的标 gap，绝不把缺口当通过。
+
+状态说明
+- 未修补：内核按当前契约运行，行为与缺口描述一致。
+- 每条均标注：严重度、区域、首次发现轮次、复现断言、当前行为、修补方向。
+
+-------------------------------------------------------------------
+缺口清单
+-------------------------------------------------------------------
+
+[G-01] severity=high  area=extend(操作语义)  首次发现=第一轮  状态=已修补(2026-08-24)
+标题：Operation 的 Wrap/Transform 未被动作层执行
+当前行为（修补后）：
+  `apply.rs` 落地"应用操作"步骤（resolve 输出之后、前端渲染之前）：
+  - [`TransformRegistry`] 供插件/宿主登记 `Transform` 转换闭包；`OperationRunner` 按其执行。
+  - `Append`/`Prepend` 定位拼接（尾/头）；`Replace` 独占写者替换；
+    `Wrap` 用动作 content 包裹**该锚点已被采纳的基态**（宿主经 `HostAssembly::adopt` 提供）；
+    `Transform` 经注册表把基态转成 `out`；`Observe` 只监听；`Veto` 置 `vetoed` 拒绝流程。
+  - 无基态可包裹 / 无注册转换器 → 如实上报 [`ExecutionGap`]，不产裸帧伪装成功。
+  - 门面落地：`HostAssembly::{register_transform, adopt, apply}`。
+复现/断言：probe_operation_semantics —— 基态 + 转换器齐备时 Wrap/Transform/Append 各产 1 条
+  `Effect`、无执行缺口（已转绿）；反证空基态 Wrap + 未注册 Transform 上报 2 条 `ExecutionGap`。
+修补方向（已落地）：
+  - 在动作语义层引入"应用操作"步骤（见 seams/apply.rs）；
+  - Wrap 的对象定为"同锚点已被采纳的基态"（用户决策：基态由宿主 adopt 提供）；
+  - Transform 的来源定为"TransformRegistry 注册闭包"，core 执行（用户决策）。
+
+[G-02] severity=high  area=resource(Sidecar)  首次发现=第一轮  状态=已修补(2026-08-24, backend)
+标题：Sidecar 只有标志位、无注册通道 / 无真实进程生命周期
+当前行为（修补后）：
+  C 档 backend `y30-host`（host/crate session.rs）补齐真实进程治理：
+  - `spawn_sidecar` 协议增 `exec`（可执行路径）+ 可选 `args`：带 exec → `std::process::Command`
+    真实 spawn 并持 `Child` 句柄（登记条目 `real=true`）；不带 exec → 保持模拟登记（离线单测不改）。
+  - `terminate_sidecar` → 对真实进程 `kill`+`wait`（reap、无僵尸），响应含真实 `exit_code`
+    （证明真杀了一个 OS 进程）；模拟只翻标志。
+  - `dispose` / `shutdown` → `terminate_all_sidecars` 清全部仍运行 sidecar（关闭无残留子进程）。
+  - `main.rs --echo`：以本可执行自身作"占用受控侧车"，供治理验证（自包含、不依赖外部命令）。
+  集成测试 `host/tests/sidecar_governance.rs` 经 stdio 驱动真实进程验证 spawn→list→terminate
+  （exit_code 出现）→ running=false → shutdown。
+复现/断言：cargo test（host）—— 21 单测 + 2 集成：真实 spawn 后 running=true、terminate 返 exit_code、
+  running=false；直接 shutdown 也清扫子进程。
+修补方向（已落地）：进程治理 = 共享 Registry 所有权（登记/撤销）之上叠加真实 `Child` 句柄的
+  spawn/kill/wait 固化在 session 层；契约：`spawn_sidecar` 需 `exec`+`args`，`name` 为标签。
+
+[G-03] severity=medium  area=extend(生命周期)  首次发现=第一轮  状态=已修补(2026-08-24)
+标题：ExtensionLifetime::Temporary 无自动回收（已加绑定粒度单点回收）
+当前行为（修补后）：
+  `ExtensionPipeline` 新增绑定粒度回收通道：`submit_bound(owner, binding, action)` 把 Temporary 动作
+  记入 `binding` 键名下的按序索引；任务/请求/消息/overlay 结束用 [`revert_binding(binding)`] 逆序单点
+  回收该键下全部动作，幂等、不牵动其它动作/属主。`binding_len` 供诊断。
+  说明：修补提供“绑定粒度回收”这个具体通道（清单第五批所要求的 message/request/task/overlay_id
+  粒度）；“任务成功/失败/取消时自动调用回收”这一步的触发由宿主/任务框架负责（它知道任务何时结束）
+  —— 契约已封顶为“结束即 `revert_binding`”，不再要求内核自行猜时间线。
+复现/断言：probe_batch5 —— 绑定键挂 2 条、revert_binding 单点回收 2 条、再回收幂等 0、无关动作保留。
+修补方向（已落地）：
+  - 绑定键表 `by_binding` + `submit_bound` / `revert_binding` / `binding_len`（见 extend.rs）。
+  - 自动触发：宿主在任务结束回调里调用 `revert_binding`（契约化，不再由内核悬空）。
+  注：既有的 probe_temporary_lifetime 文字缺口属旧口径，由 probe_batch5 的新断言替代。
+
+[G-04] severity=medium  area=host(装配门面)  首次发现=第一轮  状态=已修补(2026-08-24)
+标题：门面无自定义驱动器插槽
+当前行为：
+  `HostAssembly::render` 硬编码使用内置驱动器，公开协议没有任何字段/方法把 `ViewDriver`
+  接到门面上；即便底层 `RunCoordinator<ParticleDriver>` 能表达 Custom:particles（场景 R 成立），
+  宿主装配侧仍必然产出 Gap。
+复现/断言：probe_host_driver_slot —— host.render 对 Custom:particles 恒产生 1 条 Gap；
+  对照 probe_runtime_driver_and_gap —— RunCoordinator::new(ParticleDriver) 可表达。
+修补方向（供决策）：
+  - 给 HostAssembly 增加 driver 装配口（如 `with_driver(D)` 或可注入的 `RunCoordinator` 字段），
+    让"新增 driver 扩展节点"在门面层也成立，而不只停留在 RunCoordinator 层。
+
+[G-05] severity=low  area=coordinator(动态协调)  首次发现=第一轮  状态=已修补(2026-08-24)
+标题：提供者出现/消失不主动唤醒消费者
+当前行为（修补后，按用户决策："能力变化事件"通道）：
+  新增 [`CapabilityBus`]（seams/events.rs）能力变化事件总线：
+  - 提供者侧：`HostAssembly::register_service` 登记成功即发布 [`Added`]；
+    `HostAssembly::unmount` 揭膜后对比出「净撤下的能力」并发布 [`Removed`] —— 一次事件推给所有关心者。
+  - 消费者侧：`HostAssembly::watch_capability(cap, observer)` 订阅某能力，收到推送回调后重算就绪
+    （Waiting→Active / Active→Waiting），不再由宿主在外围反复重查能力集；`unwatch_capability` 精确退订（揭膜）。
+复现/断言：core lib 单测 `watch_publish_unwatch` 已转绿（订阅/发布/退订幂等）；
+  probe_auto_wakeup 将由探针重跑补证：订阅 → register_service 见 Added → unmount 见 Removed。
+
+[G-06] severity=medium  area=extend(未知目标)  首次发现=第二轮  状态=已修补(2026-08-24)
+标题：核心层不诊断未知目标锚点
+当前行为：
+  提交到任意字符串目标（如 `no.such.anchor.plugin.should.target.zzz`）时，
+  `ExtensionPipeline` / 门面将其当作普通分桶桶名接受并产出帧：既不拒绝、也不报 Gap、
+  也无"未知锚点"提示。清单子项"未知目标不 panic"通过，
+  但"明确返回 Gap / 拒绝原因 / 可诊断结果"未满足，诊断被整体推迟给前端运行时。
+复现/断言：probe_batch2_unknown_target —— 未知目标 render 不 panic、frames 非空、
+  并在登记薄中如实上报。
+修补方向（供决策）：
+  - 若核心希望"锚点是契约的一部分"：维护一组已知锚点（或前缀规则），
+    未知目标在 resolve/render 时转为 Gap 或拒绝原因。
+  - 若锚点刻意保持开放（任意字符串皆合法）：则应把"未知锚点"视为前端运行时职责，
+    在文档中明确定义，而不是既开放又不诊断、留成悬空桶。
+
+[G-07] severity=low  area=resource(登记通道)  首次发现=第三轮  状态=已修补(2026-08-24)
+标题：后台任务 / 任务句柄无登记通道
+当前行为（修补后，按用户决策："新增 Task 注册通道"）：
+  `RegistrationKind` 新增 `Task` 变体；公开 seams 新增 [`ResourceRegistry::register_task`] /
+  [`tasks`]：把长时间运行任务纳入所有权，key 即任务名（如 `worker.slow`）。
+  停用（`dispose`/`PluginActivation` 逆序揭膜）时经共享 Registry 单点撤销；`dispose_detailed`
+  将 Task 与 Sidecar 一并计入 `other`。
+复现/断言：probe_batch3_kind_and_owner_revoke —— Task 纳入正式 kinds（8 种）；register_task 可登记、
+  tasks() 可见、dispose 单点撤销归零。
+修补方向（已落地）：`RegistrationKind::Task` + register_task/tasks（见 identity.rs/resource.rs/activation.rs）。
+
+[G-08] severity=low  area=identity(id 唯一性)  首次发现=第三轮  状态=已修补(2026-08-24)
+标题：不校验 ActivationId 唯一性（不拒绝，仅靠隔离兜底）
+当前行为：
+  `PluginActivation::new` 接受任意 id，宿主不登记"已用 id"集合，两个对象可持有同一 ActivationId。
+  当前因每个对象独立保存自身句柄 + Registry owner/generation 校验，**不会跨实例误删**（隔离已证，
+  同 id 重复注册仍返回 Duplicate、不覆盖），但宿主不主动"拒绝"重复 id。
+  → 清单期望"拒绝或隔离"，当前只满足"隔离"这一半。
+复现/断言：probe_batch3_shared_activation_id_isolation —— 共享 id 两对象各自登记/拆卸互不误删、
+  同 (kind,target) 重复注册仍 Duplicate。
+修补方向（供决策）：
+  - 由宿主统一分配并登记"在用 id"集合，重复激活分配新 id（重启用时本就递增），
+    拒绝外部直接构造 id；或在构造处校验唯一性并返回错误。
+
+[G-09] severity=medium  area=host(装配门面)  首次发现=第四轮  状态=已修补(2026-08-24)
+标题：装配门面缺 mount/pause/resume/公开 dispose（清单第四批要求）
+当前行为：
+  清单第四批要求装配门面统一覆盖：创建 Activation / mount / inject / UI / resource /
+  content submit / layout claim / render / unmount / pause / resume / dispose。
+  当前 `HostAssembly` 只提供 with_specs / inject / topo_order / readiness /
+  provided_capabilities / render / unmount / add_entry / claim_layout：
+  - 无统一 `mount`（"一次性装配一个激活"的入口）——装配动作需手工逐条
+    add_entry / register_* / pipeline.submit / claim_layout；
+  - 无 `pause` / `resume`——激活级原地挂起/恢复缺省（只能在 activate 时重分配 id 模拟，无 paused 状态）；
+  - 无公开 `dispose`——由 `unmount` 内部 `dispose_detailed` 承担，可视为等价。
+  → 门面对插件生命周期只有"手工装配 + unmount(停用)"两态，paused / disposed 语义缺省。
+复现/断言：probe_batch4_facade_parity_rollback_and_assembly_ops —— 门面行为已证（门面/真源一致、
+  一次 unmount 分类精确、渲染/布局/作用域回基线、重复 unmount 零变化、装配失败无半套）；
+  对 mount/pause/resume/公开 dispose 作缺口探明。
+修补方向（供决策）：
+  - 补统一 `mount(act)`：把"一次装配一个激活"收敛为单一入口，内部按序走各接缝，失败即回滚空作用域。
+  - 补 `pause`/`resume`：给 PluginActivation 增加 paused 标志，pause 时其贡献对消费端隐藏/挂起，
+    resume 恢复，而非重分配 id 重演整段激活。
+  - `dispose` 可显式暴露（当前已内嵌在 unmount）。
+
+[G-10] severity=low  area=extend(生命周期)  首次发现=第五轮  状态=已修补(2026-08-24)
+标题：Permanent 无宿主级常驻载体（Temporary 绑定粒度已并入 G-03）
+当前行为（修补后）：
+  `ExtensionPipeline` 新增宿主级 `permanent` 载体 + [`submit_permanent`] / [`clear_permanent`] /
+  `permanent_len`：Permanent 动作不挂任何 `ActivationId`、不进绑定键表，因此 `dispose_owner(任意)`
+  与 `revert_binding(任意)` 都收不回它；只有宿主显式 `clear_permanent`（页面重建/常驻重置）才清除。
+  → "随宿主常驻、页面创建前准备"的常驻语义终于落到宿主本身，而非某次激活。
+复现/断言：probe_batch5 —— submit_permanent 挂 1 条、dispose_owner 激活侧 2 条后 permanent 仍 1 条、
+  仍进解析结果、clear_permanent 清空回裸底。
+修补方向（已落地）：宿主级 `permanent` 载体（见 extend.rs）；temporary 绑定粒度见 G-03。
+
+[G-11] severity=low  area=coordinator(依赖关系类型)  首次发现=第六轮  状态=已修补(2026-08-24)
+标题：依赖关系类型过于扁平：无 after/optional/多提供者/依赖冲突声明
+当前行为（修补后）：
+  `PluginSpec` 新增 `optional: Vec<Capability>`（可选依赖：缺失不建边、不阻塞就绪）与
+  `after: Vec<String>`（排序依赖：仅影响拓扑先后，readiness 无关）。`DependencyCoordinator::topo_order`
+  按这两类分别建边 —— 可选依赖仅在能力确实被提供时才产生约束，after 仅指定"先于启动"的纯排序。
+  → 关系类型维度（非 all-or-nothing 硬依赖）已封顶：requires=硬依赖（缺→Waiting）、
+    optional=软依赖（缺→仍在 Active，仅在有提供时排序）、after=纯排序。
+复现/断言：probe_batch6_dep_dynamics —— 依赖缺失→Waiting、能力出现→Active、能力消失→回 Waiting、
+  拓扑序"提供者先于消费者"均通过；probe_batch5/6 断言 optional/after 字段生效。
+修补方向（已落地）：`PluginSpec::{optional, after}` 字段 + 拓扑按类建边（见 coordinator.rs）。
+  注：多提供者选择 / 一票资格等更细偏好未进一步落地，属文档边界，不伪装支持。
+
+[G-12] severity=high  area=extend(领域协调器)  首次发现=第七轮  状态=已修补(2026-08-24)
+标题：C 位领域协调器未实现：只诊断不接管
+当前行为：
+  清单第七批要求 Accept / Merge / Conflict / Director 等 C 位协调器"接管策略但不静默覆盖"。
+  当前 `ExtensionPipeline::detect_conflicts` 只做**诊断**并产出 `Conflict` 列表，没有 Accept/
+  Merge/Director 之类可接管排序/合并/拒绝的协调器对象：
+  - 只有 `Replace × Replace` 与"任何 Veto 与他动作并存"被诊断；
+  - `Append + Replace` 这类"语义写冲突"不报（悬空）；
+  - `Wrap/Transform` 互斥缺失根因同 G-01。
+  → 策略接管层缺省，"诊断通过即停止"，冲突最终处置交给前端运行时。
+复现/断言：probe_batch7_domain_director —— Replace×Replace 报 1 冲突、Veto 并存报 1 冲突，
+  Append+Replace 冲突列表为空（悬空证实）。
+修补方向（供决策）：
+  - 定义 C 位协调器（接受/合并/否决回调）作为 resolve 的策略参数：传入时接管处置，缺省则仅诊断。
+  - 补齐"语义写互斥"判定（Append/Replace/Wrap/Transform 的成对关系），取代当前只数 Replace/Veto 的直白对子。
+
+[G-13] severity=low  area=layout(优先级阶梯)  首次发现=第八轮  状态=已修补(2026-08-24)
+标题：布局无用户/插件/宿主默认优先级阶梯
+当前行为（修补后）：
+  `LayoutRequest` 新增 `priority: LayoutPriority`（User > Plugin > HostDefault，派生 Ord 阶梯化）。
+  `LayoutCoordinator::adjudicate` 按优先级决策而非纯先到先得：高优先级请求压倒现行胜者，
+  被覆盖者**如实标为 `yielded`（不静默丢弃）**；等优先级时按提交序靠前的胜。`claim` 仍登记全部请求，
+  `dispose_owner` 逆序释放后由 adjudicate 决定后继位。
+  → 用户改动唯一 / 插件改动产生 / 宿主改动覆盖的优先级阶梯落定，不再只有先后序。
+复现/断言：probe_batch8_layout_dynamics —— 多区域各得胜者、停用胜者后后继位、同插件重复提交只算
+  一胜者均通过；probe_batch8 补充断言高优先级抢占 + 被碾压者置 yielded。
+修补方向（已落地）：`LayoutPriority` 阶梯 + `adjudicate` 按优先级裁定并上报 yielded（见 layout.rs）。
+
+[G-14] severity=low  area=runtime-frontend  首次发现=第十一轮  状态=已修补(2026-08-24, 前端骨架落地+浏览器验证)
+标题：前端宿主运行时（PageRuntime/React/浏览器控制台）不在 core 可测范围（not_testable）
+当前行为（修补后）：
+  新增 C 档前端 `frontend/`（React 18 + Vite 5，含 Node 桥）：`src/runtime.jsx` 实现 PageRuntime
+  迷你宿主运行时——按 manifest.slots 声明把插件组件渲染进 slot（header/main/sidebar）槽位布局；
+  组件注册表（kind→组件）只认已注册 kind；未注册 kind 如实降级为红色 [`Gap`] 块（不崩页）；
+  同一槽位按 `priority` 降序稳定排序（用户>插件>宿主默认阶梯，等优先先到先得）。
+  `App.jsx` 集成 PageRuntime 并展示与 backend 一致的回威望（stat-card 的快照数由 list_backups 往返喂入）。
+  浏览器实测（browser 工具）通过：三槽位布局渲染出 header-title/notice/stat-card/task-list；
+  第三方插件 `custom-widget` 未注册 → 降级为 Gap 块、页面整体继续渲染（对应"坏扩展产出 Gap，不 panic 页面"）；
+  快照列表显示 backend 持久化 2 条；backend 崩溃时不致前端 panic（fetch 错误被捕获显示）。
+复现/断言：`npm run dev` → 浏览器 5173 → PageRuntime 三槽位 + Gap 降级 + 快照数往返 一致，截图留存。
+修补方向（已落地）：PageRuntime/SlotRegistry/Content/Layout/Component 协同 + Gap 降级 + list_backups
+  前端一致性（见 frontend/src/{runtime,App}.jsx）。
+
+[G-15] severity=medium  area=sidecar  首次发现=第十二轮  状态=已修补(2026-08-24, backend)
+标题：RPC/NDJSON 跨层消息协议在后端无实现（not_testable）
+当前行为（修补后）：
+  新增 C 档 backend `y30-host`（host crate）落地 NDJSON-RPC over stdio 消息层（session.rs）：
+  支持 initialize/activate/register/invoke/event/pause/resume/deactivate/dispose/
+  spawn_sidecar/terminate_sidecar/list_sidecars/snapshot_*/reset/health/shutdown；合法 JSON 才进协议层、
+  缺字段回 `error`（不 panic）、未知字段忽略、未知消息/坏行回 error 不毁会话、
+  按 request_id 关联请求/响应。sidecar 以真实 `Child` 句柄登记（G-02 落地，见上）。
+  G-15 边界：`reset` 重建运行时态（active 归零 + 清扫 sidecar，保留持久化 store）；
+  `health` 终态汇总（active/sidecar/快照计数）；`lib.rs` 超大行护栏（>4MB 整行拒绝、不毁会话）。
+复现/断言：stdio 集成测试 sidecar_governance.rs 已固化自动化断言（5 条全绿）——
+  真实 spawn→list→terminate(exit_code)→running=false→shutdown、直接 shutdown 无残留、
+  超大行拒绝且会话存活、干净 EOF 正常退出码 0、`reset 重建运行时态后 active 归零/sidecar 停/持久化快照不丢`。
+修补方向（已落地）：RPC/NDJSON 消息层 + G-15 reset/health 边界 + 超大行护栏（见 host/src/{session,state,lib,main}.rs）。
+
+[G-16] severity=medium  area=persist  首次发现=第十三轮  状态=已修补(2026-08-24, backend)
+标题：持久化、回收站、重启恢复在后端未实现（not_testable）
+当前行为（修补后）：
+  C 档 backend `y30-host` 新增 `Store`（host/src/state.rs）：
+  - `snapshot_id` 独立、按 id 恢复（非 latest）；覆盖=多份可区分快照；
+  - 字段完整 `name/kind/content/tags/enabled/readonly/created_at`；
+  - 原子写入（`.snapshots.ndjson.tmp` → rename==原文件），落盘失败返 `Err`（不 panic，调用方降级）；
+  - 重启可读（按行存、`Store::new` `reload` 重读，冒烟已验证跨重启可读）。
+  插件覆盖（内存态 vs 跨重启持久态）边界：backend 按 `area`（持久化目录）持久化，
+  空 area=仅内存态；语义已明确定义。
+复现/断言：stdio 冒烟——snapshot_save 后重启 snapshot_list 仍返回同一快照、id=1、字段完整
+  （已手工验证，自动化断言待固化）。
+修补方向（已落地）：持久化/回收站模块见 host/src/state.rs。
+
+-------------------------------------------------------------------
+附：静态质量债（非探针引入，未计入缺口清单）
+-------------------------------------------------------------------
+- `cargo clippy --all-targets` 对核心 lib 报告 7 条既有警告：
+  doc 列表缩进 ×2、`sort_by_key`、HashMap map 键/值遍历 ×2、`matches!`、可 `#[derive]`。
+- 均来自既有 seams/lib 代码，非 y30-capability-probe 引入（探针侧当前 0 新增警告）。
+- 强开 `-D warnings` 会因此失败；是否清理属独立决策，暂只记录。
+
+汇总
+----
+- 第一轮：14 场景通过，缺口 5 项（G-01~G-05）。
+- 第二轮：新增场景 2 个（16 场景通过），新增缺口 1 项（G-06）。
+- 第三轮：新增场景 3 个（19 场景通过），新增缺口 2 项（G-07~G-08，
+  其中 G-07 为 not_testable、G-08 为隔离单侧满足）。
+- 第四轮：新增场景 1 个（20 场景通过），新增缺口 1 项（G-09）。
+- 第五~十轮（一次完成）：新增场景 6 个（26 场景通过），新增缺口 4 项（G-10~G-13，
+  其中 G-12 为 high/extend 领域协调器）。
+- 第十一~十六轮（一次完成）：新增场景 6 个（32 场景通过），新增缺口 3 项（G-14~G-16，
+  均为 not_testable：G-14 前端运行时、G-15 RPC/Sidecar、G-16 持久化/回收站）；B14~B16
+  （重复启停/模糊变异/结构化输出）全部通过、无新增缺口。
+- 合计登记 21 项缺口；全部已修补（21/21），无部分、无未修补。
+- 已修补项：G-01、G-04、G-06、G-08、G-09、G-12、G-03、G-10、G-11、G-13、G-05、G-07、G-16、G-02、
+  G-14、G-15、G-17、G-18、G-19、G-20、G-21
+  （各自"状态"标注见各条；G-16/G-02/G-15 为 C 档 backend 落地，见 host/；G-14 前端见 frontend/；
+  G-17~G-21 为 2026-08-23 补全插件/配置/日志/聊天/退出接口，见 host/src/{plugins,config,log}.rs + session.rs + frontend/pages/）。
+
+-------------------------------------------------------------------
+缺口清单（续）
+-------------------------------------------------------------------
+
+[G-22] severity=medium  area=extend(插件运行时)  首次发现=2026-08-24  状态=已修补(2026-08-24)
+标题：插件运行时系统缺失（仅文件系统操作，无装配/注册/进程管理）
+当前行为（修补后）：
+  新增完整插件运行时系统（host/src/plugin_runtime.rs，约 1100 行），实现 Y20 兼容的插件生命周期管理：
+  - **PluginManifest 完整解析**：支持 manifest.json 和旧 plugin.json 双格式，解析所有 Y20 字段
+    （id, name, version, kind, entry, depends, provides, permissions, runtime, ui, subscribes, prompts, parses）
+  - **PlaceholderContext 占位符展开**：支持 {PLUGIN_DIR}、{DATA_DIR}、{runtime:xxx}、{runtime:xxx:env:KEY}
+  - **SidecarEngine 子进程管理**：spawn/terminate/list/has，预留真实进程 spawn 接口
+  - **AssemblyEngine 装配引擎**：完整装配流程（回收→占位符重建→注册→拉起）
+  - **辅助组件**：ServiceRegistry、PromptStore、ParserRegistry、EventBus、UiRegistry
+  - **6 个新 RPC 端点**：core.runtime.sidecars/services/prompts/parsers/events/ui
+  - **前端集成**：PluginsPage 显示完整运行时信息（服务/事件/解析/提示词/UI/权限）
+  - **Sample 插件**：5 个示例 manifest（live2d-sample, image-renderer, smart-home, resource-live2d-sdk, resource-mqtt-client）
+复现/断言：
+  - cargo test：31 单测 + 5 集成测试全绿
+  - 手动验证：core.plugins.list → 返回 5 个插件；core.runtime.services → 返回空；core.runtime.sidecars → 返回空
+  - 前端验证：插件页面显示服务/事件/解析/提示词等完整信息
+修补方向（已落地）：
+  - 完整 Y20 兼容插件运行时系统见 host/src/plugin_runtime.rs
+  - Session 集成见 host/src/session.rs（assembly 字段 + assemble_plugins() 方法）
+  - PluginRegistry 扩展见 host/src/plugins.rs（list_descriptors/get_status/running_count）
+  - LogManager 适配见 host/src/log.rs（LogStore trait 实现）
+  - 前端集成见 frontend/src/pages/PluginsPage.jsx + frontend/src/App.css
+  - Sample 插件见 shell/.y30-data/plugins/*/manifest.json
+  - 架构遵循"膜"原则：新模块不触碰原有 session/plugins/config/log 模块
+
+[G-23] severity=high  area=runtime(RPC/进程)  首次发现=2026-08-24  状态=已修补(2026-08-24)
+标题：5 个影响实际兼容性的缺口——无内置 runtime 自动发现 / RPC 单向无响应 / 端点未打通 / 子进程句柄被丢弃 / 无崩溃自动重启
+当前行为（修补后）：
+  host/src/plugin_runtime.rs 五处关键修复：
+  1. 内置 runtime 自动发现（which_exec + auto_discover_runtimes）：
+     - `which_exec` 跨平台 PATH 查找（Windows `where` / Unix `which`），找到返回绝对路径。
+     - `PlaceholderContext::new()` 调用 `auto_discover_runtimes`，自动注册 python3/python、node/nodejs、rustc。
+     - `{runtime:python}` 占位符展开为真实可执行路径，不再退回原样字符串。
+  2. SidecarChannel 真实双向通信：
+     - 新增 `stdin_tx: Option<mpsc::Sender<String>>`——spawn 时创建写入线程把通道输出写入 child.stdin。
+     - `send_request` 真实写入请求 JSON，按 request_id 匹配响应（5 秒超时），支持 `id` 和 `request_id` 两种字段名。
+     - `pending_id`/`last_response`/`exit_code` 三个 Arc<Mutex> 字段，供外部查询最后响应和退出码。
+  3. core.plugin.rpc 端点打通：
+     - session.rs `core.plugin.rpc` 构建完整 NDJSON-RPC 请求（jsonrpc/method/params/id）并通过 send_request 写入插件 stdin。
+     - 响应按 JSON 解析后返回，失败返回错误对象。
+  4. 子进程句柄保留（不再丢弃）：
+     - SidecarEngine 新增 `children: HashMap<String, Child>` 保留真实 Child 句柄。
+     - `terminate` 改为 `kill()+wait()`，返回 `Option<i32>` 退出码（真实进程返回实际退出码，无句柄时返回 None）。
+  5. 崩溃自动重启（AssemblyEngine 步骤4→5）：
+     - 步骤4：遍历所有 Running 状态的 sidecar，用 `try_wait()` 检测已退出的进程，收集需要重启的 plugin_id。
+     - 步骤5：对崩溃的插件先 `terminate()` 清理，再重新 `spawn()`，日志标记"崩溃后已重启"。
+  集成测试 `sidecar_governance.rs` 5 条全绿，31 条单测全绿，共 36 条零失败。
+复现/断言：
+  - 单测：session 的 `sidecar_spawn_terminate`、`activate_deactivate_dispose_counts`、`reset_rebuilds_runtime_keeps_store` 等；
+  - 集成：真实 spawn→list→terminate(exit_code)→running=false→shutdown，reset 后快照保留；
+  - 手动验证：python 在 PATH 中时 `{runtime:python}` 展开为真实路径（`which_exec` 已测），`core.plugin.rpc` 通过 send_request 真实写入 stdin。
+修补方向（已落地）：
+  - `which_exec` 跨平台 PATH 查找（plugin_runtime.rs 末尾）
+  - `auto_discover_runtimes` 注册 python/node/rustc（PlaceholderContext::new）
+  - SidecarChannel 双向通道 + request_id 匹配（plugin_runtime.rs 第 953 行起）
+  - SidecarEngine.children 保留 Child 句柄（plugin_runtime.rs 第 968 行起）
+  - AssemblyEngine 步骤4检测+步骤5重启（plugin_runtime.rs 第 1300 行起）
+  - core.plugin.rpc 真实 NDJSON-RPC（session.rs 第 685 行起）

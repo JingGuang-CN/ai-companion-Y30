@@ -1,0 +1,5 @@
+{
+  "name": "@y30/ui-bridge",
+  "version": "0.1.0",
+  "description": "UI 桥：提供 theme（CSS 变量）与 ui（页面目标节点注册）两个服务"
+}

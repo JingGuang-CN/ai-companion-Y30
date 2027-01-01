@@ -1,0 +1,5 @@
+{
+  "name": "@y30/vector-memory",
+  "version": "0.1.0",
+  "description": "向量记忆：bge-small-zh 本地嵌入（512 维）+ 三态衰减 + 命中加权 + 对话注入（对齐安卓 vmem）"
+}

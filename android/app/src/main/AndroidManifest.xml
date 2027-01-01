@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 高权限桥接（均需用户在系统内手动授权） -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+
+    <!-- 心跳主动触达/语音：运行时或特殊授权 -->
+    <!-- Android 13+ 通知须运行时申请；心跳前台服务需依赖它显示常驻通知 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 未来语音输入（麦克风），Android 6+ 运行时申请 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 心跳续命：引导加入电池优化白名单（特殊 appop，走系统页） -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- AI 自写常驻脚本：keepAwake(true) 需要持有唤醒锁，防止长任务中途息屏 -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- 脚本强提醒的震动 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 心跳前台服务 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Android 14+ 前台服务必须声明具体类型对应的权限（本项目用 specialUse：常驻 AI 助手） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- 开机自启动（自动自启/关联启动在部分 ROM 属厂商开关，清单声明保证开机广播可收） -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 创建桌面快捷方式（普通权限，自动授予） -->
+    <uses-permission android:name="android.permission.INSTALL_SHORTCUT" />
+    <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
+    <!-- WiFi 控制与网络状态（普通权限，自动授予） -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 读取安装的应用列表（普通权限，设置页「辅助·权限」展示） -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
+    <!-- 数据类"普通权限"（危险级，运行时逐项弹窗，用户授权后 AI 方可读取相关数据） -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_MMS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <!-- 修改应用设置（安全特权，需在系统「修改系统设置」手动开启） -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- 使用情况访问（安全特权，需在系统「使用情况访问权限」手动开启） -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+
+    <!-- 声明对向量记忆副包 com.y30.vmem 的可见性（Android 11+ 包可见性过滤，
+         否则 bindService 解析不到该服务，AIDL 绑定返回 false）。
+         两种声明都要：<package> 解决显式 ComponentName 绑定的可见性；
+         <intent> 覆盖隐式解析。 -->
+    <queries>
+        <package android:name="com.y30.vmem" />
+        <intent>
+            <action android:name="com.y30.vmem.IMemoryService" />
+        </intent>
+        <!-- 同理：声明对 Shizuku（moe.shizuku.privileged.api）的可见性，
+             否则 getPackageInfo 会误报「未安装」，Shizuku 桥的探测与授权全部失效。 -->
+        <package android:name="moe.shizuku.privileged.api" />
+    </queries>
+
+    <application
+        android:name=".Y30App"
+        android:label="Y30"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:allowBackup="true"
+        android:usesCleartextTraffic="true"
+        android:theme="@style/Theme.Y30">
+
+        <!-- Shizuku SDK 的兼容 provider：由 dev.rikka.shizuku:provider 的 manifest 合并提供，
+             但需要显式声明 authorities，否则合并时缺少参数会导致安装期校验失败。 -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <!-- 测试用：向量记忆批量填充（adb broadcast 触发，见 SeedMemoryReceiver） -->
+        <receiver
+            android:name=".test.SeedMemoryReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.y30.app.SEED_MEMORY" />
+            </intent-filter>
+        </receiver>
+        <!-- 导入用：把一批历史对话原样写进 messages 表（adb broadcast 触发，见 ImportMessagesReceiver） -->
+        <receiver
+            android:name=".test.ImportMessagesReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.y30.app.IMPORT_MESSAGES" />
+            </intent-filter>
+        </receiver>
+        <!-- 测试用：召回探针（adb broadcast 触发，见 RecallProbeReceiver） -->
+        <receiver
+            android:name=".test.RecallProbeReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.y30.app.RECALL_PROBE" />
+            </intent-filter>
+        </receiver>
+        <!-- 测试用：语音识别自检（adb broadcast 触发，见 SttProbeReceiver） -->
+        <receiver
+            android:name=".test.SttProbeReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.y30.app.STT_PROBE" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 常驻前台服务：只负责"进程活着 + 一条静音常驻通知"，降低被省电策略回收的概率。
+             类型 specialUse 是"常驻 AI 助手"这一用途的合法归类。 -->
+        <service
+            android:name=".service.Y30ForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="persistent_ai_companion" />
+        </service>
+
+        <!-- 开机自启：BOOT_COMPLETED 是系统受保护广播，导出不会带来伪造风险。
+             QUICKBOOT_POWERON 是部分 ROM（OPPO/小米等）的快速开机广播，一并接收以提高自启命中率。 -->
+        <receiver
+            android:name=".service.Y30BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 无障碍服务：AI 操作手机的核心。用户需在系统「无障碍」中开启。 -->
+        <service
+            android:name=".service.Y30AccessibilityService"
+            android:exported="false"
+            android:label="Y30 无障碍操作"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <!-- 通知监听：记录"谁来找我了"（微信/QQ 等 IM 消息到达时捕获通知标题与正文）。
+             需用户在系统「通知使用权 / 通知访问」中手动开启；服务只读系统通知栏、
+             不读聊天数据库、不自动回复。捕获逻辑另受 App 内开关约束（NotifCapturePrefs）。 -->
+        <service
+            android:name=".service.Y30NotifListener"
+            android:exported="false"
+            android:label="Y30 消息助手"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.default_filter_types"
+                android:value="conversations|alerting|ongoing|silent" />
+        </service>
+    </application>
+</manifest>

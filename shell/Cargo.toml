@@ -1,0 +1,19 @@
+[package]
+name = "y30-shell"
+version = "0.1.1"
+edition = "2021"
+description = "Y30 Tauri desktop shell：spawn y30-host 子进程，转发 NDJSON-RPC"
+license = "MIT"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+dirs = "6"

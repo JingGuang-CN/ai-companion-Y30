@@ -1,0 +1,16 @@
+# Gradle 构建产物（不要进仓库：单次 assembleDebug 就有 3G+）
+build/
+app/build/
+.gradle/
+local.properties
+
+# 编译中间物
+*.apk
+*.aab
+*.dex
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 本地诊断脚本产生的截图/日志（仓库根已忽略 *.log，这里补截图）
+*.png.tmp

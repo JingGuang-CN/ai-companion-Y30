@@ -1,0 +1,24 @@
+{
+  "id": "com.y30.health.audit",
+  "name": "健康体检 (Path/Read Audit)",
+  "version": "1.0.0",
+  "description": "读取宿主全程日志(app.ndjson)，自动判断插件文件读取成功与路径/读取错误，输出体检报告。",
+  "author": "Y30",
+  "kind": "python",
+  "depends": [],
+  "runtime": {
+    "command": "{runtime:python}",
+    "args": ["{PLUGIN_DIR}/audit.py", "{DATA_DIR}"]
+  },
+  "subscribes": [
+    { "topic": "core.session.start", "method": "on_session_start" }
+  ],
+  "prompts": [
+    {
+      "id": "health_audit_intro",
+      "name": "健康体检说明",
+      "kind": "system",
+      "content": "[health-audit] 调用 audit.run 可读取宿主全程日志并返回体检报告：healthy、插件清单读取成功列表、路径/读取错误列表、ERROR/WARN 列表。"
+    }
+  ]
+}
