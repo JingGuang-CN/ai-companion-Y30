@@ -13,6 +13,9 @@ import com.y30.app.data.ConversationPrefs
 import com.y30.app.data.ConversationProfile
 import com.y30.app.data.ImageRef
 import com.y30.app.data.ImageRefs
+import com.y30.app.data.ImageWindow
+import com.y30.app.data.refs
+import java.io.File
 import com.y30.app.data.ImageSeq
 import com.y30.app.data.Message
 import com.y30.app.data.Y30Database
@@ -376,9 +379,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         // F3 只用这一条消息独立判断日型；纯图片没有文字可判，直接跳过。
         if (text.isNotBlank()) maybeRunF3(text)
 
-        // 3) 首看：每张图取一段 ≤100 字速览，作为以后「认图」的索引。
-        //    它不是原图、也不替代用户意图；细节由主 AI 之后带自己的指令用 inspect_image 复查。
-        if (refs.isNotEmpty()) {
+        // 3) 首看速览：视觉模型通道。直通模式（主模型多模态）下跳过——
+        //    模型当场看图作答，图注由 <cap> 解析回填（见 respond），不再烧视觉额度。
+        if (refs.isNotEmpty() && !ApiConfig.load(getApplication()).mainMultimodal()) {
             if (ApiConfig.load(getApplication()).visionUsable()) {
                 // 3 张一批并发：9 张图串行会等太久，一次全发又容易打满连接。
                 for (batch in refs.chunked(3)) {
@@ -490,7 +493,36 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         // 图片消息发给模型的是「用户原话 + 每张图的编号/速览/复查结论」，不是旧版那种
         // 把识别简介写死在 text 里、用户自己打的字反而被覆盖的形态。
         val allMessages = dao.getByConversation(cid)
-        val convo = allMessages.map { LlmChatMessage(it.role, it.llmText()) }
+        // 图片直通：多模态开关开启时，带图用户消息按活跃窗口决定「内联原图」还是「撤场占位」。
+        // 逐张判定（同一条消息可能一部分内联、一部分已撤）；窗口规则见 ImageWindow（3 轮）。
+        // 注意：TokenScheduler 的 token 估算按文本算，不含图片本体——发图当轮的上下文
+        // 实际占用会比估算大一截，仪表盘的 prompt_tokens 是准确值。
+        val multimodal = ApiConfig.load(getApplication()).mainMultimodal()
+        val userTotal = allMessages.count { it.isUser }
+        val lastUserId = allMessages.lastOrNull { it.isUser }?.id
+        var userSeen = 0
+        val convo = allMessages.map { m ->
+            if (!m.isUser) return@map LlmChatMessage(m.role, m.llmText())
+            userSeen++
+            val refs = m.refs()
+            if (!multimodal || refs.isEmpty()) return@map LlmChatMessage(m.role, m.llmText())
+            val after = userTotal - userSeen
+            val inline = refs.filter { r ->
+                r.no > 0 && File(r.path).exists() &&
+                    ImageWindow.isInline(after, ImageWindow.recallAt(getApplication(), cid, r.no), userTotal)
+            }
+            val evicted = refs.filter { it !in inline }
+            val sb = StringBuilder(m.text)
+            inline.forEach { sb.append('\n').append(ImageWindow.inlineMark(it.no)) }
+            evicted.forEach { sb.append('\n').append(ImageWindow.evictedMark(it.no)) }
+            val imgs = inline.mapNotNull { r ->
+                ImageStore.toJpegBase64(r.path)?.let { b64 -> "data:image/jpeg;base64,$b64" }
+            }
+            // 图注指令只挂在「本轮刚发出、且仍有内联图」的用户消息上；不入库，
+            // 随图片内联/撤场一起出现/消失，前缀断点与撤场重合，不产生额外缓存失效。
+            if (m.id == lastUserId && imgs.isNotEmpty()) sb.append(ImageWindow.CAP_INSTRUCTION)
+            LlmChatMessage(m.role, sb.toString(), imgs)
+        }
         // token 调度：锚定窗口（见 TokenScheduler）。旧实现每轮 takeLast(N)：对话一过 N 条，
         // 窗口头每轮挪一条 → 请求前缀每轮从头变一次 → 服务端前缀缓存整段作废（未命中单价约
         // 为命中的 10 倍），用量图才会一轮一轮地起伏。现在窗口只在真正超限时才成块腾挪。
@@ -675,9 +707,37 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             // 剥离模型自产的"推理/思考"包裹标签（<thinking>/<reasoning>/<思考> 等），防止思考过程渗入展示/语音。
             val replyNoThink = stripReasoning(machineReply)
 
+            // 直通模式图注：<cap> 解析 → 存图片索引 → 从正文剥离。不渲染、不进历史
+            // （图片本体已在历史里，图注只负责喂图片索引，见 ImageWindow 设计说明）。
+            // 解析发生在语音提取之前：图注不该被念出来。
+            var replyForVoice = replyNoThink
+            if (ApiConfig.load(getApplication()).mainMultimodal()) {
+                val (stripped, caps) = ImageWindow.extractCaps(replyNoThink)
+                if (caps.isNotEmpty()) {
+                    replyForVoice = stripped
+                    // 归属：本轮带图的最新一条用户消息；no 缺省（或对不上号）时应用到该消息全部图片
+                    val target = dao.getByConversation(cid)
+                        .lastOrNull { it.isUser && !it.imageRefs.isNullOrBlank() }
+                    if (target != null) {
+                        val nos = target.refs().map { it.no }.toSet()
+                        var refs = target.refs()
+                        for ((no0, cap) in caps) {
+                            val targets = if (no0 in nos) listOf(no0) else nos
+                            for (no1 in targets) refs = ImageRefs.withCaption(refs, no1, cap)
+                        }
+                        dao.updateImageRefs(target.id, ImageRefs.encode(refs))
+                        DebugLogger.log(
+                            DebugLevel.INFO, "VISION",
+                            "图注已存（${caps.size} 条，正文已剥离）：" +
+                                caps.joinToString("；") { "图#${it.first} ${it.second.take(30)}" }
+                        )
+                    }
+                }
+            }
+
             // 语音标签：兼容 <tts>…</tts> 及其变体（[tts]、【语音】、<voice> 等，大小写不敏感、
             // 漏写闭合也算），由 SpokenPhrase 统一认领并从展示正文剥离，不再只认一种写法。
-            val (reply, ttsContents) = SpokenPhrase.extract(replyNoThink)
+            val (reply, ttsContents) = SpokenPhrase.extract(replyForVoice)
 
             // 意图刻录：%W^陈述^W% → 写入记忆并从展示中剔除
             val anchors = MemorySummarizer.findAnchors(reply)

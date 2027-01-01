@@ -39,7 +39,9 @@ data class ApiSettings(
     val visionBaseUrl: String = "",
     val visionApiKey: String = "",
     val visionModel: String = "",
-    val visionEnabled: Boolean = false
+    val visionEnabled: Boolean = false,
+    /** 主模型多模态（图片直通）：开 = 图片直接内联进主请求，关 = 走视觉模型描述代理。 */
+    val multimodalEnabled: Boolean = false
 ) {
     /** 是否足以发起一次真实请求。 */
     fun usable(): Boolean = enabled && baseUrl.isNotBlank() && apiKey.isNotBlank() && model.isNotBlank()
@@ -47,6 +49,9 @@ data class ApiSettings(
     /** 图片识别是否配置完整（开关打开且地址/Key/模型名都填了）。 */
     fun visionUsable(): Boolean =
         visionEnabled && visionBaseUrl.isNotBlank() && visionApiKey.isNotBlank() && visionModel.isNotBlank()
+
+    /** 图片直通是否生效：多模态开关打开且主配置可用。 */
+    fun mainMultimodal(): Boolean = multimodalEnabled && usable()
 }
 
 /**
@@ -74,6 +79,9 @@ object ApiConfig {
             visionModel = ProfileOverrides.api(context, "vision_model", p.getString("vision_model", "") ?: ""),
             visionEnabled = ProfileOverrides.apiBool(
                 context, "vision_enabled", p.getBoolean("vision_enabled", false)
+            ),
+            multimodalEnabled = ProfileOverrides.apiBool(
+                context, "main_multimodal", p.getBoolean("main_multimodal", false)
             )
         )
     }
@@ -88,6 +96,7 @@ object ApiConfig {
             .putString("vision_api_key", s.visionApiKey.trim())
             .putString("vision_model", s.visionModel.trim())
             .putBoolean("vision_enabled", s.visionEnabled)
+            .putBoolean("main_multimodal", s.multimodalEnabled)
             .apply()
         apply(context)
     }
@@ -239,12 +248,28 @@ class OpenAiCompatLlmClient(
         }
         for (i in from until history.size) {
             val m = history[i]
-            msgs.add(buildJsonObject {
+            // 图片直通：带图消息序列化成 content 数组（文本 + image_url 列表）；
+            // 纯文本消息保持原样——一字不变，前缀缓存才不会白白失效。
+            msgs.add(if (m.images.isEmpty()) buildJsonObject {
                 put("role", m.role)
                 put("content", m.content)
                 // 带 tools 时，历史里每条 assistant 消息都必须带 reasoning_content，否则 400。
                 // 真实推理内容没有留存（只存了 role+content），故补占位串 —— 理由见 REASONING_PLACEHOLDER。
                 if (toolRunner != null && m.role == "assistant") put("reasoning_content", REASONING_PLACEHOLDER)
+            } else buildJsonObject {
+                put("role", m.role)
+                put("content", buildJsonArray {
+                    add(buildJsonObject {
+                        put("type", "text")
+                        put("text", m.content)
+                    })
+                    m.images.forEach { url ->
+                        add(buildJsonObject {
+                            put("type", "image_url")
+                            put("image_url", buildJsonObject { put("url", url) })
+                        })
+                    }
+                })
             })
         }
 
@@ -359,8 +384,37 @@ class OpenAiCompatLlmClient(
                     msgs.add(buildJsonObject {
                         put("role", "tool")
                         put("tool_call_id", callId)
-                        put("content", toolRunner.execute(fnName, fnArgs))
+                        put("content", toolRunner.execute(fnName, fnArgs, cid))
                     })
+                    // 图片直通：view_image 调取的原图以 user 消息附在工具结果之后。
+                    // OpenAI 兼容协议的 tool 结果只支持纯文本，图片塞 tool role 是各家参差的
+                    // 灰色地带；追加 user 消息是合法排列，多模态端点都认。图片在请求尾部，
+                    // 不碰前缀，缓存不受影响。
+                    if (fnName == com.y30.app.tools.ToolRunner.VIEW_IMAGE) {
+                        val no = runCatching {
+                            Json.parseToJsonElement(fnArgs).jsonObject["no"]
+                                ?.jsonPrimitive?.contentOrNull?.trim()?.toIntOrNull()
+                        }.getOrNull() ?: 0
+                        val path = toolRunner.imagePathByNo(no)
+                        val b64 = path?.let { com.y30.app.data.ImageStore.toJpegBase64(it) }
+                        if (b64 != null) {
+                            msgs.add(buildJsonObject {
+                                put("role", "user")
+                                put("content", buildJsonArray {
+                                    add(buildJsonObject {
+                                        put("type", "text")
+                                        put("text", "[已调取图 #$no 原图，可直接看图作答]")
+                                    })
+                                    add(buildJsonObject {
+                                        put("type", "image_url")
+                                        put("image_url", buildJsonObject {
+                                            put("url", "data:image/jpeg;base64,$b64")
+                                        })
+                                    })
+                                })
+                            })
+                        }
+                    }
                 }
                 // 工具结果已回填，不 return，让 while 再要一轮（新一轮重新计时，不累计）
             } else {

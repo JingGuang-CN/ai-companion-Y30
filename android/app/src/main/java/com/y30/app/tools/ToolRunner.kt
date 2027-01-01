@@ -5,6 +5,7 @@ import com.y30.app.data.BuiltinPrompts
 import com.y30.app.data.ConversationPrefs
 import com.y30.app.data.ImageRef
 import com.y30.app.data.ImageRefs
+import com.y30.app.data.ImageWindow
 import com.y30.app.data.Message
 import com.y30.app.data.ScriptEntity
 import com.y30.app.data.ScriptLogEntity
@@ -92,6 +93,7 @@ class ToolRunner(private val context: Context) {
         // 图片：按编号查索引 / 带主 AI 自写的识别指令重看原图
         const val LIST_IMAGES = "list_images"
         const val INSPECT_IMAGE = "inspect_image"
+        const val VIEW_IMAGE = "view_image"
 
         @Volatile private var suChecked = false
         @Volatile private var hasSu = false
@@ -423,7 +425,38 @@ class ToolRunner(private val context: Context) {
         )
     )
 
-    val tools: List<Y30Tool> get() = tools0
+    /**
+     * 对模型暴露的工具集。
+     * 图片直通（主模型多模态）开启时：inspect_image（借道视觉模型复查）换成 view_image
+     * （直接调取原图内联），两套机制按开关二选一，不同时注册让模型犯选择困难。
+     */
+    val tools: List<Y30Tool> get() {
+        return if (com.y30.app.net.ApiConfig.load(context).mainMultimodal()) {
+            tools0.filter { it.name != INSPECT_IMAGE } + listOf(viewImageTool())
+        } else {
+            tools0
+        }
+    }
+
+    /** view_image 工具定义：只在直通模式注册。 */
+    private fun viewImageTool() = Y30Tool(
+        name = VIEW_IMAGE,
+        displayName = "调取图片",
+        description = "调取一张已撤出上下文的用户发过的图片原图重看。图片索引里有编号与画面概括；" +
+            "需要看原图细节（文字、颜色、布局）时按编号调用。调取后图片重新活跃 3 轮，" +
+            "期间可直接看图作答，无需反复调用。",
+        params = listOf("no" to "图片编号（整数，来自图片索引，如 7）")
+    )
+
+    /** 按编号找原图路径（不做调取记账，仅供请求层内联图片用）；找不到返回 null。 */
+    suspend fun imagePathByNo(no: Int): String? {
+        if (no <= 0) return null
+        val cid = ConversationPrefs.currentId(context)
+        val ref = messageDao().getByConversation(cid)
+            .flatMap { it.refs() }.firstOrNull { it.no == no }
+            ?: return null
+        return ref.path.takeIf { java.io.File(it).exists() }
+    }
 
     /**
      * 供模型层注入 system prompt 的会话系统消息，含当前日期。文案可在「设置 → 提示词 → 内置提示词 → 工具层」改写。
@@ -447,8 +480,9 @@ class ToolRunner(private val context: Context) {
 
     /**
      * 执行一次工具调用。无论成功失败都会记录到 tool_calls，便于「调用审查」页审计。
+     * [cid] 供图片工具定位对话（直通模式的调取记账按对话隔离）；缺省回落当前对话。
      */
-    suspend fun execute(toolName: String, argumentsJson: String): String {
+    suspend fun execute(toolName: String, argumentsJson: String, cid: String = ""): String {
         val tool = tools.find { it.name == toolName }
         val input = argumentsJson.take(maxOut())
         // 按对话的应用内权限白名单（不是 Android 系统授权状态）：未设置 = 全部放行。
@@ -510,6 +544,7 @@ class ToolRunner(private val context: Context) {
                 STOP_ALL_SCRIPTS -> { ScriptRuntime.stopAll(); "已停用全部常驻脚本，唤醒锁已释放。" }
                 LIST_IMAGES -> listImages(argumentsJson)
                 INSPECT_IMAGE -> inspectImage(argumentsJson)
+                VIEW_IMAGE -> viewImage(argumentsJson, cid)
                 else -> "（未知工具：$toolName）"
             }
             runCatching {
@@ -531,9 +566,27 @@ class ToolRunner(private val context: Context) {
     // 真要严格隔离需要把 cid 从 LlmClient 一路透传，收益不抵改动面，这里如实标注。
     private fun messageDao() = Y30Database.get(context).messageDao()
 
-    private suspend fun imageGroups(): List<Pair<Message, List<ImageRef>>> {
-        val cid = ConversationPrefs.currentId(context)
-        return messageDao().getByConversation(cid).mapNotNull { m ->
+    /**
+     * 直通模式：调取一张原图。本方法只负责「标记重新活跃 + 返回说明文字」，
+     * 原图本体由请求层（ApiClient）附在工具结果之后的 user 消息里——
+     * tool role 按协议只支持纯文本，图片走 user 消息是所有多模态端点都认的排列。
+     */
+    private suspend fun viewImage(json: String, cid: String): String {
+        val no = arg(json, "no").trim().toIntOrNull()
+            ?: return "（缺少图片编号：先从图片索引里认出编号再调用，不要猜）"
+        val ref = imageGroups(cid).flatMap { it.second }.firstOrNull { it.no == no }
+            ?: return "#$no：没有这个编号的图片（可用 list_images 查全部编号）"
+        if (!java.io.File(ref.path).exists()) return "#$no：原图文件已不存在，无法调取"
+        // 调取即重新活跃：记录当前用户消息总数，接下来 ACTIVE_ROUNDS 轮该图保持内联
+        val cid2 = cid.ifBlank { ConversationPrefs.currentId(context) }
+        val userCount = messageDao().getByConversation(cid2).count { it.isUser }
+        ImageWindow.markRecalled(context, cid2, no, userCount)
+        return "图 #$no 原图已附在随后的消息里，可直接看图作答；本轮起重新活跃 ${ImageWindow.ACTIVE_ROUNDS} 轮。"
+    }
+
+    private suspend fun imageGroups(cid: String = ""): List<Pair<Message, List<ImageRef>>> {
+        val cid2 = cid.ifBlank { ConversationPrefs.currentId(context) }
+        return messageDao().getByConversation(cid2).mapNotNull { m ->
             val refs = m.refs()
             if (refs.isEmpty()) null else m to refs
         }
