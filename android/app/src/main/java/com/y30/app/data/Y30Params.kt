@@ -87,6 +87,11 @@ object Y30Params {
         title = "流式接收回复", def = 1f, min = 0f, max = 1f,
         hint = "开启后 AI 的回复是「边生成边传回来」的：只要数据还在源源不断到达，就证明 AI 还活着，永远不会因为「总耗时长」被判超时——这是判断 AI 存活的关键。关闭则退化成「等整段回复一次性返回」，此时 AI 思考多久就等于静默多久，容易被误判成超时。个别中转不支持流式时会自动回退到非流式。"
     )
+    val STREAM_USAGE = ParamSpec(
+        key = "stream_usage", group = "模型对话", kind = Kind.BOOL,
+        title = "流式请求携带用量统计", def = 1f, min = 0f, max = 1f,
+        hint = "开启后流式请求会附带 stream_options.include_usage=true，服务端在最后一个数据块返回本次的 token 用量（上下文大小 / 缓存命中 / 输出量），「Token 仪表盘」靠它记账。DeepSeek 官方接口与多数 OpenAI 兼容服务都支持；个别中转不认识这个字段会报错，此时关掉即可（仪表盘随之没有新数据，不影响聊天）。"
+    )
     val HTTP_READ_TIMEOUT_SEC = ParamSpec(
         key = "http_read_timeout_sec", group = "模型对话", kind = Kind.INT,
         title = "单轮静默上限（超时判定）", def = 90f, min = 5f, max = 600f, unit = "秒",
@@ -308,7 +313,7 @@ object Y30Params {
 
     /** 全部参数（顺序即 UI 展示顺序）。 */
     val all: List<ParamSpec> = listOf(
-        TOOL_ROUNDS, MODEL_MAX_TOKENS, TEMPERATURE, HISTORY_MESSAGES, CONTEXT_BUDGET_TOKENS, STREAM_MODE, THINKING_LEVEL,
+        TOOL_ROUNDS, MODEL_MAX_TOKENS, TEMPERATURE, HISTORY_MESSAGES, CONTEXT_BUDGET_TOKENS, STREAM_MODE, STREAM_USAGE, THINKING_LEVEL,
         HTTP_CONNECT_TIMEOUT_SEC, HTTP_READ_TIMEOUT_SEC,
         TOOL_OUTPUT_CHARS, CMD_TIMEOUT_SEC,
         DATA_LIMIT, DATA_ITEM_CHARS, SCREEN_MAX_NODES, SCREEN_MAX_DEPTH,

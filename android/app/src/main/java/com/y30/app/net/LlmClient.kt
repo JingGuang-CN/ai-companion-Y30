@@ -42,7 +42,9 @@ interface LlmClient {
      */
     suspend fun chatWithThought(
         history: List<LlmChatMessage>,
-        control: GenerationHandle? = null
+        control: GenerationHandle? = null,
+        /** 归属对话 id：Token 仪表盘按对话分账用；空 = 只记进全局与用途账，不进对话账。 */
+        cid: String = ""
     ): LlmReply = LlmReply(chat(history))
 }
 
