@@ -36,9 +36,14 @@ object UsageStats {
         val lastPrompt: Long, val updatedAt: Long
     )
 
+    /** 单日账目（图表数据源）；没有记账的日子 totals 全零，照常占一根零高度的柱。 */
+    class DayRow(val date: String, val totals: Totals)
+
     class Snapshot(
         val today: Totals, val all: Totals,
-        val scopes: List<ScopeRow>, val convs: List<ConvRow>
+        val scopes: List<ScopeRow>, val convs: List<ConvRow>,
+        /** 近 30 天逐日账目，升序，末位是今天（缺数据的天补零）。 */
+        val days: List<DayRow> = emptyList()
     )
 
     // ==================== 记账 ====================
@@ -89,6 +94,10 @@ object UsageStats {
             bump("${s}_hit", u.cacheHitTokens)
             bump("${s}_miss", u.cacheMissTokens)
 
+            // 按天（近 30 天柱状图的数据源；只留最近 31 天，更早的顺手清掉）
+            bumpDay(e, p, today, u)
+            pruneOldDays(e, p, today)
+
             // 按对话（主聊 / 通话带 cid 时）
             val cidEnc = encode(cid)
             if (cidEnc.isNotEmpty()) {
@@ -121,6 +130,7 @@ object UsageStats {
 
         val scopes = LinkedHashMap<String, Totals>()
         val convs = LinkedHashMap<String, ConvRow>()
+        val dayMap = LinkedHashMap<String, Totals>()
         for ((k, v) in p.all) {
             when {
                 k.startsWith("s_") && k.endsWith("_n") -> {
@@ -141,12 +151,31 @@ object UsageStats {
                         lng(p, "${enc}_last"), lng(p, "${enc}_at")
                     )
                 }
+                k.startsWith("h_") && k.endsWith("_n") -> {
+                    // h_<date>_n → 该日的完整账目
+                    val date = k.removeSuffix("_n").removePrefix("h_")
+                    val dk = "h_$date"
+                    dayMap[date] = Totals(
+                        asLong(v), lng(p, "${dk}_p"), lng(p, "${dk}_c"),
+                        lng(p, "${dk}_hit"), lng(p, "${dk}_miss")
+                    )
+                }
             }
+        }
+        // 近 30 天零填充：没有记账的日子也占位（柱状图 x 轴连续，不至于断轴）
+        val days = ArrayList<DayRow>(30)
+        val cal = java.util.Calendar.getInstance()
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        repeat(30) {
+            val date = fmt.format(cal.time)
+            days.add(0, DayRow(date, dayMap[date] ?: Totals(0, 0, 0, 0, 0)))
+            cal.add(java.util.Calendar.DAY_OF_MONTH, -1)
         }
         return Snapshot(
             today, all,
             scopes.entries.sortedByDescending { it.value.prompt }.map { ScopeRow(decode(it.key), it.value) },
-            convs.values.sortedByDescending { it.updatedAt }
+            convs.values.sortedByDescending { it.updatedAt },
+            days
         )
     }
 
@@ -186,4 +215,40 @@ object UsageStats {
     private fun lng(p: SharedPreferences, key: String): Long = p.getLong(key, 0)
 
     private fun asLong(v: Any?): Long = (v as? Number)?.toLong() ?: 0L
+
+    /** 按天记账：key 前缀 `h_<date>_`，与今日/累计同一把 edit 原子生效。 */
+    private fun bumpDay(
+        e: SharedPreferences.Editor, p: SharedPreferences,
+        today: String, u: LlmUsage
+    ) {
+        val dk = "h_$today"
+        fun bumpD(key: String, delta: Long) {
+            if (delta != 0L) e.putLong(key, p.getLong(key, 0) + delta)
+        }
+        bumpD("${dk}_n", 1)
+        bumpD("${dk}_p", u.promptTokens)
+        bumpD("${dk}_c", u.completionTokens)
+        bumpD("${dk}_hit", u.cacheHitTokens)
+        bumpD("${dk}_miss", u.cacheMissTokens)
+    }
+
+    /** 只留最近 31 天：更早的日账目从同一把 edit 里移除（图表只要 30 天，多留 1 天缓冲）。 */
+    private fun pruneOldDays(
+        e: SharedPreferences.Editor, p: SharedPreferences,
+        today: String
+    ) {
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val cal = java.util.Calendar.getInstance()
+        cal.add(java.util.Calendar.DAY_OF_MONTH, -31)
+        val cutoff = fmt.format(cal.time)
+        for (k in p.all.keys) {
+            if (k.startsWith("h_") && k.endsWith("_n")) {
+                val date = k.removeSuffix("_n").removePrefix("h_")
+                if (date < cutoff) {
+                    val dk = "h_$date"
+                    listOf("_n", "_p", "_c", "_hit", "_miss").forEach { e.remove("$dk$it") }
+                }
+            }
+        }
+    }
 }
