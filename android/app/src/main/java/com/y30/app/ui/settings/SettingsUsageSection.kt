@@ -410,8 +410,9 @@ private fun EmptyCard(text: String) {
 
 // ==================== 展示工具 ====================
 
-/** token 数缩写：1234 → 1.2k，34000 → 34k，1234567 → 1.2M。 */
+/** token 数缩写：1234 → 1.2k，34000 → 34k，1234567 → 1.2M，12345678901 → 12.3B。 */
 private fun fmtTok(n: Long): String = when {
+    n >= 1_000_000_000 -> "%.1fB".format(n / 1_000_000_000.0)
     n >= 1_000_000 -> "%.1fM".format(n / 1_000_000.0)
     n >= 1_000 -> "%.1fk".format(n / 1_000.0).removeSuffix(".0") // 34.0k → 34k
     else -> n.toString()
