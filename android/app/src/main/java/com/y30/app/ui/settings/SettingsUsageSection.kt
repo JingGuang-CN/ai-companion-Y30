@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -67,8 +65,10 @@ internal fun UsageDetail(onBack: () -> Unit) {
         if (s == null) {
             Text("加载中…", style = MaterialTheme.typography.bodyMedium)
         } else {
+            // detailContainer 已带 verticalScroll，这里不能再套滚动容器
+            // （双层滚动会让内层拿到无限高度约束，直接 IllegalStateException 闪退）
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 SummaryCard("今日", s.today)
