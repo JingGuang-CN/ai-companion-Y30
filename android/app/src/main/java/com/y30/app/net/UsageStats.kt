@@ -134,21 +134,22 @@ object UsageStats {
         for ((k, v) in p.all) {
             when {
                 k.startsWith("s_") && k.endsWith("_n") -> {
-                    val enc = k.removeSuffix("_n")
+                    // 键格式 s_<enc>_n：剥前缀再剥后缀才是 scope 编码串（decode 后是 ASCII tag）
+                    val enc = k.removeSuffix("_n").removePrefix("s_")
                     scopes[enc] = Totals(
                         asLong(v), lng(p, "${enc}_p"), lng(p, "${enc}_c"),
                         lng(p, "${enc}_hit"), lng(p, "${enc}_miss")
                     )
                 }
                 k.startsWith("c_") && k.endsWith("_n") -> {
-                    val enc = k.removeSuffix("_n")
+                    val enc = k.removeSuffix("_n").removePrefix("c_")
                     convs[enc] = ConvRow(
                         decode(enc),
                         Totals(
-                            asLong(v), lng(p, "${enc}_p"), lng(p, "${enc}_c"),
-                            lng(p, "${enc}_hit"), lng(p, "${enc}_miss")
+                            asLong(v), lng(p, "c_${enc}_p"), lng(p, "c_${enc}_c"),
+                            lng(p, "c_${enc}_hit"), lng(p, "c_${enc}_miss")
                         ),
-                        lng(p, "${enc}_last"), lng(p, "${enc}_at")
+                        lng(p, "c_${enc}_last"), lng(p, "c_${enc}_at")
                     )
                 }
                 k.startsWith("h_") && k.endsWith("_n") -> {
