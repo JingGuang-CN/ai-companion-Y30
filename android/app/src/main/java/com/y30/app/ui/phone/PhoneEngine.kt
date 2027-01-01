@@ -6,13 +6,13 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.util.Log
-import com.y30.app.data.BuiltinPrompts
 import com.y30.app.data.ConversationPrefs
 import com.y30.app.data.Message
 import com.y30.app.data.llmText
-import com.y30.app.data.PromptPrefs
 import com.y30.app.data.Y30Database
 import com.y30.app.data.Y30Params
+import com.y30.app.prompt.CustomPrompts
+import com.y30.app.prompt.PromptComposer
 import com.y30.app.domain.character.EmotionInjectGate
 import com.y30.app.domain.character.CharacterHolder
 import com.y30.app.domain.heartbeat.HeartbeatEngine
@@ -75,7 +75,6 @@ class PhoneEngine(context: Context) {
     private val app = context.applicationContext
     private val dao = Y30Database.get(app).messageDao()
     private val convDao = Y30Database.get(app).conversationDao()
-    private val promptDao = Y30Database.get(app).promptDao()
 
     /** 通话与打字共享「当前对话」：落库和取历史都用同一个会话 id。 */
     private fun cid(): String = ConversationPrefs.currentId(app)
@@ -455,14 +454,12 @@ class PhoneEngine(context: Context) {
             if (lastUser >= 0) {
                 val hits = memStore.search(history[lastUser].content, 5)
                 if (hits.isNotEmpty()) {
-                    val inj = hits.joinToString("\n") { "- ${it.content}" }
-                    val rendered = BuiltinPrompts.render(
-                        "chat.memory_inject",
-                        "memories" to inj,
-                        "user_text" to history[lastUser].content
+                    history[lastUser] = history[lastUser].copy(
+                        content = PromptComposer.memoryInject(
+                            hits.map { it.content },
+                            history[lastUser].content
+                        )
                     )
-                    // 模板被禁用/改空时 render 返回空串：不能覆盖用户原话（同 ChatViewModel）
-                    if (rendered.isNotBlank()) history[lastUser] = history[lastUser].copy(content = rendered)
                 }
             }
         }
@@ -472,19 +469,9 @@ class PhoneEngine(context: Context) {
     private suspend fun buildSystemPrompt(): String {
         // 每轮字数上限来自参数：直接决定"你多久能听到它开口"，所以要求写在最前面
         val maxChars = Y30Params.int(app, Y30Params.PHONE_REPLY_MAX_CHARS)
-        // 全文可在「设置 → 提示词 → 内置提示词 → 主聊天」改写；{{maxChars}} 由上面的参数填入。
-        val phoneHint = BuiltinPrompts.render("phone.system", "maxChars" to maxChars)
-
-        val disabled = PromptPrefs.disabledIds(app)
-        val enabled = promptDao.getAllOnce().filter { it.id !in disabled && it.content.isNotBlank() }
-        val active = enabled.joinToString("\n\n") { it.content.trim() }.takeIf { it.isNotBlank() }
-        if (active != null) {
-            DebugLogger.log(DebugLevel.CALC, "PHONE", "提示词注入 ${active.length} 字（${enabled.size} 条生效）")
-        }
-        var sys = if (active.isNullOrBlank()) phoneHint else "$phoneHint\n\n$active"
+        val active = CustomPrompts.activeText(app, cid())
         val behaviorText = EmotionInjectGate.describeCurrent(app, character)
-        if (behaviorText.isNotBlank()) sys += "\n\n" + behaviorText
-        return sys
+        return PromptComposer.phone(maxChars, active, behaviorText)
     }
 
     // ==================== 合成 + 播放 ====================

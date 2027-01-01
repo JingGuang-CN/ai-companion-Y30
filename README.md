@@ -76,7 +76,8 @@ cd desktop-next && npm install && npm run dev / npm run build
 ## 文档
 
 - `docs/00-当前状态.md`：当前进度总览
-- `docs/内置提示词清单.md`、`docs/提示词-key-全表.md`：提示词系统
+- `docs/提示词架构-简化版.md`：提示词系统（现行：三条规则、请求结构、入口函数、文件地图）
+- `docs/内置提示词清单.md`、`docs/提示词-key-全表.md`：改造前的提示词清单（已废弃，仅存档）
 - `docs/参数与对话档案-工作流程.md`、`docs/对话档案-v2-数据模型.md`：对话与参数流程
 - `docs/心跳重设计-v2.md`：心跳与主动消息设计
 - `docs/插件开发指南.md`、`docs/插件系统运行原理与拓展路线.md`：插件系统

@@ -7,7 +7,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.y30.app.data.ImageStore
 import com.y30.app.data.AudioStore
-import com.y30.app.data.BuiltinPrompts
 import com.y30.app.data.Conversation
 import com.y30.app.data.ConversationPrefs
 import com.y30.app.data.ConversationProfile
@@ -20,9 +19,10 @@ import com.y30.app.data.allImagePaths
 import com.y30.app.data.llmText
 import com.y30.app.memory.MemoryPrefs
 import com.y30.app.memory.MemoryStore
-import com.y30.app.data.PromptPrefs
 import com.y30.app.data.ProfileOverrides
 import com.y30.app.data.ProfileV2
+import com.y30.app.prompt.CustomPrompts
+import com.y30.app.prompt.PromptComposer
 import com.y30.app.data.Y30Params
 import com.y30.app.data.ConversationRouter
 import com.y30.app.memory.MemorySummarizer
@@ -71,8 +71,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private val dao = Y30Database.get(app).messageDao()
     private val convDao = Y30Database.get(app).conversationDao()
-
-    private val promptDao = Y30Database.get(app).promptDao()
 
     private val memStore = MemoryStore(app)
 
@@ -504,41 +502,19 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 "估算 ${picked.tokens} token（条数上限 $maxCount，预算 $maxTokens）"
         )
 
-        // 系统提示分层注入(L1+L2)，合成单一 system 消息置于会话最前。
-        // L1 = 系统/内容调用层：语音能力说明、工具/记忆调用说明。
-        // L2 = 角色扮演层：用户在设置页写好的提示词。
-        // 两者合并成一条 system —— 很多 LLM 服务端对多条 system 只认第一条/最后一条，拆两条会漏掉能力说明。
-        // 要放 system 的只有**对话期间不会变**的内容；逐轮会变的（情绪状态、通知摘要、
-        // 图片索引、当前时间）全部下沉到本轮尾部状态块，见下方 finalSystem / runtimeParts。
-        // （L3 情感裁决用独立不可改提示词 CharacterJudge，不灌入此处。）
-        // 固定触发词 <tts>…</tts>：高亮存在，模型据此判断何时发语音，App 解析同款标记（含变体）。
-        // 全文可在「设置 → 提示词 → 内置提示词 → 主聊天」改写。
-        val voiceHint = BuiltinPrompts.text("chat.voice_hint")
-
-        // L2 提示词层：用户决策 —— **存在于提示词页的全部提示词都发送**，
-        // 除非用户在卡片上单独关掉那条开关。多条并存是有意的：「角色设定」与「行为约束」天然是两条，
-        // 旧版只能单选一个、装不下。顺序按 updatedAt 升序（旧→新），最近编辑的排最后、对模型最具约束力。
-        //
-        // v2：两个开关按对话生效，且**彼此独立**。
-        // - `prompts.custom_enabled = 0` → 才关掉整层自撰提示词（用户可在档案页手动关）。
-        //   `character.inject` 只管情感/人格文本（见 EmotionInjectGate），不再连带砍掉用户写的内容：
-        //   codex 预设关的是「陪伴人格」，不是用户明确写过的 system prompt。
-        // - 单条开关用**正文 SHA** 而不是 Room 自增 id：删了重写 id 会变、开关会丢；
-        //   内容 SHA 天然跟着内容走（改了内容 = 另一条提示词，重新打开是合理的）。
-        val customPromptsOn = ProfileV2.customPromptsEnabled(getApplication(), cid)
-        val disabledPromptIds = PromptPrefs.disabledIds(getApplication())
-        val enabledPrompts = if (!customPromptsOn) emptyList() else promptDao.getAllOnce()
-            .filter { it.content.isNotBlank() }
-            .filter { row ->
-                val sha = ProfileV2.promptSha(row.content)
-                ProfileV2.customPromptEnabled(getApplication(), cid, sha) { row.id !in disabledPromptIds }
-            }
+        // ── 提示词全部交给 PromptComposer 组装（唯一定义处：prompt/PromptComposer.kt）──────────
+        // system 只放整个对话期间不变的内容（语音标记约定 + 用户自撰提示词），保证服务端前缀缓存命中；
+        // 工具层 system 由 ApiClient 单独插在最前。逐轮会变的（情绪状态、通知摘要、图片索引、当前时间）
+        // 由 composer 拼成「本轮状态块」，附在本轮最后一条 user 消息末尾。
+        val app = getApplication<Application>()
+        // 陪伴层开关：纯助手（codex）对话不发语音约定、不带通知上下文
+        val companion = ProfileV2.companion(app, cid)
+        // 用户自撰提示词：全局启用名单 ∩ 本对话「使用我写的提示词」总闸
+        val enabledPrompts = CustomPrompts.active(app, cid)
         val activeText = enabledPrompts.joinToString("\n\n") { it.content.trim() }.takeIf { it.isNotBlank() }
         if (activeText != null) {
             DebugLogger.log(DebugLevel.CALC, "CHAT", "提示词注入 ${activeText.length} 字（${enabledPrompts.size} 条生效）")
         }
-        // L1(voiceHint 系统/内容调用) + L2(activeText 用户提示词/角色扮演)
-        val systemContent0 = if (activeText.isNullOrBlank()) voiceHint else "$voiceHint\n\n$activeText"
         // 单轮语音概率闸（开发实验）：每轮抽签，命中则强制本条必须带一条语音，内容由 AI 自选。
         val appCtx = getApplication<Application>()
         val settingsPrefs = appCtx.getSharedPreferences("y30_settings", Context.MODE_PRIVATE)
@@ -551,11 +527,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         ) else 0f
         val forcedVoice = prob > 0f && Random.nextFloat() < prob
 
-        // 行为指示注入（纯文本、零 API）：把当前 26 变量折算成"当前心理状态"文字拼进系统提示，
-        // 作为 LLM 消费角色变量的统一入口。注入仅追加文本，不改变可见语气之外的任何调用形态。
-        // 情感注入统一走门控：按本会话档案决定是否注入、以及放行哪些 behavior.* 提示词。
+        // 行为指示注入（纯文本、零 API）：把当前 26 变量折算成"当前心理状态"文字拼进本轮状态块。
+        // 门控在 EmotionInjectGate：全局「心理状态注入」开 且 本对话「注入情感提示词」开。
         // 用 respond(cid) 的 cid 而不是 current_id —— 切对话时上一轮可能仍在回复。
-        val behaviorText = EmotionInjectGate.describe(getApplication(), cid, character)
+        val behaviorText = EmotionInjectGate.describe(app, cid, character)
         // 把折算结果落一行日志：这段文本此前生成完就进了系统提示，出问题时无法核对
         // （"它说累"到底是状态真累，还是模型自己演的？）。截断到 200 字，够看出档位与是否睡眠段。
         if (behaviorText.isNotBlank()) {
@@ -565,88 +540,66 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         // 图片索引：从**全部**历史（不是最近 N 条）汇总编号 + 100 字速览，进本轮尾部状态块。
-        // 这样即便某张图的消息已经滚出上下文窗口，AI 仍知道「图 #7 是发票」，
-        // 可以指名复查；索引是纯文字、有上限，不会为找图把原图塞进来。
+        // 这样即便某张图的消息已经滚出上下文窗口，AI 仍知道「图 #7 是发票」，可以指名复查。
         val imageIndex = ImageRefs.indexLines(allMessages)
-        val imagePrompt = if (imageIndex.isBlank()) ""
-            else BuiltinPrompts.render("chat.image_index", "list" to imageIndex)
+        // 「有人找过用户」的摘要（通知捕获开 + 最近 2 小时有他人消息才有）
+        val notifBrief = notifBrief()
+        val now = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+            .format(java.util.Date())
 
-        // ── 稳定前缀 / 本轮易变状态，彻底分开 ──────────────────────────────
-        // 请求最前面的 system 只放「整个对话期间一字不变」的内容：语音说明 + 用户提示词
-        //（工具 system 由 ApiClient 拼进同一条 system，也是静态的）。只有前缀稳定，服务端的
-        // 上下文缓存才能逐轮命中。
-        // 旧实现把情绪状态（整数百分比每几分钟跳一次）、通知摘要（滚动 2 小时窗口）、
-        // 图片索引（发新图就变）、强制语音（每轮随机抽签）都塞进 system —— 任何一项一变，
-        // 后面整段历史的前缀缓存全部作废；这就是"优化过还是命中不起来"的另一半原因。
-        // 现在这些逐轮会变的东西统一下沉到「本轮状态块」，附在最后一条 user 消息末尾，
-        // 只影响请求尾巴那一小段。
-        val finalSystem = systemContent0
-        val runtimeParts = ArrayList<String>()
-        // 「本条强制语音」提示词已删：概率闸只负责决定「这一轮要不要附一条语音」，
-        // 不再往请求里塞任何指令（模型看不到强制要求，靠标签自愿或本地补选）。
-        if (behaviorText.isNotBlank()) runtimeParts += behaviorText.trim()
-        notifContext().trim().takeIf { it.isNotBlank() }?.let { runtimeParts += it }
-        if (imagePrompt.isNotBlank()) runtimeParts += imagePrompt.trim()
+        // 稳定前缀（system）/ 本轮易变状态（状态块）彻底分开：
+        // system 整轮一字不变 → 服务端前缀缓存逐轮命中；状态块只挂在最后一条 user 消息末尾。
+        val chatPrompt = PromptComposer.chat(
+            companion = companion,
+            customPrompts = activeText.orEmpty(),
+            behavior = behaviorText,
+            notifBrief = notifBrief,
+            imageIndex = imageIndex,
+            now = now
+        )
+        val finalSystem = chatPrompt.system
+        val runtimeTail = chatPrompt.tail
         if (forcedVoice) {
             DebugLogger.log(DebugLevel.CALC, "CHAT", "语音概率闸命中（P≈${(prob * 100).toInt()}%）→ 本条将附带语音")
         }
-        if (history.isNotEmpty() && history[0].role == "system") {
-            history[0] = history[0].copy(content = finalSystem)
-        } else {
-            history.add(0, LlmChatMessage("system", finalSystem))
+        if (finalSystem.isNotBlank()) {
+            if (history.isNotEmpty() && history[0].role == "system") {
+                history[0] = history[0].copy(content = finalSystem)
+            } else {
+                history.add(0, LlmChatMessage("system", finalSystem))
+            }
         }
 
-        // 记忆注入：把相关记忆拼进最近一条用户消息
-        if (MemoryPrefs.enabled(getApplication())) {
+        // 记忆注入：把相关记忆拼进最近一条用户消息（模板固定在 PromptComposer.memoryInject）
+        if (MemoryPrefs.enabled(app)) {
             val lastUser = history.indexOfLast { it.role == "user" }
             if (lastUser >= 0) {
                 val hits = memStore.search(history[lastUser].content, 5)
                 if (hits.isNotEmpty()) {
-                    val inj = hits.joinToString("\n") { "- ${it.content}" }
-                    val rendered = BuiltinPrompts.render(
-                        "chat.memory_inject",
-                        "memories" to inj,
-                        "user_text" to history[lastUser].content
+                    history[lastUser] = history[lastUser].copy(
+                        content = PromptComposer.memoryInject(
+                            hits.map { it.content },
+                            history[lastUser].content
+                        )
                     )
-                    if (rendered.isBlank()) {
-                        // 模板被禁用/改空时 render 返回空串：绝不能拿它覆盖用户原话
-                        // （旧实现会把用户消息清空，既丢内容又让记忆确认落空）。
-                        DebugLogger.log(
-                            DebugLevel.WARN, "MEM",
-                            "命中 ${hits.size} 条记忆但注入模板为空（chat.memory_inject 被禁用/清空），本轮不注入"
-                        )
-                    } else {
-                        history[lastUser] = history[lastUser].copy(content = rendered)
-                        // 反馈更新：这些记忆**真的进了提示词**，此刻才确认命中。
-                        // 不在这里确认的话，imp 永远停在写入时的那个值（这就是旧实现"权重写完就死"的原因）。
-                        memStore.confirmHits(hits.map { it.id })
-                        DebugLogger.log(
-                            DebugLevel.INFO, "MEM",
-                            "命中 ${hits.size} 条记忆（已加权 +0.02/条）：${hits.joinToString("、") { it.content.take(12) }}"
-                        )
-                    }
+                    // 反馈更新：这些记忆**真的进了提示词**，此刻才确认命中。
+                    memStore.confirmHits(hits.map { it.id })
+                    DebugLogger.log(
+                        DebugLevel.INFO, "MEM",
+                        "命中 ${hits.size} 条记忆（已加权 +0.02/条）：${hits.joinToString("、") { it.content.take(12) }}"
+                    )
                 }
             }
         }
 
-        // 本轮状态块 + 精确当前时间，一律拼在本轮最后一条 user 消息的**最末尾**：
-        // 请求前缀（system + 之前的历史）保持一字不动，只有尾部这几十上百字每轮在变，
-        // 服务端前缀缓存照样命中；时间也不再进 system（开头时间戳每次变会让整段前缀失效）。
-        // 日期由 system 开头（天粒度）提供。
+        // 本轮状态块 + 精确当前时间（已由 PromptComposer.chat 拼好），挂在最后一条 user 消息末尾。
+        // 请求前缀（system + 之前的历史）保持一字不动，只有尾部每轮在变，前缀缓存照样命中。
         run {
             val lastUser = history.indexOfLast { it.role == "user" }
             if (lastUser >= 0) {
-                val now = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
-                    .format(java.util.Date())
-                val block = buildString {
-                    val header = if (runtimeParts.isEmpty()) "" else BuiltinPrompts.text("chat.runtime_tail").trim()
-                    if (header.isNotBlank()) append(header).append('\n')
-                    runtimeParts.forEach { append(it).append('\n') }
-                    append("（当前时间：$now）")
-                }
                 val old = history[lastUser].content
                 history[lastUser] = history[lastUser].copy(
-                    content = if (old.isBlank()) block else "$old\n\n$block"
+                    content = if (old.isBlank()) runtimeTail else "$old\n\n$runtimeTail"
                 )
             }
         }
@@ -781,13 +734,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
      * - 条数/字数走「设置 → 参数调整」的同一套上限，不额外膨胀上下文；
      * - 未开通知监听 / 无记录时返回空串，零成本。
      */
-    private suspend fun notifContext(): String {
+    private suspend fun notifBrief(): String {
         val app = getApplication<Application>()
         if (!com.y30.app.notify.NotifCapturePrefs.enabled(app)) return ""
-        val brief = runCatching { com.y30.app.tools.NotifTools.brief(app, 120) }.getOrDefault("")
-        if (brief.isBlank()) return ""
-        // 回来的是纯正文（拼进本轮状态块，由调用方决定换行）；不再自带前导空行。
-        return BuiltinPrompts.render("chat.notif_context", "brief" to brief)
+        return runCatching { com.y30.app.tools.NotifTools.brief(app, 120) }.getOrDefault("")
     }
 
     /**

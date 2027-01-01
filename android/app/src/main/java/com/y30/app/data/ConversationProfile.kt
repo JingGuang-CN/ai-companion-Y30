@@ -33,9 +33,8 @@ object ConversationProfile {
 
     /**
      * @param inject           是否向系统提示注入情感状态文本（按对话）。
-     * @param whitelistMode    false = 全部内置提示词照常生效；true = 只放行 [whitelist] 里的 key。
-     *                         单独留这个标志，是为了区分「没设置白名单」与「用户一条都不选」。
-     * @param whitelist        启用的内置提示词 key（例如 behavior.sleepiness.p1）。
+     * @param whitelistMode    【已停用】旧版按条放行 behavior.* 的白名单开关；只为兼容旧档案 JSON 保留读写，运行时不读。
+     * @param whitelist        【已停用】同上。
      * @param values           26 个情感变量的序列化快照，格式见 [CharacterRules.CharacterSnapshot.serialize]。
      * @param overrides        各作用域的按对话覆盖值，key = `domain:key`。
      * @param lastConfigHash   上次退出时「配置」部分的 SHA-256（不含会随时间演化的数值）。
@@ -58,10 +57,7 @@ object ConversationProfile {
         val lastExitReason: String = "",
         val preset: String = "",
         val cfg: Map<String, String> = emptyMap()
-    ) {
-        /** null = 不筛选；非 null = 只放行集合内的 key。 */
-        fun allowSet(): Set<String>? = if (whitelistMode) whitelist else null
-    }
+    )
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

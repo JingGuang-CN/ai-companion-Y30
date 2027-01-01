@@ -1,8 +1,8 @@
 package com.y30.app.domain.heartbeat
 
 import android.content.Context
-import com.y30.app.data.BuiltinPrompts
 import com.y30.app.net.ApiConfig
+import com.y30.app.prompt.PromptComposer
 import com.y30.app.net.LlmChatMessage
 import com.y30.app.ui.components.DebugLevel
 import com.y30.app.ui.components.DebugLogger
@@ -64,8 +64,8 @@ object F3 {
     /** 单轮参与判断的最近消息条数（够看清"刚才聊了什么"即可）。 */
     private const val RECENT_MESSAGES = 4
 
-    /** F3 的 system：可在「设置 → 提示词 → 内置提示词 → 判定类」改写。 */
-    private val systemPrompt: String get() = BuiltinPrompts.text("f3.system")
+    /** F3 的 system：固定文案，见 [PromptComposer.f3System]。 */
+    private val systemPrompt: String get() = PromptComposer.f3System()
 
     /**
      * 用最近几条消息判断一次日型，**不与历史对话混合**（每次都只喂这几条）。
@@ -147,14 +147,8 @@ object F3 {
         }
 
     /** 把这一轮的对话裁到 2048 token 预算内（按字符近似：中文约 1.5 字/token，取 1500 字）。 */
-    private fun trimContext(userText: String, aiText: String): String {
-        val u = userText.take(MAX_CHARS)
-        val a = aiText.take(MAX_CHARS / 2)
-        return BuiltinPrompts.render("f3.context", "user" to u, "ai" to a)
-            // 改造前 a 为空时不会输出「AI：」这一行，保持默认行为逐字一致
-            .let { if (a.isBlank()) it.removeSuffix("\nAI：") else it }
-            .take(MAX_CHARS)
-    }
+    private fun trimContext(userText: String, aiText: String): String =
+        PromptComposer.f3User(userText, aiText, MAX_CHARS)
 
     /** 从模型返回里抠出 JSON 并解析；任何异常都退回"没听出来"。 */
     fun parse(raw: String): Verdict {

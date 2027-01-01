@@ -8,44 +8,27 @@ import com.y30.app.data.ProfileV2
 import com.y30.app.net.ApiConfig
 
 /**
- * 情感提示词的**统一注入门控**。
+ * 情感提示词的**唯一注入门控**。
  *
- * 改造前有三处各自判断 `character.behaviorEnabled` 再拼 `CharacterBehavior.describe()`：
- * 主聊天、电话通话、常驻心跳服务的主动消息。按对话控制必须收敛到一个入口，
- * 否则改一处漏两处（尤其心跳服务跑在独立的前台服务里，不经聊天页）。
+ * 简化后只看两个开关（都是「与」）：
+ * 1. [CharacterStateEngine.behaviorEnabled] —— 全局「心理状态注入」开关（按对话可覆盖）；
+ * 2. 本对话档案的 `character.inject` —— 「注入情感提示词」。
  *
- * 两级开关：
- * 1. `engine.behaviorEnabled` —— 原有全局总闸，关掉则任何对话都不注入；
- * 2. `ConversationProfile.inject` —— 按对话的细粒度开关。
- * 两者是「与」关系，保留总闸可以让用户一键全关，不必逐个对话去点。
+ * 原来的第三、四层（`character.behavior` 再判一次、按对话 `behavior.*` 白名单）已删除：
+ * 情感状态块是一整段语义，拆成 57 个 key 逐条放行既没人会勾，勾漏一条还会让句子残缺。
+ * 用户自撰提示词由 `ProfileV2.P_CUSTOM_ENABLED` 单独控制，与这里无关。
  */
 object EmotionInjectGate {
 
-    /**
-     * 是否注入人格层（情感文本 + behavior 提示词放行名单）。
-     *
-     * v2 起三档「与」关系，全部**按 cid** 取（不看 current_id —— 切对话时上一轮回复可能仍在跑）：
-     * 1. `character.behavior`（档案，缺沿用引擎全局开关）：行为指示这项能力本身是否开；
-     * 2. `character.inject`（档案，缺沿用 v1 的 `inject` 字段）：本对话是否要人格层。
-     *    注意：这里**只**管情感文本与 behavior 放行名单；用户自撰提示词由
-     *    `ProfileV2.P_CUSTOM_ENABLED` 单独控制（见 ChatViewModel），两者已解耦。
-     */
     fun shouldInject(c: Context, cid: String, engine: CharacterStateEngine): Boolean {
-        val p = ConversationProfile.get(c, cid)
-        val behavior = ProfileV2.bool(c, cid, ProfileV2.C_BEHAVIOR, engine.behaviorEnabled)
-        val inject = ProfileV2.bool(c, cid, ProfileV2.C_INJECT, p.inject)
-        return behavior && inject
+        val inject = ProfileV2.bool(c, cid, ProfileV2.C_INJECT, ConversationProfile.get(c, cid).inject)
+        return engine.behaviorEnabled && inject
     }
 
     /** 返回待拼进系统提示的文本；不注入时返回空串。 */
     fun describe(c: Context, cid: String, engine: CharacterStateEngine): String {
         if (!shouldInject(c, cid, engine)) return ""
-        val p = ConversationProfile.get(c, cid)
-        // 隐藏饥饿也按 cid 取：本档案没写时才用引擎（当前对话）的开关
-        val hungerHidden = ProfileV2.bool(c, cid, ProfileV2.C_HUNGER, engine.hungerHidden)
-        // 睡眠段：睡着时状态正文换成「被叫醒」，这是「困」第一次真正接上行为，
-        // 而不是只把 sleepiness 的数字抬到某个档位。
-        return CharacterBehavior.describe(engine.currentMap(), hungerHidden, p.allowSet(), engine.isAsleep())
+        return CharacterBehavior.describe(engine.currentMap(), engine.hungerHidden, engine.isAsleep())
     }
 
     /** 没有显式 cid 的调用点（电话、主动消息）用跨进程共享的 current_id。 */

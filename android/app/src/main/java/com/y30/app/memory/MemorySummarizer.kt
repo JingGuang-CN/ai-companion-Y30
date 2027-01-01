@@ -1,9 +1,9 @@
 package com.y30.app.memory
 
 import android.content.Context
-import com.y30.app.data.BuiltinPrompts
 import com.y30.app.net.LlmChatMessage
 import com.y30.app.net.PlainLlm
+import com.y30.app.prompt.PromptComposer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -34,7 +34,7 @@ object MemorySummarizer {
      * 也不该把 30 个工具 schema 和聊天 system 带进去（那会白白放大未命中缓存 token）。
      */
     suspend fun summarize(ctx: Context, transcript: String): List<MemoryDraft> {
-        val prompt = BuiltinPrompts.render("memory.summarize", "transcript" to transcript)
+        val prompt = PromptComposer.memorySummarize(transcript)
         val reply = PlainLlm.chat(
             ctx,
             listOf(LlmChatMessage("user", prompt)),
@@ -52,7 +52,7 @@ object MemorySummarizer {
      * 复用同一套 JSON 解析；没有可记信息返回空列表。同样走轻量通道。
      */
     suspend fun extractFact(ctx: Context, userText: String): List<MemoryDraft> {
-        val prompt = BuiltinPrompts.render("memory.extract_fact", "userText" to userText)
+        val prompt = PromptComposer.memoryExtractFact(userText)
         val reply = PlainLlm.chat(
             ctx,
             listOf(LlmChatMessage("user", prompt)),

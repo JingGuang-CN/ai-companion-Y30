@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.y30.app.data.BuiltinPrompts
 import com.y30.app.data.ConversationPrefs
 import com.y30.app.data.ConversationProfile
 import com.y30.app.data.ProfileAudit
@@ -68,7 +66,6 @@ fun ConversationProfileDetail(onBack: () -> Unit) {
     // version 变化时重读档案，保证改完立刻反映到 UI
     val p = remember(cid, version) { ConversationProfile.get(context, cid) }
 
-    var showPrompts by remember { mutableStateOf(false) }
     var showLog by remember { mutableStateOf(false) }
     // 高级项默认收起：首屏只呈现用户真正需要决策的几项。
     var advancedOpen by remember { mutableStateOf(false) }
@@ -242,46 +239,12 @@ fun ConversationProfileDetail(onBack: () -> Unit) {
                         version++
                     })
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("启用提示词白名单")
-                        Text(
-                            "只放行勾选的 behavior.* 条目；关闭 = 全部内置提示词照常生效",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = p.whitelistMode, onCheckedChange = {
-                        ConversationProfile.setWhitelist(context, cid, it, p.whitelist)
-                        version++
-                    })
-                }
-                TextButton(onClick = { showPrompts = !showPrompts }) {
-                    Text(if (showPrompts) "收起提示词列表" else "展开提示词列表（已选 ${p.whitelist.size} 条）")
-                }
-                if (showPrompts) {
-                    val entries = BuiltinPrompts.all.filter { it.key.startsWith("behavior.") }
-                    entries.forEach { e ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = e.key in p.whitelist,
-                                onCheckedChange = { on ->
-                                    val next = if (on) p.whitelist + e.key else p.whitelist - e.key
-                                    ConversationProfile.setWhitelist(context, cid, true, next)
-                                    version++
-                                }
-                            )
-                            Column(Modifier.weight(1f)) {
-                                Text(e.title, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    e.key,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
+                Text(
+                    "情绪状态块是一整段语义（饿/困/累/孤单 + 语气倾向），不提供逐条勾选；" +
+                        "要改口吻请到「提示词 → 内置提示词」改那 6 条文案。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
             }
         }
 
@@ -464,7 +427,7 @@ private data class ProfileSectionSpec(
 )
 
 private val PROFILE_SECTIONS = listOf(
-    ProfileSectionSpec("① 提示词", "内置 key 与自撰提示词（正文 SHA）", { it.startsWith("prompts.") }),
+    ProfileSectionSpec("① 提示词", "功能总闸（陪伴层 / 自撰提示词），口吻文案在「设置 → 提示词」", { it.startsWith("prompts.") || it == ProfileV2.C_COMPANION }),
     ProfileSectionSpec(
         "② 情感", "L3 / 生理演化 / 行为折算 / 饥饿隐藏",
         { it.startsWith("character.") },

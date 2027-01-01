@@ -1,6 +1,7 @@
 package com.y30.app.data
 
 import android.content.Context
+import com.y30.app.prompt.PromptComposer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -156,8 +157,7 @@ fun Message.llmText(): String {
     for (r in refs()) {
         val no = if (r.no > 0) r.no.toString() else "?"
         val desc = r.caption.ifBlank { "（未识别）" }
-        BuiltinPrompts.render("chat.image_context_multi", "no" to no, "desc" to desc)
-            .takeIf { it.isNotBlank() }?.let { parts += it }
+        parts += PromptComposer.imageContextMulti(no, desc)
         // 只带最近 2 条复查结论，且限定长度：这些是「已经看过的结果」，不是原图，成本很低。
         r.notes.takeLast(2).forEach { n ->
             parts += "[图#$no 复查结论：$n]"

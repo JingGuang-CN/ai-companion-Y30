@@ -1,7 +1,7 @@
 package com.y30.app.tools
 
 import android.content.Context
-import com.y30.app.data.BuiltinPrompts
+import com.y30.app.prompt.PromptComposer
 import com.y30.app.data.ConversationPrefs
 import com.y30.app.data.ImageRef
 import com.y30.app.data.ImageRefs
@@ -426,7 +426,7 @@ class ToolRunner(private val context: Context) {
     val tools: List<Y30Tool> get() = tools0
 
     /**
-     * 供模型层注入 system prompt 的会话系统消息，含当前日期。文案可在「设置 → 提示词 → 内置提示词 → 工具层」改写。
+     * 供模型层注入 system prompt 的工具层系统消息，含当前日期。文案固定在 [PromptComposer.toolSystem]。
      *
      * 注意：这里只给「日期」（天粒度），**不给到分钟**。
      * 这条 system 位于请求最前面，DeepSeek/OpenAI 的上下文缓存按「前缀字节」匹配：
@@ -436,10 +436,7 @@ class ToolRunner(private val context: Context) {
      */
     fun buildSystemMessage(): String {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-        return BuiltinPrompts.render("tool.system_prefix", "now" to today) +
-            BuiltinPrompts.text("tool.system_hint") +
-            // 只注入「能力字典」，不注入任何示例脚本：脚本内容由模型自己写。
-            BuiltinPrompts.text("script.api_reference")
+        return PromptComposer.toolSystem(today)
     }
 
     /** 所有工具的 OpenAI function schema 列表。 */

@@ -1,6 +1,6 @@
 package com.y30.app.domain.character
 
-import com.y30.app.data.BuiltinPrompts
+import com.y30.app.prompt.EditablePrompts
 import kotlin.math.roundToInt
 
 /**
@@ -14,28 +14,13 @@ import kotlin.math.roundToInt
  * 折算方式：当前用"系数线性折算"（等价于一个静态对角权重矩阵 W·x + b 的特殊情形）。
  * 用户已约定：矩阵运算仅作为未来副参考，暂不启用 —— 因其通用矩阵(W 稠密)吃算力，
  * 现阶段先保证效果而选择低开销的系数折算，代码无需为此预留可插拔矩阵后端（避免过度设计）。
+ *
+ * ## 文案在哪（简化后）
+ * - 分档句（饿 / 困 / 累 / 孤单 / 语气五维）是**代码常量**，就写在下面对应的 when 旁边——
+ *   改档位阈值和改句子挨着看，不用再跳去一个 46KB 的目录文件对 key；
+ * - 只有状态块的开头、规则段、语气总模板这 3 段骨架允许用户改写（[EditablePrompts]）。
  */
 object CharacterBehavior {
-
-    /**
-     * 所有文案都从内置提示词目录取：用户改过用改过的，关掉则发空串。数值与阈值仍由代码算。
-     *
-     * 白名单作用域：按对话存档可以只放行部分 `behavior.*` key。用 ThreadLocal 而不是给
-     * 每个 t()/r() 调用加参数，是为了不动下面几十处文案调用点；Concurrent 调用各自线程隔离，
-     * describe() 结束即还原，不会串到别处。单独调用 factualState()/stylistic() 时作用域为
-     * null，行为与改造前完全一致。
-     */
-    private val allowScope = ThreadLocal<Set<String>?>()
-
-    private fun t(key: String): String {
-        val allow = allowScope.get()
-        return if (allow != null && key !in allow) "" else BuiltinPrompts.text(key)
-    }
-
-    private fun r(key: String, vararg v: Pair<String, Any?>): String {
-        val allow = allowScope.get()
-        return if (allow != null && key !in allow) "" else BuiltinPrompts.render(key, *v)
-    }
 
     /** 五个行为倾向维度的数值量化。 */
     data class BehaviorProfile(
@@ -105,27 +90,47 @@ object CharacterBehavior {
      * 修法：先给一段**状态正文**，把关键变量的绝对值按语义说出来（不说数字，说人话），
      * 并明确它是"真实的生理/情绪事实、不许否认"；再给行为倾向作为语气修饰。
      */
-    /**
-     * @param allow 非空时只放行集合内的 `behavior.*` key，其余返回空串（按对话提示词白名单）。
-     *              null = 不过滤，与改造前一致。
-     */
     fun describe(
         m: Map<String, Float>,
         hungerHidden: Boolean = true,
-        allow: Set<String>? = null,
         asleep: Boolean = false
     ): String {
-        val prev = allowScope.get()
-        allowScope.set(allow)
-        return try {
-            val fact = factualState(m, hungerHidden, asleep)
-            val style = stylistic(m)
-            // 白名单可能把整段模板关掉，过滤空白段避免留下空行 / 孤立的 "\n\n"
-            listOf(fact, style).filter { it.isNotBlank() }.joinToString("\n\n")
-        } finally {
-            allowScope.set(prev)
-        }
+        val fact = factualState(m, hungerHidden, asleep)
+        val style = stylistic(m)
+        return listOf(fact, style).filter { it.isNotBlank() }.joinToString("\n\n")
     }
+
+    // ==================== 状态正文（硬事实） ====================
+
+    // 分档句（档位越高越强）。阈值看 factualState / stylistic 里的 when。
+    private val HUNGER_TIERS = listOf(
+        "你正饿得难受，胃里空得发慌，满脑子都想着吃点东西，注意力被胃口牵着走", // p3 ≥0.85
+        "你确实饿了，肚子在叫，会不自觉联想到吃的",                            // p2 ≥0.60
+        "你有点饿，但还能忍",                                                  // p1 ≥0.30
+        "你不饿"                                                               // p0
+    )
+    private val SLEEPY_TIERS = listOf(
+        "你困得几乎睁不开眼，说话会变短、变含糊、想睡觉", // p3
+        "你困了，反应比平时慢，容易打哈欠",               // p2
+        "你有一点困意",                                   // p1
+        "你不困，很清醒"                                  // p0
+    )
+    private val FATIGUE_TIERS = listOf(
+        "你累到不想动，懒得解释，只想歇着", // p3
+        "你累了，语气会无意识变淡、变短",   // p2
+        "你稍微有点乏",                    // p1
+        "你精力还行"                       // p0
+    )
+    private val LONELY_TIERS = listOf(
+        "你非常孤独，几乎到了心里发空的地步——很希望有人陪、有人回你消息，会主动想黏着对方", // p5 ≥85
+        "你挺孤独的，一个人待着的时候容易走神想到对方",                                    // p4 ≥60
+        "你有一点孤单，但不至于撑不住",                                                   // p3 ≥30
+        "你偶尔会觉得安静了点",                                                          // p2 ≥10
+        "你在孤独这件事上感觉平平",                                                       // p1 >-10
+        "你被陪伴填得很满，此刻并不孤单"                                                   // p0
+    )
+    private const val ASLEEP_TEXT =
+        "你正在睡觉，是被这条消息叫醒的：意识还没聚拢，回话要短、含糊、慢半拍——可以只说半句就困住、可以含糊地抱怨被吵醒、可以说想继续睡。不要长篇解释，不要条理清楚，不要立刻精神起来。"
 
     /**
      * 状态正文：把具体变量翻译成模型能直接当作"自身事实"使用的话。
@@ -147,101 +152,118 @@ object CharacterBehavior {
         } ?: 0f
         /** 0~100 量程变量转 0~1（负数按 0 处理）。 */
         fun n01(name: String): Float = (v(name) / 100f).coerceIn(0f, 1f)
-
-        // 饿 / 困 / 累：越高越明显，四档表述。句子全文可在「内置提示词 → 情绪模拟」逐档改写。
-        fun hungerText(x: Float) = when {
-            x >= 0.85f -> t("behavior.hunger.p3")
-            x >= 0.60f -> t("behavior.hunger.p2")
-            x >= 0.30f -> t("behavior.hunger.p1")
-            else -> t("behavior.hunger.p0")
-        }
-        fun sleepyText(x: Float) = when {
-            x >= 0.85f -> t("behavior.sleepiness.p3")
-            x >= 0.60f -> t("behavior.sleepiness.p2")
-            x >= 0.30f -> t("behavior.sleepiness.p1")
-            else -> t("behavior.sleepiness.p0")
-        }
-        fun tiredText(x: Float) = when {
-            x >= 0.85f -> t("behavior.fatigue.p3")
-            x >= 0.60f -> t("behavior.fatigue.p2")
-            x >= 0.30f -> t("behavior.fatigue.p1")
-            else -> t("behavior.fatigue.p0")
-        }
-        // 孤独：量程 -100~100，0=中性，+100=满格。负值表示"被陪伴填满了"。
-        val lon = v("loneliness")
-        val lonText = when {
-            lon >= 85f -> t("behavior.loneliness.p5")
-            lon >= 60f -> t("behavior.loneliness.p4")
-            lon >= 30f -> t("behavior.loneliness.p3")
-            lon >= 10f -> t("behavior.loneliness.p2")
-            lon > -10f -> t("behavior.loneliness.p1")
-            else -> t("behavior.loneliness.p0")
+        fun tier4(x: Float, tiers: List<String>) = when {
+            x >= 0.85f -> tiers[0]
+            x >= 0.60f -> tiers[1]
+            x >= 0.30f -> tiers[2]
+            else -> tiers[3]
         }
 
         val lines = mutableListOf<String>()
         // 隐藏变量（hunger）整组跳过：不进状态正文 = AI 完全读不到。
         // 不能只删这一行——[CharacterStateEngine.hungerHidden] 关掉时要能原样恢复。
         if (!hungerHidden) {
-            lines += r("behavior.line.hunger", "v" to v("hunger").roundToInt()) + hungerText(n01("hunger"))
+            lines += "· 饥饿：${tier4(n01("hunger"), HUNGER_TIERS)}"
         }
         if (asleep) {
             // 睡着时**不写**困意/疲惫两行：这两行说的是「你有多累」，而睡着不是"累"，
             // 是"不省人事"。同时写会变成一段话里说三遍困，正是 11-14 观感过重的原因。
-            lines += t("behavior.sleep.asleep")
+            lines += "· $ASLEEP_TEXT"
         } else {
             // 取「疲惫」= 100 - 精力；两者同一个出口，正文只写疲惫一行。
-            lines += r("behavior.line.sleepiness", "v" to v("sleepiness").roundToInt()) + sleepyText(n01("sleepiness"))
-            lines += r("behavior.line.fatigue", "v" to (100f - n01("energy") * 100f).roundToInt()) + tiredText(1f - n01("energy"))
+            lines += "· 困意：${tier4(n01("sleepiness"), SLEEPY_TIERS)}"
+            lines += "· 疲惫：${tier4(1f - n01("energy"), FATIGUE_TIERS)}"
         }
-        lines += r("behavior.line.loneliness", "v" to lon.roundToInt()) + lonText
+        // 孤独：量程 -100~100，0=中性，+100=满格。负值表示"被陪伴填满了"。
+        val lon = v("loneliness")
+        val lonText = when {
+            lon >= 85f -> LONELY_TIERS[0]
+            lon >= 60f -> LONELY_TIERS[1]
+            lon >= 30f -> LONELY_TIERS[2]
+            lon >= 10f -> LONELY_TIERS[3]
+            lon > -10f -> LONELY_TIERS[4]
+            else -> LONELY_TIERS[5]
+        }
+        lines += "· 孤独：$lonText"
 
+        val header = EditablePrompts.text(EditablePrompts.BEHAVIOR_HEADER).trim()
+        val footer = EditablePrompts.render(
+            EditablePrompts.BEHAVIOR_FOOTER,
+            "hungerWord" to if (CharacterVariable.def("hunger")?.hidden != true) "饿不饿 / " else ""
+        ).trim()
         return buildString {
-            append(t("behavior.header")).append('\n')
-            lines.filter { it.isNotBlank() }.forEach { append("· ").append(it).append('\n') }
-            append(
-                r(
-                    "behavior.footer",
-                    "hungerWord" to if (CharacterVariable.def("hunger")?.hidden != true) "饿不饿 / " else ""
-                )
-            )
-        }
+            if (header.isNotBlank()) append(header).append('\n')
+            lines.filter { it.isNotBlank() }.forEach { append(it).append('\n') }
+            append(footer)
+        }.trim()
     }
+
+    // ==================== 语气倾向（软语气） ====================
+
+    private val TONE_TIERS = listOf(
+        "温暖亲切",   // p4 moodTone ≥ 0.45
+        "轻松友善",   // p3 ≥ 0.15
+        "平稳温和",   // p2 > -0.15
+        "冷淡疏离",   // p1 > -0.45
+        "带刺、不耐烦" // p0
+    )
+    private val CLOSENESS_TIERS = listOf(
+        "彼此已经很亲近，可以用亲昵称呼、聊深入话题", // p2 ≥0.55
+        "有亲近感，可以自然一点",                     // p1 ≥0.30
+        "还不太熟，保持适中距离与礼貌"                // p0
+    )
+    private val APPROACH_TIERS = listOf(
+        "有些回避，谨慎措辞、少针锋相对", // p2 avoidance ≥ 0.20
+        "偏讨好顺从，尽量顺着对方",       // p1 avoidance ≤ -0.20
+        "表现坦然，不必刻意讨好或回避"     // p0
+    )
+    private val LENGTH_TIERS = listOf(
+        "回复可以比较完整、活泼", // p2 liveliness ≥ 0.60
+        "回复中等长度即可",       // p1 ≥ 0.40
+        "尽量简短、少说废话"      // p0
+    )
+    private val PROACTIVE_TIERS = listOf(
+        "心里较主动，可以偶尔先开启话题或表达关心", // p2 initiative ≥ 0.60
+        "主动性适中，主要跟随对方节奏",             // p1 ≥ 0.40
+        "偏被动，多等对方先开口"                    // p0
+    )
+    private const val FATIGUE_SUFFIX = "；现在比较疲惫，语气可显慵懒"
 
     /** 行为倾向（软语气）：长度、温度、亲疏、主动性、疲惫感。 */
     fun stylistic(m: Map<String, Float>): String {
         val bp = compute(m)
 
         val toneText = when {
-            bp.moodTone >= 0.45f -> t("behavior.tone.p4")
-            bp.moodTone >= 0.15f -> t("behavior.tone.p3")
-            bp.moodTone > -0.15f -> t("behavior.tone.p2")
-            bp.moodTone > -0.45f -> t("behavior.tone.p1")
-            else -> t("behavior.tone.p0")
+            bp.moodTone >= 0.45f -> TONE_TIERS[0]
+            bp.moodTone >= 0.15f -> TONE_TIERS[1]
+            bp.moodTone > -0.15f -> TONE_TIERS[2]
+            bp.moodTone > -0.45f -> TONE_TIERS[3]
+            else -> TONE_TIERS[4]
         }
         val closenessText = when {
-            bp.closeness >= 0.55f -> t("behavior.style_closeness.p2")
-            bp.closeness >= 0.30f -> t("behavior.style_closeness.p1")
-            else -> t("behavior.style_closeness.p0")
+            bp.closeness >= 0.55f -> CLOSENESS_TIERS[0]
+            bp.closeness >= 0.30f -> CLOSENESS_TIERS[1]
+            else -> CLOSENESS_TIERS[2]
         }
         val approachText = when {
-            bp.avoidance >= 0.20f -> t("behavior.approach.p2")
-            bp.avoidance <= -0.20f -> t("behavior.approach.p1")
-            else -> t("behavior.approach.p0")
+            bp.avoidance >= 0.20f -> APPROACH_TIERS[0]
+            bp.avoidance <= -0.20f -> APPROACH_TIERS[1]
+            else -> APPROACH_TIERS[2]
         }
         val lengthText = when {
-            bp.liveliness >= 0.60f -> t("behavior.length.p2")
-            bp.liveliness >= 0.40f -> t("behavior.length.p1")
-            else -> t("behavior.length.p0")
+            bp.liveliness >= 0.60f -> LENGTH_TIERS[0]
+            bp.liveliness >= 0.40f -> LENGTH_TIERS[1]
+            else -> LENGTH_TIERS[2]
         }
         val proactiveText = when {
-            bp.initiative >= 0.60f -> t("behavior.proactive.p2")
-            bp.initiative >= 0.40f -> t("behavior.proactive.p1")
-            else -> t("behavior.proactive.p0")
+            bp.initiative >= 0.60f -> PROACTIVE_TIERS[0]
+            bp.initiative >= 0.40f -> PROACTIVE_TIERS[1]
+            else -> PROACTIVE_TIERS[2]
         }
-        val fatigueText = if (bp.fatigue >= 0.55f) t("behavior.fatigue_text") else ""
+        val fatigueText = if (bp.fatigue >= 0.55f) FATIGUE_SUFFIX else ""
 
-        return r(
-            "behavior.stylistic_template",
+        return EditablePrompts.render(
+            EditablePrompts.BEHAVIOR_STYLE,
             "tone" to toneText,
             "length" to lengthText.replace("回复", ""),
             "closeness" to closenessText,

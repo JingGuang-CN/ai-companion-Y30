@@ -4,7 +4,6 @@ import android.content.Context
 import com.y30.app.domain.heartbeat.HeartbeatPrefs
 import com.y30.app.memory.MemoryPrefs
 import com.y30.app.notify.NotifCapturePrefs
-import java.security.MessageDigest
 
 /**
  * 对话档案 v2 —— 一个对话 = 一份完整、独立、可整份复制的配置。
@@ -56,6 +55,8 @@ object ProfileV2 {
 
     // ── 情感（与 CharacterStateEngine 的四个开关一一对应）───────────────────
     const val C_INJECT = "character.inject"          // 情感变量文本注入总闸（等于 v1 的 inject）
+    /** 陪伴层：控制语音标记约定、通知上下文这类「她在陪你」的提示词是否出现。codex 预设为 0。 */
+    const val C_COMPANION = "companion"
     const val C_L3 = "character.l3"                  // 每轮调 LLM 产出变量增量（一次 API）
     const val C_TICK = "character.tick"              // 生理变量随真实时间演化
     const val C_BEHAVIOR = "character.behavior"      // 把心理状态折算成文字拼进系统提示
@@ -103,8 +104,6 @@ object ProfileV2 {
     const val P_CUSTOM_ENABLED = "prompts.custom_enabled"
 
     fun paramPath(key: String): String = PREFIX_PARAM + key
-    fun promptPath(key: String): String = PREFIX_PROMPT + key
-    fun customPath(sha: String): String = PREFIX_CUSTOM + sha
 
     // ==================== 读写 ====================
 
@@ -165,22 +164,16 @@ object ProfileV2 {
     /** 本对话是否注入用户自撰提示词。缺键 = 开启。 */
     fun customPromptsEnabled(c: Context, cid: String): Boolean = bool(c, cid, P_CUSTOM_ENABLED, true)
 
+    /**
+     * 本对话是否陪伴层对话（语音标记约定、通知上下文等提示词是否发给模型）。
+     * 缺键时兼容旧档案：看 codex 预设当年写下的 `prompts.keys.chat.voice_hint = 0`，再缺为 true。
+     */
+    fun companion(c: Context, cid: String): Boolean =
+        raw(c, cid, C_COMPANION)?.let { it == "1" || it.equals("true", true) }
+            ?: (raw(c, cid, PREFIX_PROMPT + "chat.voice_hint")?.let { it != "0" } ?: true)
+
     /** 本对话的参数值；未落档返回 null，由 [Y30Params] 继续回落 v1 覆盖层与全局。 */
     fun paramOverride(c: Context, cid: String, key: String): String? = raw(c, cid, paramPath(key))
-
-    /** 内置提示词在本对话是否启用；未落档回落到全局开关 [global]。 */
-    fun promptEnabled(c: Context, cid: String, key: String, global: () -> Boolean): Boolean =
-        raw(c, cid, promptPath(key))?.let { it == "1" || it.equals("true", true) } ?: global()
-
-    /** 自撰提示词在本对话是否启用；未落档回落到全局 [global]。 */
-    fun customPromptEnabled(c: Context, cid: String, sha: String, global: () -> Boolean): Boolean =
-        raw(c, cid, customPath(sha))?.let { it == "1" || it.equals("true", true) } ?: global()
-
-    /** 自撰提示词的稳定键：正文的 SHA-256 前 12 位（Room 的 id 会随删除重建而变，内容不会）。 */
-    fun promptSha(text: String): String {
-        val d = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
-        return d.joinToString("") { "%02x".format(it) }.take(12)
-    }
 
     // ==================== 预设 ====================
 
@@ -235,28 +228,14 @@ object ProfileV2 {
         // 7) 存储
         cfg[S_IMAGE_LIMIT] = IMAGE_LIMIT_DEFAULT.toString()
 
-        // 8) 提示词：codex 关掉「角色扮演 / 判定 / 记忆」这三类，工具层一条不动。
-        //    用户自撰提示词是独立总闸，两种预设都默认开启（codex 不再误杀）。
+        // 8) 提示词：只写两个总类开关 —— 陪伴层（codex 关）+ 自撰提示词总闸（两种预设都开）。
+        //    不再逐个写 30 条 prompts.keys.*：工程提示词已固定不可关，口吻文案在设置里改。
+        cfg[C_COMPANION] = if (codex) "0" else "1"
         cfg[P_CUSTOM_ENABLED] = "1"
-        if (codex) {
-            codexDisabledPromptKeys().forEach { cfg[promptPath(it)] = "0" }
-        }
 
         return ConversationProfile.update(c, cid, sync = true) { p ->
             p.copy(cfg = cfg, preset = preset)
         }
-    }
-
-    /** codex 预设要关掉的内置提示词：判定类 + 记忆 + 主聊天里带人格/记忆/通知色彩的几条。 */
-    private fun codexDisabledPromptKeys(): List<String> {
-        val perKey = setOf(
-            "chat.voice_hint",      // 「像人一样发语音」的表演性指令
-            "chat.notif_context",   // 有人找过用户的上下文
-            "chat.memory_inject"    // 相关记忆注入模板
-        )
-        return BuiltinPrompts.all
-            .filter { it.group == "判定类" || it.group == "记忆" || it.key in perKey }
-            .map { it.key }
     }
 
     // ==================== 迁移 v1 → v2 ====================
@@ -304,6 +283,7 @@ object ProfileV2 {
         add.putIfAbsent(C_TICK, if (globalCharFlag(c, "tick_enabled", true)) "1" else "0")
         add.putIfAbsent(C_BEHAVIOR, if (globalCharFlag(c, "behavior_enabled", true)) "1" else "0")
         add.putIfAbsent(C_HUNGER, if (globalCharFlag(c, "hunger_hidden", true)) "1" else "0")
+        add.putIfAbsent(C_COMPANION, if (p.preset == PRESET_CODEX) "0" else "1")
         add.putIfAbsent(P_CUSTOM_ENABLED, "1")
         add.putIfAbsent(M_ENABLED, if (MemoryPrefs.enabled(c)) "1" else "0")
         add.putIfAbsent(M_EVERY, MemoryPrefs.summaryEvery(c).toString())

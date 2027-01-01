@@ -2,8 +2,8 @@ package com.y30.app.net
 
 import android.content.Context
 import android.util.Log
-import com.y30.app.data.BuiltinPrompts
 import com.y30.app.data.ProfileOverrides
+import com.y30.app.prompt.PromptComposer
 import com.y30.app.data.Y30Params
 import com.y30.app.ui.components.DebugLevel
 import com.y30.app.ui.components.DebugLogger
@@ -175,9 +175,8 @@ class OpenAiCompatLlmClient(
          * 用固定串而非随机串，是为了让请求前缀字节稳定，不破坏服务端 KV 缓存命中。
          */
         // 固定串而非随机串，是为了让请求前缀字节稳定，不破坏服务端 KV 缓存命中。
-        // 可在「设置 → 提示词 → 内置提示词 → 其它」改写；改动会影响缓存命中率。
         val REASONING_PLACEHOLDER: String
-            get() = BuiltinPrompts.text("api.reasoning_placeholder")
+            get() = PromptComposer.reasoningPlaceholder()
 
         /**
          * 从 delta / message 对象里抽取思考文本。
@@ -599,9 +598,9 @@ class OpenAiCompatLlmClient(
  */
 object VisionClient {
 
-    /** 首看提示词：不与主模型提示词混用。可在「设置 → 提示词 → 内置提示词 → 主聊天」改写。 */
+    /** 首看提示词：固定文案，见 [PromptComposer.visionDescribe]。不与主模型提示词混用。 */
     val PROMPT: String
-        get() = BuiltinPrompts.text("vision.prompt")
+        get() = PromptComposer.visionDescribe()
 
     /** 发送时的首看：固定提示词，≤100 字速览。 */
     suspend fun describeImage(context: Context, imagePath: String): Result<String> =
@@ -616,9 +615,7 @@ object VisionClient {
     suspend fun inspectImage(context: Context, imagePath: String, question: String): Result<String> {
         val q = question.trim().take(400)
         if (q.isBlank()) return Result.failure(IllegalArgumentException("识别指令不能为空"))
-        val prompt = BuiltinPrompts.render("vision.detail_prompt", "question" to q)
-            .takeIf { it.isNotBlank() }
-            ?: "请只围绕下面这个问题仔细观察图片并如实回答，不超过 200 字：\n$q"
+        val prompt = PromptComposer.visionInspect(q)
         return request(context, imagePath, prompt)
     }
 

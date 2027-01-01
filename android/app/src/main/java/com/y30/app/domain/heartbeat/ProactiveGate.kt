@@ -1,13 +1,11 @@
 package com.y30.app.domain.heartbeat
 
 import android.content.Context
-import com.y30.app.data.BuiltinPrompts
 import com.y30.app.data.Message
 import com.y30.app.data.llmText
-import com.y30.app.data.PromptPrefs
-import com.y30.app.data.ProfileV2
-import com.y30.app.data.Y30Database
 import com.y30.app.data.Y30Params
+import com.y30.app.prompt.CustomPrompts
+import com.y30.app.prompt.PromptComposer
 import com.y30.app.domain.character.EmotionInjectGate
 import com.y30.app.domain.character.CharacterHolder
 import com.y30.app.memory.MemorySummarizer
@@ -15,10 +13,6 @@ import com.y30.app.net.PlainLlm
 import com.y30.app.net.LlmChatMessage
 import com.y30.app.ui.components.DebugLevel
 import com.y30.app.ui.components.DebugLogger
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 /**
  * 第二道门（模型门）+ 生成轮。对应设计文档第四节。
@@ -52,10 +46,19 @@ object ProactiveGate {
         recent: List<Message>
     ): Verdict {
         val denyBias = Y30Params.floatFor(app, cid, Y30Params.HB_DENY_BIAS)
-        val system = LlmChatMessage("system", gatePrompt(denyBias))
+        val system = LlmChatMessage("system", PromptComposer.gateSystem(denyBias))
         val user = LlmChatMessage(
             "user",
-            metaText(app, cid, now, idleHours, n, k, mood) + notifSignal(app, cid) + dialogueText(recent)
+            PromptComposer.gateUser(
+                now = now,
+                idleHours = idleHours,
+                pending = n,
+                intimacy = k,
+                mood = mood,
+                lastProactiveAt = HeartbeatPrefs.lastProactive(app, cid),
+                notifBrief = notifBrief(app, cid),
+                recent = recent
+            )
         )
         // 走轻量通道：不带 21 个工具 schema / tools / tool_choice / reasoning_content / thinking。
         // 带那些东西时模型容易输出解释、思考或工具调用，首行不匹配就被 parse 判否（真机 21/22 判否）。
@@ -82,16 +85,12 @@ object ProactiveGate {
         recent: List<Message>
     ): String {
         val maxChars = Y30Params.intFor(app, cid, Y30Params.HB_MSG_MAX_CHARS)
-        val persona = activePersona(app, cid)
+        val persona = CustomPrompts.activeText(app, cid)
         val behavior = try {
             EmotionInjectGate.describe(app, cid, CharacterHolder.get(app))
         } catch (e: Exception) { "" }
 
-        val sysText = buildString {
-            if (persona.isNotBlank()) append(persona).append("\n\n")
-            if (behavior.isNotBlank()) append(behavior).append("\n\n")
-            append(BuiltinPrompts.render("gate.compose", "reason" to reason, "maxChars" to maxChars))
-        }
+        val sysText = PromptComposer.gateCompose(persona, behavior, reason, maxChars)
         val msgs = mutableListOf(LlmChatMessage("system", sysText))
         msgs += recent.takeLast(6).map { LlmChatMessage(it.role, it.llmText()) }
         // 生成轮同样走轻量通道：这里只需要一句人话，不需要任何工具能力。
@@ -111,89 +110,23 @@ object ProactiveGate {
         }
     }
 
-    // ==================== 提示词 ====================
-
-    /** 模型门提示词：默认否 + 给否正当性 + 给否依据 + 答否倾向。三档倾向与正文都可在内置提示词页改写。 */
-    private fun gatePrompt(denyBias: Float): String {
-        val biasKey = when {
-            denyBias >= 2f -> "gate.bias_high"
-            denyBias >= 0.8f -> "gate.bias_mid"
-            else -> "gate.bias_low"
-        }
-        return BuiltinPrompts.render("gate.system", "bias" to BuiltinPrompts.text(biasKey))
-    }
-
-    /** 元状态：模型看不到「现在凌晨 3 点」「我已连发 3 条没被回」，就无从判断。 */
-    private fun metaText(app: Context, cid: String, now: Long, idleHours: Double, n: Int, k: Float, mood: Float): String {
-        val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-        val week = arrayOf("周日", "周一", "周二", "周三", "周四", "周五", "周六")[
-            Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.DAY_OF_WEEK) - 1
-        ]
-        val lastPro = HeartbeatPrefs.lastProactive(app, cid)
-        val lastProDesc = if (lastPro <= 0L) "（无记录）"
-            else "%.1f 天前".format((now - lastPro).coerceAtLeast(0L) / 86400000.0)
-        return BuiltinPrompts.render(
-            "gate.meta",
-            "time" to sdf.format(Date(now)),
-            "week" to week,
-            "idleHours" to "%.1f".format(idleHours),
-            "n" to n,
-            "k" to "%.2f".format(k),
-            "mood" to "%+.2f".format(mood),
-            "lastPro" to lastProDesc
-        )
-    }
-
     /**
-     * 「有人来找过用户」信号：把通知捕获到的他人消息（最近 30 分钟）作为**真实话由**摆给模型门看。
+     * 「有人来找过用户」的事由摘要（最近 30 分钟，来自通知捕获）。
      *
-     * 为什么放在这里而不是只放对话上下文：模型门的默认答案是「否」，
-     * 若不给它一个具体、可核实的理由，"有人正在等用户回话"这件事实它完全看不到，
-     * 主动开口就永远只会是"想刷存在感"。这条信号让"该不该说"有了事实依据。
-     *
-     * 未授权监听 / 无记录 / 用户关了开关 → 返回空串（零影响）。
+     * 两个开关都开才给出：通知捕获开 + 「主动提醒」开。后者关着时**不把它交给模型门**——
+     * 用户明确选择"只让我知道，不要主动打扰"，那心跳就不该拿它当开口理由。
+     * 查不到 / 没记录 → 空串（模型门看不到这段话，零影响）。
      */
-    private fun notifSignal(app: Context, cid: String): String {
+    private fun notifBrief(app: Context, cid: String): String {
         if (!com.y30.app.notify.NotifCapturePrefs.enabled(app, cid)) return ""
-        // 主动提醒开关：关着时**不把它交给模型门**——用户明确选择"只让我知道，不要主动打扰"，
-        // 那么心跳这条主动通道就不该拿它当开口理由（对话内注入是另一条通道，由 ChatViewModel 负责）。
         if (!com.y30.app.notify.NotifCapturePrefs.proactive(app, cid)) return ""
-        val brief = try {
+        return try {
             // NotifTools.brief 内部是 Room suspend 查询：这里用 runCatching 兜住异常，
             // 查不到就当没有信号（宁可少一个话由，也不能让心跳循环因为读库失败而中断）。
             kotlinx.coroutines.runBlocking { com.y30.app.tools.NotifTools.brief(app, 30) }
         } catch (e: Exception) {
             ""
         }
-        if (brief.isBlank()) return ""
-        return "\n\n" + BuiltinPrompts.render("gate.notif_signal", "brief" to brief)
-    }
-
-    /** 最近对话（连同 role 标注），供模型把握语境。 */
-    private fun dialogueText(recent: List<Message>): String {
-        if (recent.isEmpty()) return "\n\n" + BuiltinPrompts.text("gate.dialogue_empty")
-        val body = recent.joinToString("\n") { m ->
-            val who = if (m.role == "user") "用户" else "你"
-            "$who：${m.llmText().replace('\n', ' ').take(120)}"
-        }
-        return "\n\n" + BuiltinPrompts.text("gate.dialogue_header") + "\n" + body +
-            "\n\n" + BuiltinPrompts.text("gate.dialogue_tail")
-    }
-
-    /** L2 角色提示词（与打字共用同一批，存在于提示词页且在本对话未关掉的都算）。 */
-    private suspend fun activePersona(app: Context, cid: String): String {
-        return try {
-            val disabled = PromptPrefs.disabledIds(app)
-            Y30Database.get(app).promptDao().getAllOnce()
-                .filter { it.content.isNotBlank() }
-                // 与 ChatViewModel 同一套判据：本对话档案里的开关优先，缺键回落全局名单。
-                .filter {
-                    ProfileV2.customPromptEnabled(app, cid, ProfileV2.promptSha(it.content)) {
-                        it.id !in disabled
-                    }
-                }
-                .joinToString("\n\n") { it.content.trim() }
-        } catch (e: Exception) { "" }
     }
 
     // ==================== 解析 / 清洗 ====================
