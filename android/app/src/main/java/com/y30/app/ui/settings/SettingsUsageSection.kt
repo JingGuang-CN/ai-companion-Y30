@@ -228,12 +228,23 @@ private fun DailyBars(days: List<UsageStats.DayRow>) {
     val barColor = MaterialTheme.colorScheme.primary
     val axisColor = MaterialTheme.colorScheme.outlineVariant
 
+    // 纵轴刻度：顶 = 近 30 天单日峰值，底 = 0；两列文字与图表同高对齐
     Row(verticalAlignment = Alignment.Bottom) {
-        Text(
-            fmtTok(maxV),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Column(
+            Modifier.height(140.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                fmtTok(maxV),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "0",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Spacer(Modifier.padding(start = 6.dp))
         Canvas(
             Modifier
