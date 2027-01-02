@@ -81,7 +81,9 @@ npm test
 npm run build
 npm run test:rust
 npm run bench --prefix desktop-next
+npm run check:renderer --prefix desktop-next
+npm run format:check --prefix desktop-next
 npm run smoke:ui --prefix desktop-next
 ```
 
-The root check validates maintained documentation links, module boundaries, and Node syntax. Unit tests cover retrieval ranking, ties, thresholds, and cache cleanup. Contract smoke uses deterministic embedding vectors and a fake voice worker, so it needs no model weights, API key, or Python packages. It covers service wiring and persistence. Semantic model quality requires real model resources. UI smoke needs Electron and a working desktop session and writes ignored screenshots. Rust host tests include operating-system probes and run on Windows in CI.
+The root check validates maintained documentation links, module boundaries, and Node syntax. Unit tests cover retrieval ranking, ties, thresholds, and cache cleanup. Memory engine contracts use explicit embedding vectors, while runtime smoke uses a fake voice worker and verifies unavailable-model behavior when weights are absent. Tests need no API key or Python packages. Real embedding integration scenarios run when local weights are present and are reported as skipped otherwise. Renderer contracts cover locale keys, Markdown safety, and vendored source integrity; formatting checks cover maintained Vue sources. Semantic model quality requires real model resources. UI smoke needs Electron and a working desktop session and writes ignored screenshots. Rust host tests include operating-system probes and run on Windows in CI.

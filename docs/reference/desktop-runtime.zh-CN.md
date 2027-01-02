@@ -1,12 +1,12 @@
 # Electron 桌面运行时参考
 
-本参考描述 `desktop-next` 的组件、服务、持久化与 IPC。构建和环境配置见[开发指南](../guides/development.md)，跨端边界见[架构说明](../architecture.md)。角色设定与提示词由对应插件管理，运行时负责装配和调用。
+本参考描述 `desktop-next` 的组件、服务、持久化与 IPC。构建和环境配置见[开发指南](../guides/development.zh-CN.md)，跨端边界见[架构说明](../architecture.zh-CN.md)。角色设定与提示词由对应插件管理，运行时负责装配和调用。
 
 ## 1. 组件与约束
 
 ```mermaid
 flowchart LR
-  UI["React 页面"] --> Preload["preload.cjs"]
+  UI["Vue 页面"] --> Preload["preload.cjs"]
   Preload --> Main["main.cjs / IPC"]
   Main --> Host["host.mjs / Cordis"]
   Host --> Plugins["插件组件与服务"]
@@ -23,21 +23,21 @@ flowchart LR
 
 ## 2. 目录与服务
 
-| 路径或插件         | 服务或职责                              |
-| ------------------ | --------------------------------------- |
-| `electron/`        | 窗口、preload 白名单与 IPC 转发         |
-| `runtime/host.mjs` | 插件发现、装配、请求路由和状态发布      |
-| `session-store`    | `session`：对话历史读写                 |
-| `llm-deepseek`     | `llm`：兼容模型接口及离线演示           |
-| `tools-shell`      | `tools`：工具注册和 `shell_exec`        |
-| `agent-loop`       | `chat`：请求组装、工具循环和响应处理    |
-| `prompts`          | 内置提示词、自定义覆盖及只读插件提示词  |
-| `vector-memory`    | 本地向量化、检索、反馈和维护            |
-| `tts`              | Python worker 生命周期、合成与音频缓存  |
-| `ui-bridge`        | `theme` 和 `ui`：CSS 变量及页面扩展节点 |
-| `theme`            | `appearance`：主题颜色与背景配置        |
-| `src/pages/`       | 独立功能页面                            |
-| `src/components/`  | 公共图标、扩展节点等组件                |
+| 路径或插件         | 服务或职责                               |
+| ------------------ | ---------------------------------------- |
+| `electron/`        | 窗口、preload 白名单与 IPC 转发          |
+| `runtime/host.mjs` | 插件发现、装配、请求路由和状态发布       |
+| `session-store`    | `session`：对话历史读写                  |
+| `llm-deepseek`     | `llm`：兼容模型接口及离线演示            |
+| `tools-shell`      | `tools`：工具注册和 `shell_exec`         |
+| `agent-loop`       | `chat`：请求组装、工具循环和响应处理     |
+| `prompts`          | 内置提示词、自定义覆盖及只读插件提示词   |
+| `vector-memory`    | 本地向量化、检索、反馈和维护             |
+| `tts`              | Python worker 生命周期、合成与音频缓存   |
+| `ui-bridge`        | `theme` 和 `ui`：CSS 变量及页面扩展节点  |
+| `theme`            | `appearance`：主题颜色与背景配置         |
+| `src/pages/`       | 独立功能页面                             |
+| `src/components/`  | Markdown、扩展节点、确认框与服务状态组件 |
 
 ## 3. 模型接口
 
@@ -188,8 +188,8 @@ worker 通过 stdin/stdout 使用逐行 JSON 协议。stdout 仅包含协议响�
 | `workspace.header`                 | 工作区页头扩展区域     |
 | `chat.composer.actions`            | 对话输入操作区域       |
 
-颜色使用 `#rrggbb`。背景支持 PNG、JPEG、WebP、GIF 和 BMP，保存于 `.data/theme/`。渲染层使用 `Slot` 组件展示 `badge`、`text` 或 `button` 节点。按钮将 `ui.action` 发送回宿主；卸载时注销节点和事件处理器。
+颜色使用 `#rrggbb`。背景支持 PNG、JPEG、WebP、GIF 和 BMP，保存于 `.data/theme/`。渲染层使用 `PluginSlot` 组件展示 `badge`、`text` 或 `button` 节点。按钮将 `ui.action` 发送回宿主；卸载时注销节点和事件处理器。
 
 ## 8. 开发检查
 
-`npm test` 执行单元与契约检查，`npm run smoke:ui` 执行 Electron 场景检查，`npm run bench` 测量候选筛选。契约检查使用显式测试向量和模拟语音 worker；实际语义质量与模型延迟需要真实资源评估。运行要求与命令见[开发指南](../guides/development.md)。
+`npm test` 执行单元与契约检查，`npm run smoke:ui` 执行 Electron 场景检查，`npm run bench` 测量候选筛选。契约检查使用显式测试向量和模拟语音 worker；实际语义质量与模型延迟需要真实资源评估。运行要求与命令见[开发指南](../guides/development.zh-CN.md)。

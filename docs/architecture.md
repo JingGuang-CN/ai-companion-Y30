@@ -18,7 +18,7 @@ flowchart TB
     Vmem --> MemoryDB[("Memory Room database")]
   end
   subgraph Desktop["Electron desktop"]
-    React["React renderer"] --> IPC["Preload and Electron IPC"]
+    Vue["Vue renderer"] --> IPC["Preload and Electron IPC"]
     IPC --> Cordis["Cordis plugin runtime"]
     Cordis --> DesktopData[("Local JSON and audio files")]
   end
@@ -42,7 +42,7 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-  Renderer["React pages"] --> Preload["Preload allowlist"]
+  Renderer["Vue pages"] --> Preload["Preload allowlist"]
   Preload --> Main["Electron IPC handlers"]
   Main --> Runtime["Cordis host"]
   Runtime --> Agent["agent-loop / chat service"]
@@ -63,7 +63,7 @@ Every registration, listener, timer, and worker belongs to a plugin lifecycle. D
 
 ```mermaid
 sequenceDiagram
-  participant UI as React renderer
+  participant UI as Vue renderer
   participant IPC as Electron IPC
   participant Chat as agent-loop
   participant Store as session-store
@@ -91,6 +91,8 @@ sequenceDiagram
 ```
 
 Prompt assembly also incorporates the available prompt and voice services. Voice synthesis precedes response persistence when a spoken segment is present. Memory extraction and summarization run after response handling.
+
+The Vue renderer uses WinUIonWeb controls through `src/ui.js`. Page components live in `src/pages`, IPC subscriptions and audio lifecycle in `src/composables`, and translations in `src/i18n`. Optional pages load on demand. Vendored component sources and their license notices remain under `vendor/winui-on-web`.
 
 ## Android domain and storage
 

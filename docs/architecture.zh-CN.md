@@ -18,7 +18,7 @@ flowchart TB
     Vmem --> MemoryDB[("记忆 Room 数据库")]
   end
   subgraph Desktop["Electron 桌面端"]
-    React["React 渲染进程"] --> IPC["Preload 与 Electron IPC"]
+    Vue["Vue 渲染进程"] --> IPC["Preload 与 Electron IPC"]
     IPC --> Cordis["Cordis 插件运行时"]
     Cordis --> DesktopData[("本地 JSON 与音频文件")]
   end
@@ -42,7 +42,7 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-  Renderer["React 页面"] --> Preload["Preload 接口白名单"]
+  Renderer["Vue 页面"] --> Preload["Preload 接口白名单"]
   Preload --> Main["Electron IPC 处理器"]
   Main --> Runtime["Cordis 宿主"]
   Runtime --> Agent["agent-loop / chat 服务"]
@@ -63,7 +63,7 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-  participant UI as React 渲染进程
+  participant UI as Vue 渲染进程
   participant IPC as Electron IPC
   participant Chat as agent-loop
   participant Store as session-store
@@ -91,6 +91,8 @@ sequenceDiagram
 ```
 
 提示词组装还会使用可用的提示词与语音服务。存在待朗读片段时，语音合成先于回复持久化执行；记忆提取与摘要在回复处理之后执行。
+
+Vue 渲染层通过 `src/ui.js` 使用 WinUIonWeb 控件。页面组件位于 `src/pages`，IPC 订阅与音频生命周期位于 `src/composables`，翻译文案位于 `src/i18n`。非默认页面按需加载。第三方组件源码及其许可声明保留在 `vendor/winui-on-web`。
 
 ## Android 领域与存储
 

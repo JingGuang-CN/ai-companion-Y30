@@ -27,7 +27,7 @@ flowchart LR
     Domain --> Room[("Room and preferences")]
   end
   subgraph Electron["Electron desktop"]
-    React["React UI"] --> IPC["Electron IPC"]
+    Vue["Vue UI"] --> IPC["Electron IPC"]
     IPC --> Plugins["Cordis plugins"]
   end
   subgraph Legacy["Legacy desktop"]
@@ -45,7 +45,7 @@ The three stacks use separate runtimes and data formats. See [Architecture](docs
 | `android/app/`         | Android companion: Kotlin, Compose, Room                         |
 | `android/vmem/`        | Independent memory application and AIDL service                  |
 | `android/shared/vmem/` | Shared Android memory, tokenization, inference, and data sources |
-| `desktop-next/`        | Electron shell, Cordis runtime, plugins, React pages             |
+| `desktop-next/`        | Electron shell, Cordis runtime, plugins, Vue pages               |
 | `core/`, `host/`       | Legacy Rust kernel and NDJSON-RPC host                           |
 | `shell/`, `frontend/`  | Legacy Tauri shell and React renderer                            |
 | `ext/`, `samples/`     | Legacy runtime extensions and examples                           |
@@ -73,4 +73,4 @@ Unit and contract tests require no model weights. Electron UI smoke is available
 - [Architecture](docs/architecture.md): application boundaries and data flow.
 - [Contributing](CONTRIBUTING.md): code organization, English comments, review checks.
 
-Keep API keys, runtime databases, model weights, local configuration, and build outputs out of version control. Desktop credentials are configured by the user and stored in the local data directory. There is no repository-wide license file; individual package metadata does not establish a license for the whole project.
+Keep API keys, runtime databases, model weights, local configuration, and build outputs out of version control. Desktop credentials are configured by the user and stored in the local data directory. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md) for licensing information.

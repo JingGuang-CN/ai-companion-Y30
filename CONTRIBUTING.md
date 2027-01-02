@@ -7,7 +7,7 @@ Read the [architecture](docs/architecture.md) and [development guide](docs/guide
 ## Code organization
 
 - Keep Electron IPC and window management in `desktop-next/electron`, composition in `runtime`, domain behavior in `plugins`, and rendering in `src`.
-- Put each React page in `src/pages`, reusable UI in `src/components`, and pure helpers in `src/lib`. Avoid importing the application entry point from a child component.
+- Keep Electron Vue pages in `desktop-next/src/pages`, shared components in `src/components`, state and IPC composition in `src/composables`, and localized strings in `src/i18n`. Maintain both languages and matching interpolation variables. The legacy React frontend remains in `frontend`. Avoid importing an application entry point from a child component.
 - Keep Android UI, domain rules, data access, network clients, and device tools in their existing packages. Both Android applications compile `android/shared/vmem/src/main/kotlin`; update shared memory behavior there.
 - Treat legacy Rust/Tauri and Electron plugin protocols as separate contracts. Moving executable packages requires updating launchers, path dependencies, and tests together.
 - Keep side effects at module boundaries. Every plugin registration, listener, timer, and worker needs a matching disposer.
@@ -16,7 +16,9 @@ Read the [architecture](docs/architecture.md) and [development guide](docs/guide
 
 Write code comments and API documentation in English. Keep Chinese UI text, prompts, test fixtures, and localized documents in their original language. Explain an invariant, a non-obvious tradeoff, units, or a public contract; avoid narrating the next statement, dated development diaries, decorative dividers, and commented-out implementations. Put design history in `docs/archive` and durable decisions in `docs/design`. Preserve license notices and tool directives.
 
-Use descriptive names and existing language conventions: PascalCase for React components and Kotlin/Rust types, camelCase for JS/Kotlin values, and snake_case for Rust/Python values. Follow `.editorconfig`. Use the surrounding style for existing files; avoid formatting unrelated code. New JavaScript uses ESM except Electron's explicit `.cjs` entries. Avoid new runtime dependencies unless they solve a demonstrated need.
+Use descriptive names and existing language conventions: PascalCase for Vue/React components and Kotlin/Rust types, camelCase for JS/Kotlin values, and snake_case for Rust/Python values. Follow `.editorconfig`. Use the surrounding style for existing files; avoid formatting unrelated code. New JavaScript uses ESM except Electron's explicit `.cjs` entries. Avoid new runtime dependencies unless they solve a demonstrated need.
+
+Preserve `desktop-next/vendor/winui-on-web` source integrity and third-party notices. Keep application adapters outside the vendored library. Run renderer contract and formatting checks for Vue changes.
 
 ## Performance
 

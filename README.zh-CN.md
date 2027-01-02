@@ -27,7 +27,7 @@ flowchart LR
     Domain --> Room[("Room 与偏好设置")]
   end
   subgraph Electron["Electron 桌面端"]
-    React["React 界面"] --> IPC["Electron IPC"]
+    Vue["Vue 界面"] --> IPC["Electron IPC"]
     IPC --> Plugins["Cordis 插件"]
   end
   subgraph Legacy["旧桌面端"]
@@ -45,7 +45,7 @@ flowchart LR
 | `android/app/`         | Android 主应用：Kotlin、Compose、Room                 |
 | `android/vmem/`        | 独立向量记忆应用与 AIDL 服务                          |
 | `android/shared/vmem/` | 两个 Android 应用共用的记忆引擎、分词、推理和数据源码 |
-| `desktop-next/`        | Electron 外壳、Cordis 运行时、插件和 React 页面       |
+| `desktop-next/`        | Electron 外壳、Cordis 运行时、插件和 Vue 页面         |
 | `core/`、`host/`       | 旧桌面端 Rust 内核与 NDJSON-RPC 宿主                  |
 | `shell/`、`frontend/`  | 旧桌面端 Tauri 外壳与 React 前端                      |
 | `ext/`、`samples/`     | 旧运行时扩展与示例                                    |
@@ -73,4 +73,4 @@ npm run bench --prefix desktop-next
 - [架构说明](docs/architecture.zh-CN.md)：模块边界与数据流。
 - [贡献规范](CONTRIBUTING.zh-CN.md)：英文注释、代码边界与提交检查。
 
-运行数据、API Key、模型权重、APK 和本地环境配置不入库。API Key 由用户在本机设置；桌面保存的凭据位于本地数据目录。仓库尚无统一授权文件，不能将某个子包的 license 字段视为整个项目的授权。
+运行数据、API Key、模型权重、APK 和本地环境配置不入库。API Key 由用户在本机设置；桌面保存的凭据位于本地数据目录。许可信息见 [LICENSE](LICENSE) 与[第三方声明](THIRD_PARTY_NOTICES.md)。
