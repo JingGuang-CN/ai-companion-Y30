@@ -6,7 +6,7 @@
 
 ## 一、文件清单
 
-将以下 7 个文件放入 `.y30-data/plugins/ai-chat/` 目录：
+将以下 7 个文件放入 `.yoruprism-data/plugins/ai-chat/` 目录：
 
 | 文件              | 说明           |
 | ----------------- | -------------- |
@@ -24,9 +24,9 @@
 
 ```bash
 # 创建启用标志
-touch .y30-data/plugins/ai-chat.enabled
+touch .yoruprism-data/plugins/ai-chat.enabled
 
-# 重启 Y30
+# 重启 YoruPrism
 ```
 
 ---
@@ -35,7 +35,7 @@ touch .y30-data/plugins/ai-chat.enabled
 
 ### 方式一：界面配置（推荐）
 
-1. 打开 Y30 → 点击「🤖 AI 对话」
+1. 打开 YoruPrism → 点击「🤖 AI 对话」
 2. 点击右上角 ⚙️ 按钮
 3. 添加上游：
    - 服务商：`deepseek`
@@ -46,7 +46,7 @@ touch .y30-data/plugins/ai-chat.enabled
 
 ### 方式二：编辑配置文件
 
-编辑 `.y30-data/ai-chat/config.json`：
+编辑 `.yoruprism-data/ai-chat/config.json`：
 
 ```json
 {
@@ -105,10 +105,10 @@ touch .y30-data/plugins/ai-chat.enabled
 
 ```bash
 # 检查是否创建了启用标志
-ls .y30-data/plugins/ai-chat.enabled
+ls .yoruprism-data/plugins/ai-chat.enabled
 
 # 检查 manifest.json 格式
-python -m json.tool .y30-data/plugins/ai-chat/manifest.json
+python -m json.tool .yoruprism-data/plugins/ai-chat/manifest.json
 ```
 
 ### 问题：API 请求失败

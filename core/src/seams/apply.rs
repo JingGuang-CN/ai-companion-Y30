@@ -8,7 +8,7 @@ pub type TransformFn = Box<dyn Fn(Vec<ContentNode>) -> Vec<ContentNode>>;
 
 #[derive(Default)]
 pub struct TransformRegistry {
-    map: HashMap<String, TransformFn>,
+    transforms: HashMap<String, TransformFn>,
 }
 
 impl TransformRegistry {
@@ -16,24 +16,24 @@ impl TransformRegistry {
         Self::default()
     }
 
-    pub fn register(&mut self, name: impl Into<String>, f: TransformFn) {
-        self.map.insert(name.into(), f);
+    pub fn register(&mut self, name: impl Into<String>, transform: TransformFn) {
+        self.transforms.insert(name.into(), transform);
     }
 
     pub fn get(&self, name: &str) -> Option<&TransformFn> {
-        self.map.get(name)
+        self.transforms.get(name)
     }
 
     pub fn contains(&self, name: &str) -> bool {
-        self.map.contains_key(name)
+        self.transforms.contains_key(name)
     }
 
     pub fn len(&self) -> usize {
-        self.map.len()
+        self.transforms.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.map.is_empty()
+        self.transforms.is_empty()
     }
 }
 
@@ -53,7 +53,7 @@ pub enum Effect {
     },
     Transform {
         transform: String,
-        out: Vec<ContentNode>,
+        output: Vec<ContentNode>,
     },
 }
 
@@ -93,37 +93,37 @@ impl OperationRunner {
         let mut vetoed = false;
         let mut veto_at: Option<usize> = None;
 
-        for (i, a) in actions.iter().enumerate() {
-            match a.operation {
-                Operation::Append => inserts.push(a.content.clone()),
-                Operation::Prepend => inserts.insert(0, a.content.clone()),
-                Operation::Replace => effects.push(Effect::Insert(a.content.clone())),
+        for (index, action) in actions.iter().enumerate() {
+            match action.operation {
+                Operation::Append => inserts.push(action.content.clone()),
+                Operation::Prepend => inserts.insert(0, action.content.clone()),
+                Operation::Replace => effects.push(Effect::Insert(action.content.clone())),
                 Operation::Wrap => {
                     if base.is_empty() {
                         gaps.push(ExecutionGap {
-                            sequence: a.sequence,
+                            sequence: action.sequence,
                             operation: Operation::Wrap,
-                            reason: format!("锚点 `{}` 无已采纳基态可包裹", a.target),
+                            reason: format!("锚点 `{}` 无已采纳基态可包裹", action.target),
                         });
                     } else {
                         effects.push(Effect::Wrap {
                             base: base.to_vec(),
-                            wrapper: a.content.clone(),
+                            wrapper: action.content.clone(),
                         });
                     }
                 }
                 Operation::Transform => {
-                    let key = transform_key(&a.content);
+                    let key = transform_key(&action.content);
                     match self.transforms.get(&key) {
-                        Some(f) => {
-                            let out = f(base.to_vec());
+                        Some(transform) => {
+                            let output = transform(base.to_vec());
                             effects.push(Effect::Transform {
                                 transform: key,
-                                out,
+                                output,
                             });
                         }
                         None => gaps.push(ExecutionGap {
-                            sequence: a.sequence,
+                            sequence: action.sequence,
                             operation: Operation::Transform,
                             reason: format!("未注册转换器 `{key}`，无法转换基态"),
                         }),
@@ -132,17 +132,17 @@ impl OperationRunner {
                 Operation::Observe => {}
                 Operation::Veto => {
                     if veto_at.is_none() {
-                        veto_at = Some(i);
+                        veto_at = Some(index);
                     }
                     vetoed = true;
                 }
             }
         }
 
-        let has_replace = effects.iter().any(|e| matches!(e, Effect::Insert(_)));
-        if !has_replace {
-            for ins in inserts {
-                effects.push(Effect::Insert(ins));
+        let has_replacement = effects.iter().any(|e| matches!(e, Effect::Insert(_)));
+        if !has_replacement {
+            for node in inserts {
+                effects.push(Effect::Insert(node));
             }
         }
 

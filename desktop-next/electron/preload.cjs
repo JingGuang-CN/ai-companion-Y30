@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
-contextBridge.exposeInMainWorld('y30', {
+contextBridge.exposeInMainWorld('yoruprism', {
   list: () => ipcRenderer.invoke('host:list'),
   toggle: (id, enabled) => ipcRenderer.invoke('host:toggle', id, enabled),
   send: (text) => ipcRenderer.invoke('chat:send', text),

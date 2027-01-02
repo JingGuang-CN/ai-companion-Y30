@@ -1,5 +1,5 @@
 {
-  "name": "y30-repository",
+  "name": "yoruprism-repository",
   "private": true,
   "scripts": {
     "check": "node scripts/check-repository.mjs",

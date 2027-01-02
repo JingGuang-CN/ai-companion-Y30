@@ -14,21 +14,24 @@ pub struct LogEntry {
 
 impl LogEntry {
     pub fn to_ndjson(&self) -> String {
-        let v = Value::Obj(vec![
+        let value = Value::Obj(vec![
             ("timestamp".into(), Value::Num(self.timestamp as f64)),
             ("level".into(), Value::Str(self.level.clone())),
             ("source".into(), Value::Str(self.source.clone())),
             ("message".into(), Value::Str(self.message.clone())),
         ]);
-        to_string(&v)
+        to_string(&value)
     }
 
     pub fn from_ndjson(line: &str) -> Option<Self> {
-        let v = parse(line).ok()?;
-        let get_str = |k: &str| -> Option<String> {
-            v.get(k).and_then(|x| x.as_str()).map(|s| s.to_string())
+        let value = parse(line).ok()?;
+        let get_str = |key: &str| -> Option<String> {
+            value
+                .get(key)
+                .and_then(|field| field.as_str())
+                .map(|text| text.to_string())
         };
-        let timestamp = v.get("timestamp").and_then(|x| x.as_u64())?;
+        let timestamp = value.get("timestamp").and_then(|x| x.as_u64())?;
         Some(LogEntry {
             timestamp,
             level: get_str("level")?,
@@ -46,12 +49,11 @@ pub struct LogManager {
 impl LogManager {
     pub fn new(area: &str) -> Self {
         let log_path = if area.is_empty() {
-            let tmp = std::env::temp_dir().join("y30_app.log");
-            tmp
+            std::env::temp_dir().join("yoruprism_app.log")
         } else {
-            let p = PathBuf::from(area).join("logs");
-            let _ = fs::create_dir_all(&p);
-            p.join("app.ndjson")
+            let logs_dir = PathBuf::from(area).join("logs");
+            let _ = fs::create_dir_all(&logs_dir);
+            logs_dir.join("app.ndjson")
         };
         if !log_path.exists() {
             let _ = fs::write(&log_path, "");
@@ -66,13 +68,13 @@ impl LogManager {
             source: source.to_string(),
             message: message.to_string(),
         };
-        if let Err(e) = fs::OpenOptions::new()
+        if let Err(error) = fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(&self.log_path)
-            .and_then(|mut f| writeln!(f, "{}", entry.to_ndjson()))
+            .and_then(|mut file| writeln!(file, "{}", entry.to_ndjson()))
         {
-            eprintln!("[log] 写入失败: {}: {}", self.log_path.display(), e);
+            eprintln!("[log] 写入失败: {}: {}", self.log_path.display(), error);
         }
     }
 
@@ -88,25 +90,25 @@ impl LogManager {
         };
         let mut entries: Vec<LogEntry> = content
             .lines()
-            .filter_map(|l| LogEntry::from_ndjson(l.trim()))
+            .filter_map(|line| LogEntry::from_ndjson(line.trim()))
             .collect();
-        entries.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
-        if let Some(lvl) = level {
-            entries.retain(|e| e.level == lvl);
+        entries.sort_by_key(|entry| std::cmp::Reverse(entry.timestamp));
+        if let Some(level_filter) = level {
+            entries.retain(|entry| entry.level == level_filter);
         }
-        if let Some(src) = source {
-            entries.retain(|e| e.source == src);
+        if let Some(source_filter) = source {
+            entries.retain(|entry| entry.source == source_filter);
         }
         entries
             .into_iter()
             .skip(offset)
             .take(limit)
-            .map(|e| {
+            .map(|entry| {
                 Value::Obj(vec![
-                    ("timestamp".into(), Value::Num(e.timestamp as f64)),
-                    ("level".into(), Value::Str(e.level)),
-                    ("source".into(), Value::Str(e.source)),
-                    ("message".into(), Value::Str(e.message)),
+                    ("timestamp".into(), Value::Num(entry.timestamp as f64)),
+                    ("level".into(), Value::Str(entry.level)),
+                    ("source".into(), Value::Str(entry.source)),
+                    ("message".into(), Value::Str(entry.message)),
                 ])
             })
             .collect()
@@ -118,9 +120,9 @@ impl LogManager {
         };
         let mut entries: Vec<LogEntry> = content
             .lines()
-            .filter_map(|l| LogEntry::from_ndjson(l.trim()))
+            .filter_map(|line| LogEntry::from_ndjson(line.trim()))
             .collect();
-        entries.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+        entries.sort_by_key(|a| a.timestamp);
         let mut result = String::new();
         for entry in entries.into_iter().take(limit) {
             use std::fmt::Write as _;
@@ -153,7 +155,7 @@ fn now_u64() -> u64 {
     use std::time::{SystemTime, UNIX_EPOCH};
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
+        .map(|duration| duration.as_secs())
         .unwrap_or(0)
 }
 
@@ -164,20 +166,20 @@ mod tests {
     #[test]
     fn append_and_list() {
         let area = std::env::temp_dir()
-            .join("y30_log_test")
+            .join("yoruprism_log_test")
             .to_string_lossy()
             .into_owned();
         let _ = fs::create_dir_all(&area);
         {
-            let mgr = LogManager::new(&area);
-            mgr.append("INFO", "test", "message 1");
-            mgr.append("WARN", "test", "message 2");
-            mgr.append("ERROR", "test", "message 3");
+            let manager = LogManager::new(&area);
+            manager.append("INFO", "test", "message 1");
+            manager.append("WARN", "test", "message 2");
+            manager.append("ERROR", "test", "message 3");
 
-            let entries = mgr.list(10, 0, None, None);
+            let entries = manager.list(10, 0, None, None);
             assert_eq!(entries.len(), 3, "应有 3 条日志");
 
-            let infos = mgr.list(10, 0, Some("INFO"), None);
+            let infos = manager.list(10, 0, Some("INFO"), None);
             assert_eq!(infos.len(), 1, "只有 1 条 INFO");
         }
         let _ = fs::remove_dir_all(&area);
@@ -186,15 +188,15 @@ mod tests {
     #[test]
     fn clear_removes_all() {
         let area = std::env::temp_dir()
-            .join("y30_log_clear")
+            .join("yoruprism_log_clear")
             .to_string_lossy()
             .into_owned();
         let _ = fs::create_dir_all(&area);
         {
-            let mgr = LogManager::new(&area);
-            mgr.append("INFO", "test", "msg");
-            assert!(mgr.clear().is_ok());
-            let entries = mgr.list(10, 0, None, None);
+            let manager = LogManager::new(&area);
+            manager.append("INFO", "test", "msg");
+            assert!(manager.clear().is_ok());
+            let entries = manager.list(10, 0, None, None);
             assert_eq!(entries.len(), 0, "清空后应为空");
         }
         let _ = fs::remove_dir_all(&area);

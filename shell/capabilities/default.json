@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Y30 外壳默认能力：主窗口 + 打开外部链接 + 系统对话框",
+  "description": "YoruPrism 外壳默认能力：主窗口 + 打开外部链接 + 系统对话框",
   "windows": ["main"],
   "permissions": ["core:default", "opener:default", "dialog:default"]
 }

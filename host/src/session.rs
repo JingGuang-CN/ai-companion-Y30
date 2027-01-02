@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::Command;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use crate::config::ConfigManager;
@@ -57,7 +58,7 @@ pub struct Session {
     pub plugins: Arc<Mutex<PluginRegistry>>,
     pub config: Arc<Mutex<ConfigManager>>,
     pub log_mgr: Arc<Mutex<LogManager>>,
-    pub assembly: Arc<Mutex<AssemblyEngine>>,
+    pub assembly: Rc<Mutex<AssemblyEngine>>,
     pub fs_sandbox: Arc<Mutex<FsSandbox>>,
     pub shell_sandbox: Arc<Mutex<ShellSandbox>>,
     pub screen_sandbox: Arc<Mutex<ScreenSandbox>>,
@@ -77,7 +78,7 @@ impl Session {
             area,
             Some(log_mgr.clone()),
         )));
-        let s = Self {
+        let session = Self {
             store: Store::new(area),
             next_req: 0,
             sidecars: HashMap::new(),
@@ -86,7 +87,7 @@ impl Session {
             plugins,
             config: Arc::new(Mutex::new(ConfigManager::new(area))),
             log_mgr,
-            assembly: Arc::new(Mutex::new(AssemblyEngine::new())),
+            assembly: Rc::new(Mutex::new(AssemblyEngine::new())),
             fs_sandbox: Arc::new(Mutex::new(FsSandbox::new())),
             shell_sandbox: Arc::new(Mutex::new(ShellSandbox::new())),
             screen_sandbox: Arc::new(Mutex::new(ScreenSandbox::new())),
@@ -98,81 +99,93 @@ impl Session {
             chat: crate::chat::ChatEngine::new(area),
             reload_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         };
-        if let Ok(lm) = s.log_mgr.lock() {
-            lm.append("INFO", "system", "Y30 backend starting");
-            lm.append(
+        if let Ok(logger) = session.log_mgr.lock() {
+            logger.append("INFO", "system", "YoruPrism backend starting");
+            logger.append(
                 "INFO",
                 "system",
-                &format!("y30-host version: {} (probe)", env!("CARGO_PKG_VERSION")),
+                &format!(
+                    "yoruprism-host version: {} (probe)",
+                    env!("CARGO_PKG_VERSION")
+                ),
             );
-            lm.append("INFO", "system", &format!("area: {}", area));
-            lm.append("INFO", "system", &format!("log file: {}", lm.log_path()));
-            if let Ok(p) = s.plugins.lock() {
-                let total = p.list().len();
-                let enabled = p.running_count();
-                lm.append(
+            logger.append("INFO", "system", &format!("area: {}", area));
+            logger.append(
+                "INFO",
+                "system",
+                &format!("log file: {}", logger.log_path()),
+            );
+            if let Ok(plugins) = session.plugins.lock() {
+                let total = plugins.list().len();
+                let enabled = plugins.running_count();
+                logger.append(
                     "INFO",
                     "system",
-                    &format!("plugins dir: {}", p.install_dir_path()),
+                    &format!("plugins dir: {}", plugins.install_dir_path()),
                 );
-                lm.append(
+                logger.append(
                     "INFO",
                     "system",
                     &format!("plugins loaded: {} (enabled {})", total, enabled),
                 );
             }
         }
-        s.assemble_plugins();
-        s.spawn_hot_watcher();
-        s
+        session.assemble_plugins();
+        session.spawn_hot_watcher();
+        session
     }
 
     pub fn log_shutdown(&self, reason: &str) {
-        if let Ok(lm) = self.log_mgr.lock() {
-            lm.append("INFO", "system", &format!("Y30 backend stopping: {reason}"));
+        if let Ok(logger) = self.log_mgr.lock() {
+            logger.append(
+                "INFO",
+                "system",
+                &format!("YoruPrism backend stopping: {reason}"),
+            );
         }
     }
 
     pub fn terminate_plugins(&mut self) -> usize {
-        let mut n = 0;
-        if let Ok(mut a) = self.assembly.lock() {
-            let ids: Vec<String> = a.sidecars.sidecars.keys().cloned().collect();
-            for id in ids {
-                if a.sidecars.terminate(&id).is_some() {
-                    n += 1;
+        let mut count = 0;
+        if let Ok(mut assembly_guard) = self.assembly.lock() {
+            let plugin_ids: Vec<String> =
+                assembly_guard.sidecars.sidecars.keys().cloned().collect();
+            for plugin_id in plugin_ids {
+                if assembly_guard.sidecars.terminate(&plugin_id).is_some() {
+                    count += 1;
                 }
             }
         }
-        n
+        count
     }
 
     fn assemble_plugins(&self) {
         let plugins_lock = match self.plugins.lock() {
-            Ok(p) => p,
-            Err(e) => {
-                if let Ok(lm) = self.log_mgr.lock() {
-                    lm.append("ERROR", "system", &format!("插件锁定失败: {e}"));
+            Ok(guard) => guard,
+            Err(error) => {
+                if let Ok(logger) = self.log_mgr.lock() {
+                    logger.append("ERROR", "system", &format!("插件锁定失败: {error}"));
                 }
                 return;
             }
         };
         let assembly_lock = match self.assembly.lock() {
-            Ok(a) => a,
-            Err(e) => {
+            Ok(guard) => guard,
+            Err(error) => {
                 drop(plugins_lock);
-                if let Ok(lm) = self.log_mgr.lock() {
-                    lm.append("ERROR", "system", &format!("装配引擎锁定失败: {e}"));
+                if let Ok(logger) = self.log_mgr.lock() {
+                    logger.append("ERROR", "system", &format!("装配引擎锁定失败: {error}"));
                 }
                 return;
             }
         };
         let log_lock = match self.log_mgr.lock() {
-            Ok(l) => l,
-            Err(e) => {
+            Ok(guard) => guard,
+            Err(error) => {
                 drop(plugins_lock);
                 drop(assembly_lock);
-                if let Ok(lm) = self.log_mgr.lock() {
-                    lm.append("ERROR", "system", &format!("日志锁定失败: {e}"));
+                if let Ok(logger) = self.log_mgr.lock() {
+                    logger.append("ERROR", "system", &format!("日志锁定失败: {error}"));
                 }
                 return;
             }
@@ -185,11 +198,11 @@ impl Session {
 
         let mut assembly = assembly_lock;
         let log_guard = match self.log_mgr.lock() {
-            Ok(g) => g,
-            Err(e) => {
+            Ok(guard) => guard,
+            Err(error) => {
                 drop(assembly);
-                if let Ok(lm) = self.log_mgr.lock() {
-                    lm.append("ERROR", "system", &format!("日志锁定失败(装配时): {e}"));
+                if let Ok(logger) = self.log_mgr.lock() {
+                    logger.append("ERROR", "system", &format!("日志锁定失败(装配时): {error}"));
                 }
                 return;
             }
@@ -198,8 +211,8 @@ impl Session {
         drop(log_guard);
         drop(assembly);
         if !result.failed.is_empty() {
-            if let Ok(lm) = self.log_mgr.lock() {
-                lm.append(
+            if let Ok(logger) = self.log_mgr.lock() {
+                logger.append(
                     "WARN",
                     "system",
                     &format!(
@@ -208,62 +221,67 @@ impl Session {
                         result.failed.len()
                     ),
                 );
-                for (pid, reason) in &result.failed {
-                    lm.append(
+                for (plugin_id, reason) in &result.failed {
+                    logger.append(
                         "WARN",
                         "system",
-                        &format!("插件装配失败: {} - {}", pid, reason),
+                        &format!("插件装配失败: {} - {}", plugin_id, reason),
                     );
                 }
             }
         }
-        self.refresh_chat_assembler();
+        self.refresh_chat_collector();
     }
 
-    fn refresh_chat_assembler(&self) {
-        if let Ok(a) = self.assembly.lock() {
-            self.chat.set_assembler_view(
-                a.sidecars.channels.clone(),
-                a.events.list().into_iter().cloned().collect::<Vec<_>>(),
-                a.paused_plugins.clone(),
+    fn refresh_chat_collector(&self) {
+        if let Ok(assembly) = self.assembly.lock() {
+            self.chat.set_collector_view(
+                assembly.sidecars.channels.clone(),
+                assembly
+                    .events
+                    .list()
+                    .into_iter()
+                    .cloned()
+                    .collect::<Vec<_>>(),
+                assembly.paused_plugins.clone(),
             );
         }
     }
 
     pub fn live_sidecars(&self) -> usize {
-        self.sidecars.values().filter(|e| e.running).count()
+        self.sidecars.values().filter(|entry| entry.running).count()
     }
 
     pub fn hot_reload_now(&self) -> usize {
-        let n = crate::hotreload::reload_from_arcs(
+        let spawned = crate::hotreload::reload_plugins(
             &self.plugins,
             &self.assembly,
             &self.log_mgr,
             self.store.area(),
         );
-        self.refresh_chat_assembler();
-        n
+        self.refresh_chat_collector();
+        spawned
     }
 
     pub fn spawn_hot_watcher(&self) {
         use std::sync::atomic::Ordering;
         let area = self.store.area().to_string();
-        let flag = self.reload_flag.clone();
+        let reload_flag = self.reload_flag.clone();
         std::thread::Builder::new()
-            .name("y30-hot-watcher".into())
+            .name("yoruprism-hot-watcher".into())
             .spawn(move || {
                 let interval = std::time::Duration::from_millis(2500);
                 let mut last: Option<String> = None;
                 loop {
                     std::thread::sleep(interval);
-                    let fp = crate::hotreload::dir_fingerprint(&area);
+                    let fingerprint = crate::hotreload::dir_fingerprint(&area);
                     if last.is_none() {
-                        last = Some(fp);
+                        last = Some(fingerprint);
                         continue;
                     }
-                    if last.as_ref() != Some(&fp) {
-                        flag.store(true, Ordering::Release);
-                        last = Some(fp);
+                    if last.as_ref() != Some(&fingerprint) {
+                        reload_flag.store(true, Ordering::Release);
+                        last = Some(fingerprint);
                     }
                 }
             })
@@ -273,30 +291,30 @@ impl Session {
     fn maybe_hot_reload(&self) {
         use std::sync::atomic::Ordering;
         if self.reload_flag.swap(false, Ordering::AcqRel) {
-            let n = self.hot_reload_now();
-            if let Ok(lm) = self.log_mgr.lock() {
-                lm.append(
+            let spawned = self.hot_reload_now();
+            if let Ok(logger) = self.log_mgr.lock() {
+                logger.append(
                     "INFO",
                     "hot",
-                    &format!("检测到插件/提示词变化，已热重载（装配 {} 个）", n),
+                    &format!("检测到插件/提示词变化，已热重载（装配 {} 个）", spawned),
                 );
             }
         }
     }
 
     fn terminate_all_sidecars(&mut self) -> usize {
-        let mut n = 0;
-        for (_, e) in self.sidecars.iter_mut() {
-            if e.running {
-                if let Some(mut c) = e.proc.take() {
-                    let _ = c.kill();
-                    let _ = c.wait();
+        let mut count = 0;
+        for entry in self.sidecars.values_mut() {
+            if entry.running {
+                if let Some(mut child) = entry.proc.take() {
+                    let _ = child.kill();
+                    let _ = child.wait();
                 }
-                e.running = false;
-                n += 1;
+                entry.running = false;
+                count += 1;
             }
         }
-        n
+        count
     }
 
     pub fn next_request_id(&mut self) -> u64 {
@@ -308,16 +326,16 @@ impl Session {
     pub fn dispatch(&mut self, msg: &In) -> Vec<Out> {
         match msg {
             In::Blank => vec![],
-            In::BadLine(e) => {
-                let obj = error_obj(None, "bad-line", &format!("JSON 解析失败：{e}"));
+            In::BadLine(error) => {
+                let response = error_obj(None, "bad-line", &format!("JSON 解析失败：{error}"));
                 vec![Out {
-                    line: to_string(&obj).into(),
+                    line: to_string(&response),
                 }]
             }
             In::NotObject => {
-                let obj = error_obj(None, "not-object", "消息必须是 JSON 对象");
+                let response = error_obj(None, "not-object", "消息必须是 JSON 对象");
                 vec![Out {
-                    line: to_string(&obj).into(),
+                    line: to_string(&response),
                 }]
             }
             In::Request {
@@ -325,31 +343,31 @@ impl Session {
                 method,
                 params,
             } => {
-                let rid = *request_id;
+                let request_id = *request_id;
                 self.maybe_hot_reload();
-                if let Ok(lm) = self.log_mgr.lock() {
-                    lm.append("INFO", "rpc", &format!("method={}", method));
+                if let Ok(logger) = self.log_mgr.lock() {
+                    logger.append("INFO", "rpc", &format!("method={}", method));
                 }
-                let obj = self.route(rid, method, params);
-                if let Value::Obj(fields) = &obj {
-                    if !fields.iter().any(|(k, _)| k == "request_id") {
-                        if let Ok(lm) = self.log_mgr.lock() {
-                            let _ = lm.record(
+                let response = self.route(request_id, method, params);
+                if let Value::Obj(fields) = &response {
+                    if !fields.iter().any(|(key, _)| key == "request_id") {
+                        if let Ok(logger) = self.log_mgr.lock() {
+                            logger.record(
                                 "probe",
                                 "WARN",
                                 &format!(
                                     "#host.dispatch MISSING_REQUEST_ID msg={}",
-                                    to_string(&obj).chars().take(120).collect::<String>()
+                                    to_string(&response).chars().take(120).collect::<String>()
                                 ),
                             );
                         }
                     }
                 }
-                let out = vec![Out {
-                    line: to_string(&obj).into(),
+                let output = vec![Out {
+                    line: to_string(&response),
                 }];
                 self.drain_host_cmds();
-                out
+                output
             }
         }
     }
@@ -359,27 +377,27 @@ impl Session {
         if trimmed.is_empty() {
             return In::Blank;
         }
-        let v = match parse(trimmed) {
-            Ok(v) => v,
-            Err(e) => return In::BadLine(format!("JSON parse: {e}")),
+        let value = match parse(trimmed) {
+            Ok(value) => value,
+            Err(error) => return In::BadLine(format!("JSON parse: {error}")),
         };
-        let Value::Obj(fields) = v else {
+        let Value::Obj(fields) = value else {
             return In::NotObject;
         };
         let request_id = fields
             .iter()
-            .find(|(k, _)| k == "request_id")
-            .and_then(|(_, v)| v.as_u64());
+            .find(|(key, _)| key == "request_id")
+            .and_then(|(_, value)| value.as_u64());
         let method = fields
             .iter()
-            .find(|(k, _)| k == "method")
-            .and_then(|(_, v)| v.as_str())
+            .find(|(key, _)| key == "method")
+            .and_then(|(_, value)| value.as_str())
             .unwrap_or_default()
             .to_string();
         let params = fields
             .iter()
-            .find(|(k, _)| k == "params")
-            .map(|(_, v)| v.clone())
+            .find(|(key, _)| key == "params")
+            .map(|(_, value)| value.clone())
             .unwrap_or(Value::Null);
         In::Request {
             request_id,
@@ -390,49 +408,56 @@ impl Session {
 
     fn drain_host_cmds(&mut self) {
         let assembly = match self.assembly.lock() {
-            Ok(a) => a,
+            Ok(assembly) => assembly,
             Err(_) => return,
         };
         let mut pending: Vec<(String, String)> = Vec::new();
-        for (pid, ch) in &assembly.sidecars.channels {
+        for (plugin_id, channel) in &assembly.sidecars.channels {
             loop {
-                let cmd = match ch.host_cmds.lock() {
-                    Ok(mut q) => q.pop_front(),
+                let command = match channel.host_cmds.lock() {
+                    Ok(mut queue) => queue.pop_front(),
                     Err(_) => break,
                 };
-                match cmd {
-                    Some(c) => pending.push((pid.clone(), c)),
+                match command {
+                    Some(command) => pending.push((plugin_id.clone(), command)),
                     None => break,
                 }
             }
         }
-        for (pid, line) in pending {
-            let reply = self.exec_host_cmd(&pid, &line);
-            if let Some(ch) = assembly.sidecars.channels.get(&pid) {
-                if let Some(tx) = &ch.stdin_tx {
-                    let _ = tx.send(reply.clone());
-                    if let Ok(lm) = self.log_mgr.lock() {
-                        lm.record(
+        for (plugin_id, line) in pending {
+            let reply = self.exec_host_cmd(&plugin_id, &line);
+            if let Some(channel) = assembly.sidecars.channels.get(&plugin_id) {
+                if let Some(stdin_tx) = &channel.stdin_tx {
+                    let _ = stdin_tx.send(reply.clone());
+                    if let Ok(logger) = self.log_mgr.lock() {
+                        logger.record(
                             "host",
                             "INFO",
-                            &format!("[drain] replied plugin={} reply_len={}", pid, reply.len()),
+                            &format!(
+                                "[drain] replied plugin={} reply_len={}",
+                                plugin_id,
+                                reply.len()
+                            ),
                         );
                     }
                 } else {
-                    if let Ok(lm) = self.log_mgr.lock() {
-                        lm.record(
+                    if let Ok(logger) = self.log_mgr.lock() {
+                        logger.record(
                             "host",
                             "WARN",
-                            &format!("[drain] plugin={} channel has no stdin_tx", pid),
+                            &format!("[drain] plugin={} channel has no stdin_tx", plugin_id),
                         );
                     }
                 }
             } else {
-                if let Ok(lm) = self.log_mgr.lock() {
-                    lm.record(
+                if let Ok(logger) = self.log_mgr.lock() {
+                    logger.record(
                         "host",
                         "WARN",
-                        &format!("[drain] plugin={} channel missing, reply dropped", pid),
+                        &format!(
+                            "[drain] plugin={} channel missing, reply dropped",
+                            plugin_id
+                        ),
                     );
                 }
             }
@@ -440,127 +465,132 @@ impl Session {
     }
 
     fn exec_host_cmd(&self, plugin_id: &str, line: &str) -> String {
-        let parsed = crate::json::parse(line).unwrap_or(Value::Null);
-        let id: u64 = parsed.get("id").and_then(|x| x.as_u64()).unwrap_or(0);
-        let method = parsed
+        let request = crate::json::parse(line).unwrap_or(Value::Null);
+        let request_id: u64 = request.get("id").and_then(|x| x.as_u64()).unwrap_or(0);
+        let method = request
             .get("method")
             .and_then(|x| x.as_str())
             .unwrap_or_default()
             .to_string();
-        let params = parsed.get("params").cloned().unwrap_or(Value::Null);
+        let params = request.get("params").cloned().unwrap_or(Value::Null);
         let head = vec![
             ("jsonrpc".into(), Value::Str("2.0".into())),
-            ("id".into(), Value::Num(id as f64)),
+            ("id".into(), Value::Num(request_id as f64)),
         ];
         match self.whitelist_run(plugin_id, &method, &params) {
             Ok(result) => to_string(&Value::Obj(
                 head.into_iter()
                     .chain(vec![("result".into(), result)])
                     .collect(),
-            ))
-            .into(),
-            Err(e) => to_string(&Value::Obj(
+            )),
+            Err(error) => to_string(&Value::Obj(
                 head.into_iter()
-                    .chain(vec![("error".into(), Value::Str(e))])
+                    .chain(vec![("error".into(), Value::Str(error))])
                     .collect(),
-            ))
-            .into(),
+            )),
         }
     }
 
     fn rpc_to_sidecar(&mut self, plugin_id: &str, request_json: &str) -> Result<String, String> {
-        let (stdin_tx, rx, pending_id, last_response) = {
-            let a = self
+        let (stdin_tx, response_rx, pending_id, last_response) = {
+            let assembly = self
                 .assembly
                 .lock()
                 .map_err(|_| "装配引擎锁定失败".to_string())?;
-            let ch = a
+            let channel = assembly
                 .sidecars
                 .channels
                 .get(plugin_id)
                 .ok_or_else(|| format!("插件 {} 未运行或无通道", plugin_id))?;
-            let tx = ch
+            let stdin_tx = channel
                 .stdin_tx
                 .clone()
                 .ok_or_else(|| format!("插件 {} stdin 通道不可用", plugin_id))?;
             (
-                tx,
-                ch.receiver.clone(),
-                ch.pending_id.clone(),
-                ch.last_response.clone(),
+                stdin_tx,
+                channel.receiver.clone(),
+                channel.pending_id.clone(),
+                channel.last_response.clone(),
             )
         };
-        let req_id: Option<u64> = crate::json::parse(request_json)
+        let rpc_request_id: Option<u64> = crate::json::parse(request_json)
             .ok()
-            .and_then(|v| v.get("id").cloned().or(v.get("request_id").cloned()))
+            .and_then(|value| {
+                value
+                    .get("id")
+                    .cloned()
+                    .or(value.get("request_id").cloned())
+            })
             .and_then(|id| id.as_u64());
         {
-            let mut p = pending_id.lock().unwrap();
-            *p = req_id;
+            let mut pending = pending_id.lock().unwrap();
+            *pending = rpc_request_id;
         }
         stdin_tx
             .send(request_json.to_string())
             .map_err(|e| format!("发送请求失败: {}", e))?;
-        if let Ok(lm) = self.log_mgr.lock() {
-            lm.record(
+        if let Ok(logger) = self.log_mgr.lock() {
+            logger.record(
                 "host",
                 "INFO",
                 &format!(
                     "[rpc2sc] sent plugin={} req={}",
                     plugin_id,
-                    req_id.map_or(-1, |x| x as i64)
+                    rpc_request_id.map_or(-1, |id| id as i64)
                 ),
             );
         }
-        let target = req_id;
+        let target_id = rpc_request_id;
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
             self.drain_host_cmds();
-            let line = match rx.lock() {
+            let received = match response_rx.lock() {
                 Ok(guard) => guard.try_recv(),
                 Err(_) => return Err("插件响应通道锁定失败".into()),
             };
-            match line {
-                Ok(l) => {
-                    let trimmed = l.trim().to_string();
-                    if trimmed.is_empty() {
-                        continue;
-                    }
-                    let line_id: Option<u64> = crate::json::parse(&trimmed)
-                        .ok()
-                        .and_then(|v| v.get("id").cloned().or(v.get("request_id").cloned()))
-                        .and_then(|id| id.as_u64());
-                    if line_id == target {
-                        let mut resp = last_response.lock().unwrap();
-                        *resp = Some(trimmed.clone());
-                        return Ok(trimmed);
-                    }
-                    if let Ok(lm) = self.log_mgr.lock() {
-                        lm.record(
-                            "host",
-                            "INFO",
-                            &format!(
-                                "[rpc2sc] other-line plugin={} expected={:?} got={:?} line={}",
-                                plugin_id,
-                                target,
-                                line_id,
-                                &trimmed[..trimmed.len().min(90)]
-                            ),
-                        );
-                    }
+            if let Ok(line) = received {
+                let trimmed = line.trim().to_string();
+                if trimmed.is_empty() {
+                    continue;
                 }
-                Err(_) => {}
+                let line_id: Option<u64> = crate::json::parse(&trimmed)
+                    .ok()
+                    .and_then(|value| {
+                        value
+                            .get("id")
+                            .cloned()
+                            .or(value.get("request_id").cloned())
+                    })
+                    .and_then(|id| id.as_u64());
+                if line_id == target_id {
+                    let mut response = last_response.lock().unwrap();
+                    *response = Some(trimmed.clone());
+                    return Ok(trimmed);
+                }
+                if let Ok(logger) = self.log_mgr.lock() {
+                    logger.record(
+                        "host",
+                        "INFO",
+                        &format!(
+                            "[rpc2sc] other-line plugin={} expected={:?} got={:?} line={}",
+                            plugin_id,
+                            target_id,
+                            line_id,
+                            &trimmed[..trimmed.len().min(90)]
+                        ),
+                    );
+                }
             }
             if std::time::Instant::now() >= deadline {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
-        let mut resp = last_response.lock().unwrap();
-        resp.take().ok_or_else(|| {
+        let mut response = last_response.lock().unwrap();
+        response.take().ok_or_else(|| {
             format!(
                 "等待插件响应超时(5s): plugin={} req={:?}",
-                plugin_id, target
+                plugin_id, target_id
             )
         })
     }
@@ -578,7 +608,7 @@ impl Session {
                 Value::Num(
                     std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
-                        .map(|d| d.as_secs() as f64)
+                        .map(|duration| duration.as_secs() as f64)
                         .unwrap_or(0.0),
                 ),
             )])),
@@ -593,51 +623,52 @@ impl Session {
                 if key.is_empty() {
                     return Err("core.config.get 需 key".into());
                 }
-                let cfg = match self.config.lock() {
-                    Ok(c) => c.get_ns_key(plugin_id, key),
+                let config_value = match self.config.lock() {
+                    Ok(config) => config.get_ns_key(plugin_id, key),
                     Err(_) => Value::Null,
                 };
                 Ok(Value::Obj(vec![
                     ("key".into(), Value::Str(key.into())),
-                    ("value".into(), cfg),
+                    ("value".into(), config_value),
                 ]))
             }
             "core.config.all" => {
                 if plugin_id.is_empty() {
                     return Err("插件配置访问需声明调用方插件 id".into());
                 }
-                let ns = match self.config.lock() {
-                    Ok(c) => c.get_ns(plugin_id),
+                let namespace = match self.config.lock() {
+                    Ok(config) => config.get_ns(plugin_id),
                     Err(_) => Value::Null,
                 };
-                let arr = match &ns {
+                let entries = match &namespace {
                     Value::Obj(fields) => fields
                         .iter()
-                        .map(|(k, v)| {
+                        .map(|(key, value)| {
                             Value::Obj(vec![
-                                ("key".into(), Value::Str(k.clone())),
-                                ("value".into(), v.clone()),
+                                ("key".into(), Value::Str(key.clone())),
+                                ("value".into(), value.clone()),
                             ])
                         })
                         .collect(),
                     _ => vec![],
                 };
-                Ok(Value::Arr(arr))
+                Ok(Value::Arr(entries))
             }
             "core.config.set" => {
                 if plugin_id.is_empty() {
                     return Err("插件配置写入需声明调用方插件 id".into());
                 }
                 let updates = params.get("updates").cloned().unwrap_or(Value::Null);
-                let mut cfg = match self.config.lock() {
-                    Ok(c) => c,
+                let mut config = match self.config.lock() {
+                    Ok(config) => config,
                     Err(_) => return Err("配置管理器锁定失败".into()),
                 };
-                cfg.set_ns(plugin_id, &updates)
+                config
+                    .set_ns(plugin_id, &updates)
                     .map(|_| Value::Obj(vec![("saved".into(), Value::Bool(true))]))
             }
             "core.plugin.list" => match self.plugins.lock() {
-                Ok(p) => Ok(Value::Arr(p.list())),
+                Ok(registry) => Ok(Value::Arr(registry.list())),
                 Err(_) => Err("插件列表锁定失败".into()),
             },
             "core.log.probe" => {
@@ -652,8 +683,8 @@ impl Session {
                 } else {
                     format!("#{tag} {stat} {data}")
                 };
-                if let Ok(lm) = self.log_mgr.lock() {
-                    lm.record("probe", "INFO", &line);
+                if let Ok(logger) = self.log_mgr.lock() {
+                    logger.record("probe", "INFO", &line);
                 }
                 Ok(Value::Obj(vec![("ok".into(), Value::Bool(true))]))
             }
@@ -664,7 +695,7 @@ impl Session {
                     .unwrap_or(20)
                     .min(200) as usize;
                 let entries = match self.log_mgr.lock() {
-                    Ok(l) => l.list(limit, 0, None, None),
+                    Ok(log) => log.list(limit, 0, None, None),
                     Err(_) => vec![],
                 };
                 Ok(Value::Arr(entries))
@@ -679,19 +710,19 @@ impl Session {
                 let level = params
                     .get("level")
                     .and_then(|v| v.as_str())
-                    .map(|s| s.to_string());
+                    .map(|text| text.to_string());
                 let source = params
                     .get("source")
                     .and_then(|v| v.as_str())
-                    .map(|s| s.to_string());
+                    .map(|text| text.to_string());
                 let entries = match self.log_mgr.lock() {
-                    Ok(l) => l.list(limit, offset, level.as_deref(), source.as_deref()),
+                    Ok(log) => log.list(limit, offset, level.as_deref(), source.as_deref()),
                     Err(_) => vec![],
                 };
                 Ok(Value::Obj(vec![("entries".into(), Value::Arr(entries))]))
             }
-            m if m.starts_with("core.host.") || m.starts_with("core.tools.") => {
-                self.host_cap(m, params)
+            name if name.starts_with("core.host.") || name.starts_with("core.tools.") => {
+                self.host_cap(name, params)
             }
             "core.event.dispatch" => {
                 let topic = params
@@ -702,27 +733,27 @@ impl Session {
                     return Err("core.event.dispatch 需 topic".into());
                 }
                 let payload = params.get("payload").cloned().unwrap_or(Value::Null);
-                self.dispatch_event(&topic, &payload)
+                self.dispatch_event(topic, &payload)
             }
             "core.plugin.service.list" => {
                 let assembly = self
                     .assembly
                     .lock()
                     .map_err(|e| format!("装配引擎锁定失败:{e}"))?;
-                let arr: Vec<Value> = assembly
+                let services: Vec<Value> = assembly
                     .services
                     .list_all()
                     .iter()
-                    .map(|s| {
+                    .map(|service| {
                         Value::Obj(vec![
-                            ("plugin_id".into(), Value::Str(s.plugin_id.clone())),
-                            ("name".into(), Value::Str(s.name.clone())),
-                            ("version".into(), Value::Str(s.version.clone())),
-                            ("enabled".into(), Value::Bool(s.enabled)),
+                            ("plugin_id".into(), Value::Str(service.plugin_id.clone())),
+                            ("name".into(), Value::Str(service.name.clone())),
+                            ("version".into(), Value::Str(service.version.clone())),
+                            ("enabled".into(), Value::Bool(service.enabled)),
                         ])
                     })
                     .collect();
-                Ok(Value::Arr(arr))
+                Ok(Value::Arr(services))
             }
             "core.plugin.service.resolve" => {
                 let name = params
@@ -737,32 +768,35 @@ impl Session {
                         .assembly
                         .lock()
                         .map_err(|e| format!("装配引擎锁定失败:{e}"))?;
-                    assembly.services.resolve(&name).cloned()
+                    assembly.services.resolve(name).cloned()
                 };
                 match found {
-                    Some(s) => {
+                    Some(service) => {
                         let paused = {
                             let assembly = self
                                 .assembly
                                 .lock()
                                 .map_err(|e| format!("装配引擎锁定失败:{e}"))?;
-                            assembly.is_paused(&s.plugin_id)
+                            assembly.is_paused(&service.plugin_id)
                         };
                         if paused {
-                            return Err(format!("服务 {} 的提供者 {} 已暂停", name, s.plugin_id));
+                            return Err(format!(
+                                "服务 {} 的提供者 {} 已暂停",
+                                name, service.plugin_id
+                            ));
                         }
                         Ok(Value::Obj(vec![
-                            ("plugin_id".into(), Value::Str(s.plugin_id.clone())),
-                            ("name".into(), Value::Str(s.name.clone())),
-                            ("version".into(), Value::Str(s.version.clone())),
-                            ("enabled".into(), Value::Bool(s.enabled)),
+                            ("plugin_id".into(), Value::Str(service.plugin_id.clone())),
+                            ("name".into(), Value::Str(service.name.clone())),
+                            ("version".into(), Value::Str(service.version.clone())),
+                            ("enabled".into(), Value::Bool(service.enabled)),
                         ]))
                     }
                     None => Err(format!("服务 {} 未找到", name)),
                 }
             }
             "core.plugin.service.invoke" => {
-                let svc = params
+                let service = params
                     .get("service")
                     .and_then(|v| v.as_str())
                     .unwrap_or_default();
@@ -770,7 +804,7 @@ impl Session {
                     .get("method")
                     .and_then(|v| v.as_str())
                     .unwrap_or_default();
-                if svc.is_empty() || method.is_empty() {
+                if service.is_empty() || method.is_empty() {
                     return Err("core.plugin.service.invoke 需 service+method".into());
                 }
                 let owner = {
@@ -778,16 +812,19 @@ impl Session {
                         .assembly
                         .lock()
                         .map_err(|e| format!("装配引擎锁定失败:{e}"))?;
-                    assembly.services.resolve(&svc).map(|s| s.plugin_id.clone())
+                    assembly
+                        .services
+                        .resolve(service)
+                        .map(|service| service.plugin_id.clone())
                 };
-                let owner = owner.ok_or_else(|| format!("服务 {svc} 未注册"))?;
+                let owner = owner.ok_or_else(|| format!("服务 {service} 未注册"))?;
                 if !self.plugin_may_call(plugin_id, &owner) {
                     return Err(format!(
                         "插件 {plugin_id} 未声明依赖 {owner}，禁止调用其服务"
                     ));
                 }
                 let payload = params.get("params").cloned().unwrap_or(Value::Null);
-                self.call_plugin_method(&owner, &method, &payload)
+                self.call_plugin_method(&owner, method, &payload)
             }
             "core.plugin.rpc" => {
                 let target = params
@@ -801,13 +838,13 @@ impl Session {
                 if target.is_empty() || method.is_empty() {
                     return Err("core.plugin.rpc 需 plugin_id+method".into());
                 }
-                if !self.plugin_may_call(plugin_id, &target) {
+                if !self.plugin_may_call(plugin_id, target) {
                     return Err(format!(
                         "插件 {plugin_id} 未声明依赖 {target}，禁止跨插件调用"
                     ));
                 }
                 let payload = params.get("params").cloned().unwrap_or(Value::Null);
-                self.call_plugin_method(&target, &method, &payload)
+                self.call_plugin_method(target, method, &payload)
             }
             "core.plugin.resource.read" => {
                 let target = params
@@ -821,89 +858,89 @@ impl Session {
                 if target.is_empty() || path.is_empty() {
                     return Err("core.plugin.resource.read 需 plugin_id+path".into());
                 }
-                if !self.plugin_may_call(plugin_id, &target) {
+                if !self.plugin_may_call(plugin_id, target) {
                     return Err(format!(
                         "插件 {plugin_id} 未声明依赖 {target}，禁止读取其资源"
                     ));
                 }
-                self.read_plugin_resource(&target, path)
+                self.read_plugin_resource(target, path)
             }
             _ => Err(format!("未知宿主命令: {method}")),
         }
     }
 
     fn host_cap(&self, method: &str, params: &Value) -> Result<Value, String> {
-        if let Some(op) = method.strip_prefix("core.host.pc.") {
-            return self.pc_dispatch(op, params);
+        if let Some(operation) = method.strip_prefix("core.host.pc.") {
+            return self.pc_dispatch(operation, params);
         }
-        if let Some(op) = method.strip_prefix("core.host.filesystem.") {
-            let sb = self
+        if let Some(operation) = method.strip_prefix("core.host.filesystem.") {
+            let sandbox = self
                 .fs_sandbox
                 .lock()
                 .map_err(|e| format!("文件系统沙箱锁定失败:{e}"))?;
-            return fs_invoke(&sb, op, params);
+            return fs_invoke(&sandbox, operation, params);
         }
-        if let Some(op) = method.strip_prefix("core.host.shell.") {
-            let sb = self
+        if let Some(operation) = method.strip_prefix("core.host.shell.") {
+            let sandbox = self
                 .shell_sandbox
                 .lock()
                 .map_err(|e| format!("终端沙箱锁定失败:{e}"))?;
-            return shell_invoke(&sb, op, params);
+            return shell_invoke(&sandbox, operation, params);
         }
-        if let Some(op) = method.strip_prefix("core.host.screen.") {
-            let sb = self
+        if let Some(operation) = method.strip_prefix("core.host.screen.") {
+            let sandbox = self
                 .screen_sandbox
                 .lock()
                 .map_err(|e| format!("屏幕沙箱锁定失败:{e}"))?;
-            return screen_invoke(&sb, op, params);
+            return screen_invoke(&sandbox, operation, params);
         }
-        if let Some(op) = method.strip_prefix("core.host.device.") {
-            let sb = self
+        if let Some(operation) = method.strip_prefix("core.host.device.") {
+            let sandbox = self
                 .device_sandbox
                 .lock()
                 .map_err(|e| format!("设备沙箱锁定失败:{e}"))?;
-            return device_invoke(&sb, op, params);
+            return device_invoke(&sandbox, operation, params);
         }
-        if let Some(op) = method.strip_prefix("core.host.hardware.") {
-            let sb = self
+        if let Some(operation) = method.strip_prefix("core.host.hardware.") {
+            let sandbox = self
                 .hardware_sandbox
                 .lock()
                 .map_err(|e| format!("硬件沙箱锁定失败:{e}"))?;
-            return hardware_invoke(&sb, op, params);
+            return hardware_invoke(&sandbox, operation, params);
         }
-        if let Some(op) = method.strip_prefix("core.host.home.") {
-            let sb = self
+        if let Some(operation) = method.strip_prefix("core.host.home.") {
+            let sandbox = self
                 .home_sandbox
                 .lock()
                 .map_err(|e| format!("家电沙箱锁定失败:{e}"))?;
-            return home_invoke(&sb, op, params);
+            return home_invoke(&sandbox, operation, params);
         }
-        if let Some(op) = method.strip_prefix("core.host.network.") {
-            let sb = self
+        if let Some(operation) = method.strip_prefix("core.host.network.") {
+            let sandbox = self
                 .network_sandbox
                 .lock()
                 .map_err(|e| format!("网络沙箱锁定失败:{e}"))?;
-            return network_invoke(&sb, op, params);
+            return network_invoke(&sandbox, operation, params);
         }
         if method == "core.tools.list" {
-            let mut sb = self
+            let mut sandbox = self
                 .tools_sandbox
                 .lock()
                 .map_err(|e| format!("工具沙箱锁定失败:{e}"))?;
-            return tools_invoke(&mut *sb, "list", params);
+            return tools_invoke(&mut sandbox, "list", params);
         }
         if method == "core.tools.invoke" {
-            let mut sb = self
+            let mut sandbox = self
                 .tools_sandbox
                 .lock()
                 .map_err(|e| format!("工具沙箱锁定失败:{e}"))?;
-            return tools_invoke(&mut *sb, "invoke", params);
+            return tools_invoke(&mut sandbox, "invoke", params);
         }
         Err(format!("未知宿主能力:{method}"))
     }
 
     fn pc_dispatch(&self, op: &str, params: &Value) -> Result<Value, String> {
-        let reg = PC_DRIVER.get_or_init(|| Mutex::new(None));
+        let driver_slot = PC_DRIVER.get_or_init(|| Mutex::new(None));
         match op {
             "register" => {
                 let plugin_id = params
@@ -916,7 +953,8 @@ impl Session {
                 if !self.plugin_exists_enabled(plugin_id) {
                     return Err(format!("驱动插件 {plugin_id} 不存在或未启用，拒绝登记"));
                 }
-                *reg.lock()
+                *driver_slot
+                    .lock()
                     .map_err(|e| format!("PC 驱动注册表锁定失败:{e}"))? =
                     Some(plugin_id.to_string());
                 Ok(Value::Obj(vec![
@@ -925,17 +963,17 @@ impl Session {
                 ]))
             }
             "status" => {
-                let driver = reg
+                let driver = driver_slot
                     .lock()
                     .map_err(|e| format!("PC 驱动注册表锁定失败:{e}"))?
                     .clone();
                 let alive = driver
                     .as_deref()
-                    .map(|id| {
+                    .map(|driver_id| {
                         self.assembly
                             .lock()
                             .ok()
-                            .map(|a| a.sidecars.has(id))
+                            .map(|assembly| assembly.sidecars.has(driver_id))
                             .unwrap_or(false)
                     })
                     .unwrap_or(false);
@@ -948,12 +986,12 @@ impl Session {
                 ]))
             }
             "invoke" => {
-                let driver = match reg
+                let driver = match driver_slot
                     .lock()
                     .map_err(|e| format!("PC 驱动注册表锁定失败:{e}"))?
                     .clone()
                 {
-                    Some(d) if !d.is_empty() => d,
+                    Some(driver_id) if !driver_id.is_empty() => driver_id,
                     _ => return Err("NO_PC_DRIVER：未安装 PC 控制驱动插件".into()),
                 };
                 let method = params
@@ -989,30 +1027,31 @@ impl Session {
         if caller == target {
             return true;
         }
-        let ok = self
-            .plugins
+        self.plugins
             .lock()
             .ok()
-            .map(|reg| {
-                reg.list_descriptors().iter().any(|d| {
-                    d.manifest.id == caller && d.manifest.depends.iter().any(|dep| dep.id == target)
+            .map(|registry| {
+                registry.list_descriptors().iter().any(|descriptor| {
+                    descriptor.manifest.id == caller
+                        && descriptor
+                            .manifest
+                            .depends
+                            .iter()
+                            .any(|dependency| dependency.id == target)
                 })
             })
-            .unwrap_or(false);
-        if ok {
-            return true;
-        }
-        false
+            .unwrap_or(false)
     }
 
     fn plugin_exists_enabled(&self, plugin_id: &str) -> bool {
         self.plugins
             .lock()
             .ok()
-            .map(|reg| {
-                reg.list_descriptors()
+            .map(|registry| {
+                registry
+                    .list_descriptors()
                     .iter()
-                    .any(|d| d.manifest.id == plugin_id && d.enabled)
+                    .any(|descriptor| descriptor.manifest.id == plugin_id && descriptor.enabled)
             })
             .unwrap_or(false)
     }
@@ -1033,12 +1072,12 @@ impl Session {
         if !assembly.sidecars.has(target) {
             return Err(format!("插件 {target} 无常驻 sidecar 或未装配"));
         }
-        let req_id = self.next_req;
+        let rpc_request_id = self.next_req;
         let request = Value::Obj(vec![
             ("jsonrpc".into(), Value::Str("2.0".into())),
             ("method".into(), Value::Str(method.to_string())),
             ("params".into(), payload.clone()),
-            ("id".into(), Value::Num(req_id as f64)),
+            ("id".into(), Value::Num(rpc_request_id as f64)),
         ]);
         let response = assembly
             .sidecars
@@ -1047,24 +1086,26 @@ impl Session {
     }
 
     fn read_plugin_resource(&self, target: &str, rel_path: &str) -> Result<Value, String> {
-        let dir = {
-            let reg = self
+        let plugin_dir = {
+            let registry = self
                 .plugins
                 .lock()
                 .map_err(|e| format!("插件管理器锁定失败:{e}"))?;
-            reg.list_descriptors()
+            registry
+                .list_descriptors()
                 .iter()
-                .find(|d| d.manifest.id == target)
-                .map(|d| d.dir.clone())
+                .find(|descriptor| descriptor.manifest.id == target)
+                .map(|descriptor| descriptor.dir.clone())
                 .ok_or_else(|| format!("插件 {target} 不存在"))?
         };
-        let safe = Path::new(&dir).join(rel_path);
-        let base = std::fs::canonicalize(&dir).map_err(|e| format!("解析插件目录失败:{e}"))?;
-        let target_path = match std::fs::canonicalize(&safe) {
-            Ok(p) => p,
-            Err(_) => safe,
+        let candidate = Path::new(&plugin_dir).join(rel_path);
+        let base_dir =
+            std::fs::canonicalize(&plugin_dir).map_err(|e| format!("解析插件目录失败:{e}"))?;
+        let target_path = match std::fs::canonicalize(&candidate) {
+            Ok(resolved) => resolved,
+            Err(_) => candidate,
         };
-        if !target_path.starts_with(&base) {
+        if !target_path.starts_with(&base_dir) {
             return Err("资源读取越界：路径不在插件目录内".into());
         }
         let content = match std::fs::read(&target_path) {
@@ -1078,15 +1119,15 @@ impl Session {
         ]))
     }
 
-    fn route(&mut self, rid: Option<u64>, method: &str, params: &Value) -> Value {
+    fn route(&mut self, request_id: Option<u64>, method: &str, params: &Value) -> Value {
         macro_rules! err {
             ($m:expr) => {
-                error_obj(rid, "method-error", $m)
+                error_obj(request_id, "method-error", $m)
             };
         }
         match method {
-            "initialize" => ok(rid, &params, "interface", "y30-rpc"),
-            "ping" => ok(rid, &params, "pong", true),
+            "initialize" => ok(request_id, params, "interface", "yoruprism-rpc"),
+            "ping" => ok(request_id, params, "pong", true),
             "core.log.probe" => {
                 let tag = params
                     .get("tag")
@@ -1099,88 +1140,88 @@ impl Session {
                 } else {
                     format!("#{tag} {stat} {data}")
                 };
-                if let Ok(lm) = self.log_mgr.lock() {
-                    lm.record("probe", "INFO", &line);
+                if let Ok(logger) = self.log_mgr.lock() {
+                    logger.record("probe", "INFO", &line);
                 }
-                ok(rid, &params, "ok", true)
+                ok(request_id, params, "ok", true)
             }
-            "active" => ok(rid, &params, "count", self.active as u64),
+            "active" => ok(request_id, params, "count", self.active as u64),
             "activate" => {
                 self.active += 1;
-                ok(rid, &params, "active", self.active as u64)
+                ok(request_id, params, "active", self.active as u64)
             }
             "deactivate" => {
-                let n = params_field_i64(params, "n").unwrap_or(1);
-                let removed = (self.active as i64).saturating_add(-n).max(0) as usize;
+                let decrement = params_field_i64(params, "n").unwrap_or(1);
+                let removed = (self.active as i64).saturating_add(-decrement).max(0) as usize;
                 self.active = removed;
-                ok(rid, &params, "active", self.active as u64)
+                ok(request_id, params, "active", self.active as u64)
             }
             "pause" | "resume" => {
-                let pid = params_field_str(params, "plugin_id").unwrap_or_default();
-                if pid.is_empty() {
-                    return ok(rid, &params, "active", self.active as u64);
+                let plugin_id = params_field_str(params, "plugin_id").unwrap_or_default();
+                if plugin_id.is_empty() {
+                    return ok(request_id, params, "active", self.active as u64);
                 }
-                if !self.plugin_exists_enabled(&pid) {
-                    return err!(&format!("插件 {pid} 不存在或未启用"));
+                if !self.plugin_exists_enabled(&plugin_id) {
+                    return err!(&format!("插件 {plugin_id} 不存在或未启用"));
                 }
                 let mut assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 let is_pause = method == "pause";
                 if is_pause {
-                    assembly.pause_plugin(&pid);
+                    assembly.pause_plugin(&plugin_id);
                 } else {
-                    assembly.resume_plugin(&pid);
+                    assembly.resume_plugin(&plugin_id);
                 }
                 let events_frozen = assembly
                     .events
                     .list()
                     .iter()
-                    .filter(|s| s.plugin_id == pid)
+                    .filter(|event| event.plugin_id == plugin_id)
                     .count();
                 let services_hidden = assembly
                     .services
                     .list()
                     .iter()
-                    .filter(|s| s.plugin_id == pid)
+                    .filter(|service| service.plugin_id == plugin_id)
                     .count();
-                let info = Value::Obj(vec![
-                    ("plugin_id".into(), Value::Str(pid.clone())),
+                let state_info = Value::Obj(vec![
+                    ("plugin_id".into(), Value::Str(plugin_id.clone())),
                     ("paused".into(), Value::Bool(is_pause)),
                     ("events_frozen".into(), Value::Num(events_frozen as f64)),
                     ("services_hidden".into(), Value::Num(services_hidden as f64)),
                 ]);
-                ok(rid, &params, "state", info)
+                ok(request_id, params, "state", state_info)
             }
             "dispose" => {
                 self.active = 0;
                 self.terminate_all_sidecars();
-                ok(rid, &params, "active", 0u64)
+                ok(request_id, params, "active", 0u64)
             }
             "register" => {
                 err!("register 已废弃：服务请声明在 manifest provides，经 core.plugin.service.invoke 调用")
             }
             "invoke" => {
-                let svc = params_field_str(params, "service").unwrap_or_default();
+                let service = params_field_str(params, "service").unwrap_or_default();
                 let method =
                     params_field_str(params, "method").unwrap_or_else(|| "invoke".to_string());
-                if svc.is_empty() {
+                if service.is_empty() {
                     return err!("invoke 需 service");
                 }
                 let owner = {
                     let assembly = match self.assembly.lock() {
-                        Ok(a) => a,
+                        Ok(assembly) => assembly,
                         Err(_) => return err!("装配引擎锁定失败"),
                     };
-                    match assembly.services.resolve(&svc) {
-                        Some(s) => s.plugin_id.clone(),
-                        None => return err!(&format!("服务 {svc} 未注册")),
+                    match assembly.services.resolve(&service) {
+                        Some(service) => service.plugin_id.clone(),
+                        None => return err!(&format!("服务 {service} 未注册")),
                     }
                 };
                 let payload = params.get("params").cloned().unwrap_or(Value::Null);
                 match self.call_plugin_method(&owner, &method, &payload) {
-                    Ok(result) => ok(rid, &params, "result", result),
+                    Ok(result) => ok(request_id, params, "result", result),
                     Err(e) => err!(&e),
                 }
             }
@@ -1191,7 +1232,7 @@ impl Session {
                 }
                 let payload = params.get("payload").cloned().unwrap_or(Value::Null);
                 match self.dispatch_event(&topic, &payload) {
-                    Ok(result) => ok(rid, &params, "event", result),
+                    Ok(result) => ok(request_id, params, "event", result),
                     Err(e) => err!(&e),
                 }
             }
@@ -1199,11 +1240,11 @@ impl Session {
                 let name = params_field_str(params, "name").unwrap_or_default();
                 let exec = params_field_str(params, "exec");
                 let args = params_field_vec_str(params, "args");
-                let id = self.next_sidecar;
+                let sidecar_id = self.next_sidecar;
                 self.next_sidecar += 1;
                 let entry = match exec {
-                    Some(exe) => {
-                        match std::process::Command::new(&exe)
+                    Some(executable) => {
+                        match std::process::Command::new(&executable)
                             .args(&args)
                             .stdout(std::process::Stdio::null())
                             .stderr(std::process::Stdio::null())
@@ -1228,80 +1269,84 @@ impl Session {
                         proc: None,
                     },
                 };
-                self.sidecars.insert(id, entry);
-                ok(rid, &params, "sidecar_id", id as u64)
+                self.sidecars.insert(sidecar_id, entry);
+                ok(request_id, params, "sidecar_id", sidecar_id)
             }
             "terminate_sidecar" => {
-                let Some(id) = params_field_u64(params, "sidecar_id") else {
+                let Some(sidecar_id) = params_field_u64(params, "sidecar_id") else {
                     return err!("terminate_sidecar 需 sidecar_id");
                 };
-                let Some(e) = self.sidecars.get_mut(&id) else {
-                    return err!(&format!("未知 sidecar_id：{id}"));
+                let Some(entry) = self.sidecars.get_mut(&sidecar_id) else {
+                    return err!(&format!("未知 sidecar_id：{sidecar_id}"));
                 };
                 let mut exit_code: Option<i64> = None;
-                if let Some(mut c) = e.proc.take() {
-                    let _ = c.kill();
-                    exit_code = match c.wait() {
-                        Ok(st) => st.code().map(|c| c as i64),
+                if let Some(mut child) = entry.proc.take() {
+                    let _ = child.kill();
+                    exit_code = match child.wait() {
+                        Ok(status) => status.code().map(|code| code as i64),
                         Err(_) => None,
                     };
                 }
-                e.running = false;
-                let mut obj = Value::Obj(vec![
+                entry.running = false;
+                let mut response = Value::Obj(vec![
                     ("type".into(), Value::Str("response".into())),
                     (
                         "request_id".into(),
-                        rid.map(|x| Value::Num(x as f64)).unwrap_or(Value::Null),
+                        request_id
+                            .map(|id| Value::Num(id as f64))
+                            .unwrap_or(Value::Null),
                     ),
                     ("status".into(), Value::Str("ok".into())),
-                    ("terminated".into(), Value::Num(id as f64)),
+                    ("terminated".into(), Value::Num(sidecar_id as f64)),
                 ]);
-                if let Some(ec) = exit_code {
-                    if let Value::Obj(fields) = &mut obj {
-                        fields.push(("exit_code".into(), Value::Num(ec as f64)));
+                if let Some(code) = exit_code {
+                    if let Value::Obj(fields) = &mut response {
+                        fields.push(("exit_code".into(), Value::Num(code as f64)));
                     }
                 }
-                obj
+                response
             }
             "list_sidecars" => {
-                let arr: Vec<Value> = self
+                let sidecars: Vec<Value> = self
                     .sidecars
                     .iter()
-                    .map(|(id, e)| {
+                    .map(|(sidecar_id, entry)| {
                         Value::Obj(vec![
-                            ("id".into(), Value::Num(*id as f64)),
-                            ("name".into(), Value::Str(e.name.clone())),
-                            ("running".into(), Value::Bool(e.running)),
-                            ("real".into(), Value::Bool(e.real)),
+                            ("id".into(), Value::Num(*sidecar_id as f64)),
+                            ("name".into(), Value::Str(entry.name.clone())),
+                            ("running".into(), Value::Bool(entry.running)),
+                            ("real".into(), Value::Bool(entry.real)),
                         ])
                     })
                     .collect();
-                ok_arr(rid, &params, "sidecars", arr)
+                ok_arr(request_id, params, "sidecars", sidecars)
             }
             "snapshot_save" => {
                 let name = params_field_str(params, "name").unwrap_or_default();
                 let kind = params_field_str(params, "kind").unwrap_or_default();
                 let content = params_field_str(params, "content").unwrap_or_default();
                 match self.store.save(&name, &kind, &content, params_tags(params)) {
-                    Ok(id) => ok(rid, &params, "snapshot_id", id),
-                    Err(e) => error_obj(rid, "persist", &e),
+                    Ok(snapshot_id) => ok(request_id, params, "snapshot_id", snapshot_id),
+                    Err(e) => error_obj(request_id, "persist", &e),
                 }
             }
             "snapshot_list" => {
-                let arr = self
+                let snapshots = self
                     .store
                     .list()
                     .iter()
                     .map(snapshot_to_value)
                     .collect::<Vec<_>>();
-                ok_arr(rid, &params, "snapshots", arr)
+                ok_arr(request_id, params, "snapshots", snapshots)
             }
             "snapshot_get" => {
                 let Some(id) = params_field_u64(params, "snapshot_id") else {
                     return err!("snapshot_get 需 snapshot_id");
                 };
                 match self.store.get_by_id(id) {
-                    Some(s) => ok(rid, &params, "snapshot", snapshot_to_value(s)),
+                    Some(snapshot) => {
+                        ok(request_id, params, "snapshot", snapshot_to_value(snapshot))
+                    }
                     None => err!("无此 snapshot_id：{id}"),
                 }
             }
@@ -1309,99 +1354,101 @@ impl Session {
                 let Some(id) = params_field_u64(params, "snapshot_id") else {
                     return err!("snapshot_delete 需 snapshot_id");
                 };
-                let ok_bool = self.store.delete(id);
-                ok(rid, &params, "deleted", ok_bool)
+                let deleted = self.store.delete(id);
+                ok(request_id, params, "deleted", deleted)
             }
             "restore" => {
                 let Some(id) = params_field_u64(params, "snapshot_id") else {
                     return err!("restore 需 snapshot_id");
                 };
-                let Some(s) = self.store.get_by_id(id) else {
+                let Some(snapshot) = self.store.get_by_id(id) else {
                     return err!("restore 无此 snapshot_id");
                 };
-                ok(rid, &params, "restored", s.content.clone())
+                ok(request_id, params, "restored", snapshot.content.clone())
             }
             "shutdown" => {
                 self.terminate_all_sidecars();
-                ok(rid, &params, "shutdown", true)
+                ok(request_id, params, "shutdown", true)
             }
             "reset" => {
                 self.active = 0;
                 self.terminate_all_sidecars();
-                ok(rid, &params, "reset", true)
+                ok(request_id, params, "reset", true)
             }
             "health" => {
-                let sc: Vec<Value> = self
+                let sidecars: Vec<Value> = self
                     .sidecars
                     .iter()
-                    .map(|(id, e)| {
+                    .map(|(sidecar_id, entry)| {
                         Value::Obj(vec![
-                            ("id".into(), Value::Num(*id as f64)),
-                            ("name".into(), Value::Str(e.name.clone())),
-                            ("running".into(), Value::Bool(e.running)),
-                            ("real".into(), Value::Bool(e.real)),
+                            ("id".into(), Value::Num(*sidecar_id as f64)),
+                            ("name".into(), Value::Str(entry.name.clone())),
+                            ("running".into(), Value::Bool(entry.running)),
+                            ("real".into(), Value::Bool(entry.real)),
                         ])
                     })
                     .collect();
-                let obj = Value::Obj(vec![
+
+                Value::Obj(vec![
                     ("type".into(), Value::Str("response".into())),
                     (
                         "request_id".into(),
-                        rid.map(|x| Value::Num(x as f64)).unwrap_or(Value::Null),
+                        request_id
+                            .map(|x| Value::Num(x as f64))
+                            .unwrap_or(Value::Null),
                     ),
                     ("status".into(), Value::Str("ok".into())),
                     ("active".into(), Value::Num(self.active as f64)),
-                    ("sidecars".into(), Value::Arr(sc)),
+                    ("sidecars".into(), Value::Arr(sidecars)),
                     (
                         "snapshot_count".into(),
                         Value::Num(self.store.list().len() as f64),
                     ),
-                ]);
-                obj
+                ])
             }
             "core.plugins.list" => {
-                let plugins = match self.plugins.lock() {
-                    Ok(p) => p.list(),
+                let plugin_list = match self.plugins.lock() {
+                    Ok(registry) => registry.list(),
                     Err(_) => return err!("插件管理器锁定失败"),
                 };
-                ok_arr(rid, &params, "plugins", plugins)
+                ok_arr(request_id, params, "plugins", plugin_list)
             }
             "core.plugins.status" => {
                 let id = params_field_str(params, "id").unwrap_or_default();
                 if id.is_empty() {
                     return err!("status 需 id");
                 }
-                let plugins = match self.plugins.lock() {
-                    Ok(p) => p,
+                let registry = match self.plugins.lock() {
+                    Ok(registry) => registry,
                     Err(_) => return err!("插件管理器锁定失败"),
                 };
-                match plugins.get_status(&id) {
-                    Some(s) => ok(rid, &params, "status", s),
+                match registry.get_status(&id) {
+                    Some(status) => ok(request_id, params, "status", status),
                     None => err!(&format!("未知插件 id：{id}")),
                 }
             }
             "core.plugins.running" => {
-                let plugins = match self.plugins.lock() {
-                    Ok(p) => p,
+                let registry = match self.plugins.lock() {
+                    Ok(registry) => registry,
                     Err(_) => return err!("插件管理器锁定失败"),
                 };
-                let count = plugins.running_count();
-                ok(rid, &params, "running", count as u64)
+                let count = registry.running_count();
+                ok(request_id, params, "running", count as u64)
             }
             "core.plugins.install_dir" => {
                 let dir = params_field_str(params, "dir").unwrap_or_default();
-                let mut plugins = match self.plugins.lock() {
-                    Ok(p) => p,
+                let mut registry = match self.plugins.lock() {
+                    Ok(registry) => registry,
                     Err(_) => return err!("插件管理器锁定失败"),
                 };
-                let result = plugins.install_dir(&dir);
-                drop(plugins);
+                let result = registry.install_dir(&dir);
+                drop(registry);
                 match result {
                     Ok(_) => {
                         self.assemble_plugins();
-                        ok(rid, &params, "installed", "ok")
+                        ok(request_id, params, "installed", "ok")
                     }
-                    Err(e) => error_obj(rid, "install", &e),
+                    Err(e) => error_obj(request_id, "install", &e),
                 }
             }
             "core.plugins.uninstall" => {
@@ -1409,202 +1456,205 @@ impl Session {
                 if id.is_empty() {
                     return err!("uninstall 需 id");
                 }
-                let mut plugins = match self.plugins.lock() {
-                    Ok(p) => p,
+                let mut registry = match self.plugins.lock() {
+                    Ok(registry) => registry,
                     Err(_) => return err!("插件管理器锁定失败"),
                 };
-                let result = plugins.uninstall(&id);
-                drop(plugins);
+                let result = registry.uninstall(&id);
+                drop(registry);
                 match result {
                     Ok(_) => {
                         self.assemble_plugins();
-                        ok(rid, &params, "uninstalled", "ok")
+                        ok(request_id, params, "uninstalled", "ok")
                     }
-                    Err(e) => error_obj(rid, "uninstall", &e),
+                    Err(e) => error_obj(request_id, "uninstall", &e),
                 }
             }
             "core.plugins.set_enabled" => {
                 let id = params_field_str(params, "id").unwrap_or_default();
                 let enabled = match params.get("enabled") {
-                    Some(Value::Bool(b)) => *b,
-                    Some(v) => v.as_str().map(|s| s == "true" || s == "1").unwrap_or(false),
+                    Some(Value::Bool(flag)) => *flag,
+                    Some(value) => value
+                        .as_str()
+                        .map(|text| text == "true" || text == "1")
+                        .unwrap_or(false),
                     None => false,
                 };
                 if id.is_empty() {
                     return err!("set_enabled 需 id");
                 }
-                let mut plugins = match self.plugins.lock() {
-                    Ok(p) => p,
+                let mut registry = match self.plugins.lock() {
+                    Ok(registry) => registry,
                     Err(_) => return err!("插件管理器锁定失败"),
                 };
-                let result = plugins.set_enabled(&id, enabled);
-                let list = plugins.list();
-                drop(plugins);
+                let result = registry.set_enabled(&id, enabled);
+                let plugin_list = registry.list();
+                drop(registry);
                 match result {
                     Ok(_) => {
                         self.assemble_plugins();
-                        ok_arr(rid, &params, "plugins", list)
+                        ok_arr(request_id, params, "plugins", plugin_list)
                     }
-                    Err(e) => error_obj(rid, "set_enabled", &e),
+                    Err(e) => error_obj(request_id, "set_enabled", &e),
                 }
             }
             "core.plugins.rescan" => {
-                let list = {
-                    let mut plugins = match self.plugins.lock() {
-                        Ok(p) => p,
+                let plugin_list = {
+                    let mut registry = match self.plugins.lock() {
+                        Ok(registry) => registry,
                         Err(_) => return err!("插件管理器锁定失败"),
                     };
-                    plugins.rescan();
-                    plugins.list()
+                    registry.rescan();
+                    registry.list()
                 };
                 self.assemble_plugins();
-                ok_arr(rid, &params, "plugins", list)
+                ok_arr(request_id, params, "plugins", plugin_list)
             }
             "core.hot.reload" => {
                 let spawned = self.hot_reload_now();
-                ok(rid, &params, "spawned", Value::Num(spawned as f64))
+                ok(request_id, params, "spawned", Value::Num(spawned as f64))
             }
             "core.debug.clear_memory" => {
                 let cleared = self.chat.clear_memory();
-                ok(rid, &params, "cleared", Value::Num(cleared as f64))
+                ok(request_id, params, "cleared", Value::Num(cleared as f64))
             }
             "core.plugins.install_dir_path" => {
-                let plugins = match self.plugins.lock() {
-                    Ok(p) => p,
+                let registry = match self.plugins.lock() {
+                    Ok(registry) => registry,
                     Err(_) => return err!("插件管理器锁定失败"),
                 };
-                ok(rid, &params, "path", plugins.install_dir_path())
+                ok(request_id, params, "path", registry.install_dir_path())
             }
             "core.plugins.open_dir" => {
-                let plugins = match self.plugins.lock() {
-                    Ok(p) => p,
+                let registry = match self.plugins.lock() {
+                    Ok(registry) => registry,
                     Err(_) => return err!("插件管理器锁定失败"),
                 };
-                let path = plugins.install_dir_path();
-                let mut cmd = if cfg!(target_os = "windows") {
-                    let mut c = Command::new("explorer.exe");
-                    c.arg(&path);
-                    c
+                let path = registry.install_dir_path();
+                let mut command = if cfg!(target_os = "windows") {
+                    let mut command = Command::new("explorer.exe");
+                    command.arg(&path);
+                    command
                 } else if cfg!(target_os = "macos") {
-                    let mut c = Command::new("open");
-                    c.arg(&path);
-                    c
+                    let mut command = Command::new("open");
+                    command.arg(&path);
+                    command
                 } else {
-                    let mut c = Command::new("xdg-open");
-                    c.arg(&path);
-                    c
+                    let mut command = Command::new("xdg-open");
+                    command.arg(&path);
+                    command
                 };
-                match cmd.status() {
-                    Ok(_) => ok(rid, &params, "opened", path),
-                    Err(e) => error_obj(rid, "open_dir", &format!("无法打开文件夹: {e}")),
+                match command.status() {
+                    Ok(_) => ok(request_id, params, "opened", path),
+                    Err(e) => error_obj(request_id, "open_dir", &format!("无法打开文件夹: {e}")),
                 }
             }
             "core.runtime.sidecars" => {
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 let sidecars = assembly.sidecars.list();
-                let arr: Vec<Value> = sidecars
+                let sidecar_values: Vec<Value> = sidecars
                     .iter()
-                    .map(|sc| {
+                    .map(|sidecar| {
                         Value::Obj(vec![
-                            ("id".into(), Value::Str(sc.id.clone())),
-                            ("plugin_id".into(), Value::Str(sc.plugin_id.clone())),
-                            ("state".into(), Value::Str(format!("{:?}", sc.state))),
-                            ("command".into(), Value::Str(sc.command.clone())),
+                            ("id".into(), Value::Str(sidecar.id.clone())),
+                            ("plugin_id".into(), Value::Str(sidecar.plugin_id.clone())),
+                            ("state".into(), Value::Str(format!("{:?}", sidecar.state))),
+                            ("command".into(), Value::Str(sidecar.command.clone())),
                             (
                                 "paused".into(),
-                                Value::Bool(assembly.paused_plugins.contains(&sc.plugin_id)),
+                                Value::Bool(assembly.paused_plugins.contains(&sidecar.plugin_id)),
                             ),
                         ])
                     })
                     .collect();
-                ok_arr(rid, &params, "sidecars", arr)
+                ok_arr(request_id, params, "sidecars", sidecar_values)
             }
             "core.runtime.services" => {
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
-                let paused = &assembly.paused_plugins;
+                let paused_plugins = &assembly.paused_plugins;
                 let services: Vec<&crate::plugin_runtime::ServiceEntry> = assembly
                     .services
                     .list()
                     .into_iter()
-                    .filter(|s| !paused.contains(&s.plugin_id))
+                    .filter(|service| !paused_plugins.contains(&service.plugin_id))
                     .collect();
-                let arr: Vec<Value> = services
+                let service_values: Vec<Value> = services
                     .iter()
-                    .map(|s| {
+                    .map(|service| {
                         Value::Obj(vec![
-                            ("plugin_id".into(), Value::Str(s.plugin_id.clone())),
-                            ("name".into(), Value::Str(s.name.clone())),
-                            ("version".into(), Value::Str(s.version.clone())),
-                            ("enabled".into(), Value::Bool(s.enabled)),
+                            ("plugin_id".into(), Value::Str(service.plugin_id.clone())),
+                            ("name".into(), Value::Str(service.name.clone())),
+                            ("version".into(), Value::Str(service.version.clone())),
+                            ("enabled".into(), Value::Bool(service.enabled)),
                         ])
                     })
                     .collect();
-                ok_arr(rid, &params, "services", arr)
+                ok_arr(request_id, params, "services", service_values)
             }
             "core.runtime.prompts" => {
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
-                let paused = &assembly.paused_plugins;
+                let paused_plugins = &assembly.paused_plugins;
                 let prompts: Vec<&crate::plugin_runtime::PromptEntry> = assembly
                     .prompts
                     .list()
                     .into_iter()
-                    .filter(|p| !paused.contains(&p.plugin_id))
+                    .filter(|prompt| !paused_plugins.contains(&prompt.plugin_id))
                     .collect();
-                let arr: Vec<Value> = prompts
+                let prompt_values: Vec<Value> = prompts
                     .iter()
-                    .map(|p| {
+                    .map(|prompt| {
                         Value::Obj(vec![
-                            ("plugin_id".into(), Value::Str(p.plugin_id.clone())),
-                            ("id".into(), Value::Str(p.id.clone())),
-                            ("name".into(), Value::Str(p.name.clone())),
-                            ("kind".into(), Value::Str(format!("{:?}", p.kind))),
-                            ("enabled".into(), Value::Bool(p.enabled)),
-                            ("readonly".into(), Value::Bool(p.readonly)),
+                            ("plugin_id".into(), Value::Str(prompt.plugin_id.clone())),
+                            ("id".into(), Value::Str(prompt.id.clone())),
+                            ("name".into(), Value::Str(prompt.name.clone())),
+                            ("kind".into(), Value::Str(format!("{:?}", prompt.kind))),
+                            ("enabled".into(), Value::Bool(prompt.enabled)),
+                            ("readonly".into(), Value::Bool(prompt.readonly)),
                         ])
                     })
                     .collect();
-                ok_arr(rid, &params, "prompts", arr)
+                ok_arr(request_id, params, "prompts", prompt_values)
             }
             "core.prompts.list_all" => {
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 let (entries, prompts, _backups) = assembly.prompts.list_all();
-                let arr: Vec<Value> = entries
+                let prompt_values: Vec<Value> = entries
                     .iter()
                     .map(prompt_entry_to_value)
                     .chain(prompts.iter().map(prompt_entry_to_value))
                     .collect();
-                ok(rid, &params, "prompts", Value::Arr(arr))
+                ok(request_id, params, "prompts", Value::Arr(prompt_values))
             }
             "core.prompts.list_backups" => {
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
-                let arr: Vec<Value> = assembly
+                let backup_values: Vec<Value> = assembly
                     .prompts
                     .list_backups()
                     .iter()
                     .map(prompt_backup_to_value)
                     .collect();
-                ok_arr(rid, &params, "backups", arr)
+                ok_arr(request_id, params, "backups", backup_values)
             }
             "core.prompts.add" => {
-                let name = params_field_str(&params, "name").unwrap_or_default();
-                let content = params_field_str(&params, "content").unwrap_or_default();
-                let kind_raw = params_field_str(&params, "kind").unwrap_or_else(|| "system".into());
-                let kind = match kind_raw.as_str() {
+                let name = params_field_str(params, "name").unwrap_or_default();
+                let content = params_field_str(params, "content").unwrap_or_default();
+                let kind_name = params_field_str(params, "kind").unwrap_or_else(|| "system".into());
+                let kind = match kind_name.as_str() {
                     "role" => crate::plugin_runtime::PromptKind::Role,
                     "user_template" => crate::plugin_runtime::PromptKind::UserTemplate,
                     _ => crate::plugin_runtime::PromptKind::System,
@@ -1612,213 +1662,214 @@ impl Session {
                 if name.trim().is_empty() || content.trim().is_empty() {
                     return err!("提示词名称与内容不能为空");
                 }
-                let tags = params_tags(&params);
+                let tags = params_tags(params);
                 let data_dir = Path::new(self.store.area()).to_path_buf();
                 let mut assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 match assembly.prompts.add(&name, &kind, &content, tags) {
                     Ok(id) => {
                         let _ = assembly.prompts.save(&data_dir);
-                        ok(rid, &params, "id", Value::Str(id))
+                        ok(request_id, params, "id", Value::Str(id))
                     }
                     Err(e) => err!(&e),
                 }
             }
             "core.prompts.update" => {
-                let id = params_field_str(&params, "id").unwrap_or_default();
-                let name = params_field_str(&params, "name").unwrap_or_default();
-                let content = params_field_str(&params, "content").unwrap_or_default();
-                let tags = params_tags(&params);
+                let id = params_field_str(params, "id").unwrap_or_default();
+                let name = params_field_str(params, "name").unwrap_or_default();
+                let content = params_field_str(params, "content").unwrap_or_default();
+                let tags = params_tags(params);
                 if content.trim().is_empty() {
                     return err!("提示词内容不能为空");
                 }
                 let data_dir = Path::new(self.store.area()).to_path_buf();
                 let mut assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 match assembly.prompts.update(&id, &name, &content, tags) {
                     Ok(()) => {
                         let _ = assembly.prompts.save(&data_dir);
-                        ok(rid, &params, "ok", true)
+                        ok(request_id, params, "ok", true)
                     }
                     Err(e) => err!(&e),
                 }
             }
             "core.prompts.remove" => {
-                let id = params_field_str(&params, "id").unwrap_or_default();
+                let id = params_field_str(params, "id").unwrap_or_default();
                 let data_dir = Path::new(self.store.area()).to_path_buf();
                 let mut assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 match assembly.prompts.remove(&id) {
                     Ok(()) => {
                         let _ = assembly.prompts.save(&data_dir);
-                        ok(rid, &params, "ok", true)
+                        ok(request_id, params, "ok", true)
                     }
                     Err(e) => err!(&e),
                 }
             }
             "core.prompts.toggle" => {
-                let id = params_field_str(&params, "id").unwrap_or_default();
+                let id = params_field_str(params, "id").unwrap_or_default();
                 let data_dir = Path::new(self.store.area()).to_path_buf();
                 let mut assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 match assembly.prompts.toggle(&id) {
                     Ok(enabled) => {
                         let _ = assembly.prompts.save(&data_dir);
-                        ok(rid, &params, "enabled", enabled)
+                        ok(request_id, params, "enabled", enabled)
                     }
                     Err(e) => err!(&e),
                 }
             }
             "core.prompts.validate" => {
-                let id = params_field_str(&params, "id").unwrap_or_default();
+                let id = params_field_str(params, "id").unwrap_or_default();
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 match assembly.prompts.validate(&id) {
-                    Ok(valid) => ok(rid, &params, "valid", valid),
+                    Ok(valid) => ok(request_id, params, "valid", valid),
                     Err(e) => err!(&e),
                 }
             }
             "core.prompts.restore_backup" => {
-                let backup_id = params_field_u64(&params, "backup_id").unwrap_or(u64::MAX);
+                let backup_id = params_field_u64(params, "backup_id").unwrap_or(u64::MAX);
                 let data_dir = Path::new(self.store.area()).to_path_buf();
                 let mut assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 match assembly.prompts.restore_backup(backup_id) {
                     Ok(id) => {
                         let _ = assembly.prompts.save(&data_dir);
-                        ok(rid, &params, "id", Value::Str(id))
+                        ok(request_id, params, "id", Value::Str(id))
                     }
                     Err(e) => err!(&e),
                 }
             }
             "core.prompts.delete_backup" => {
-                let backup_id = params_field_u64(&params, "backup_id").unwrap_or(u64::MAX);
+                let backup_id = params_field_u64(params, "backup_id").unwrap_or(u64::MAX);
                 let data_dir = Path::new(self.store.area()).to_path_buf();
                 let mut assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 match assembly.prompts.delete_backup(backup_id) {
                     Ok(()) => {
                         let _ = assembly.prompts.save(&data_dir);
-                        ok(rid, &params, "ok", true)
+                        ok(request_id, params, "ok", true)
                     }
                     Err(e) => err!(&e),
                 }
             }
             "core.prompts.reset_plugin_prompt" => {
-                let id = params_field_str(&params, "id").unwrap_or_default();
+                let id = params_field_str(params, "id").unwrap_or_default();
                 let data_dir = Path::new(self.store.area()).to_path_buf();
                 let mut assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 match assembly.prompts.reset_plugin_prompt(&id) {
                     Ok(()) => {
                         let _ = assembly.prompts.save(&data_dir);
-                        ok(rid, &params, "ok", true)
+                        ok(request_id, params, "ok", true)
                     }
                     Err(e) => err!(&e),
                 }
             }
             "core.runtime.parsers" => {
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
-                let paused = &assembly.paused_plugins;
+                let paused_plugins = &assembly.paused_plugins;
                 let parsers: Vec<&crate::plugin_runtime::ParserEntry> = assembly
                     .parsers
                     .list()
                     .into_iter()
-                    .filter(|p| !paused.contains(&p.plugin_id))
+                    .filter(|parser| !paused_plugins.contains(&parser.plugin_id))
                     .collect();
-                let arr: Vec<Value> = parsers
+                let parser_values: Vec<Value> = parsers
                     .iter()
-                    .map(|p| {
+                    .map(|parser| {
                         Value::Obj(vec![
-                            ("plugin_id".into(), Value::Str(p.plugin_id.clone())),
-                            ("id".into(), Value::Str(p.id.clone())),
-                            ("name".into(), Value::Str(p.name.clone())),
-                            ("pattern".into(), Value::Str(p.pattern.clone())),
-                            ("description".into(), Value::Str(p.description.clone())),
-                            ("kind".into(), Value::Str(p.kind.clone())),
-                            ("open".into(), Value::Str(p.open.clone())),
-                            ("close".into(), Value::Str(p.close.clone())),
-                            ("field".into(), Value::Str(p.field.clone())),
+                            ("plugin_id".into(), Value::Str(parser.plugin_id.clone())),
+                            ("id".into(), Value::Str(parser.id.clone())),
+                            ("name".into(), Value::Str(parser.name.clone())),
+                            ("pattern".into(), Value::Str(parser.pattern.clone())),
+                            ("description".into(), Value::Str(parser.description.clone())),
+                            ("kind".into(), Value::Str(parser.kind.clone())),
+                            ("open".into(), Value::Str(parser.open.clone())),
+                            ("close".into(), Value::Str(parser.close.clone())),
+                            ("field".into(), Value::Str(parser.field.clone())),
                             (
                                 "strip_prefixes".into(),
                                 Value::Arr(
-                                    p.strip_prefixes
+                                    parser
+                                        .strip_prefixes
                                         .iter()
-                                        .map(|s| Value::Str(s.clone()))
+                                        .map(|prefix| Value::Str(prefix.clone()))
                                         .collect(),
                                 ),
                             ),
-                            ("replacement".into(), Value::Str(p.replacement.clone())),
+                            ("replacement".into(), Value::Str(parser.replacement.clone())),
                         ])
                     })
                     .collect();
-                ok_arr(rid, &params, "parsers", arr)
+                ok_arr(request_id, params, "parsers", parser_values)
             }
             "core.runtime.events" => {
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 let events = assembly.events.list();
-                let arr: Vec<Value> = events
+                let event_values: Vec<Value> = events
                     .iter()
-                    .map(|e| {
+                    .map(|event| {
                         Value::Obj(vec![
-                            ("plugin_id".into(), Value::Str(e.plugin_id.clone())),
-                            ("topic".into(), Value::Str(e.topic.clone())),
-                            ("method".into(), Value::Str(e.method.clone())),
+                            ("plugin_id".into(), Value::Str(event.plugin_id.clone())),
+                            ("topic".into(), Value::Str(event.topic.clone())),
+                            ("method".into(), Value::Str(event.method.clone())),
                             (
                                 "paused".into(),
-                                Value::Bool(assembly.paused_plugins.contains(&e.plugin_id)),
+                                Value::Bool(assembly.paused_plugins.contains(&event.plugin_id)),
                             ),
                         ])
                     })
                     .collect();
-                ok_arr(rid, &params, "events", arr)
+                ok_arr(request_id, params, "events", event_values)
             }
             "core.runtime.ui" => {
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
-                let paused = &assembly.paused_plugins;
+                let paused_plugins = &assembly.paused_plugins;
                 let entries: Vec<&crate::plugin_runtime::UiEntry> = assembly
                     .ui
                     .entries
                     .iter()
-                    .filter(|e| !paused.contains(&e.plugin_id))
+                    .filter(|entry| !paused_plugins.contains(&entry.plugin_id))
                     .collect();
-                let arr: Vec<Value> = entries
+                let entry_values: Vec<Value> = entries
                     .iter()
-                    .map(|e| {
+                    .map(|entry| {
                         Value::Obj(vec![
-                            ("plugin_id".into(), Value::Str(e.plugin_id.clone())),
-                            ("id".into(), Value::Str(e.id.clone())),
-                            ("slot".into(), Value::Str(e.slot.clone())),
-                            ("kind".into(), Value::Str(e.kind.clone())),
-                            ("title".into(), Value::Str(e.title.clone())),
-                            ("service".into(), Value::Str(e.service.clone())),
-                            ("method".into(), Value::Str(e.method.clone())),
-                            ("renderer".into(), Value::Str(e.renderer.clone())),
+                            ("plugin_id".into(), Value::Str(entry.plugin_id.clone())),
+                            ("id".into(), Value::Str(entry.id.clone())),
+                            ("slot".into(), Value::Str(entry.slot.clone())),
+                            ("kind".into(), Value::Str(entry.kind.clone())),
+                            ("title".into(), Value::Str(entry.title.clone())),
+                            ("service".into(), Value::Str(entry.service.clone())),
+                            ("method".into(), Value::Str(entry.method.clone())),
+                            ("renderer".into(), Value::Str(entry.renderer.clone())),
                         ])
                     })
                     .collect();
@@ -1826,141 +1877,158 @@ impl Session {
                     .ui
                     .overlays
                     .iter()
-                    .filter(|o| !paused.contains(&o.plugin_id))
+                    .filter(|overlay| !paused_plugins.contains(&overlay.plugin_id))
                     .collect();
-                let overlay_arr: Vec<Value> = overlays
+                let overlay_values: Vec<Value> = overlays
                     .iter()
-                    .map(|o| {
+                    .map(|overlay| {
                         Value::Obj(vec![
-                            ("plugin_id".into(), Value::Str(o.plugin_id.clone())),
-                            ("id".into(), Value::Str(o.id.clone())),
-                            ("slot".into(), Value::Str(o.slot.clone())),
-                            ("title".into(), Value::Str(o.title.clone())),
-                            ("content".into(), Value::Str(o.content.clone())),
+                            ("plugin_id".into(), Value::Str(overlay.plugin_id.clone())),
+                            ("id".into(), Value::Str(overlay.id.clone())),
+                            ("slot".into(), Value::Str(overlay.slot.clone())),
+                            ("title".into(), Value::Str(overlay.title.clone())),
+                            ("content".into(), Value::Str(overlay.content.clone())),
                         ])
                     })
                     .collect();
                 ok(
-                    rid,
-                    &params,
+                    request_id,
+                    params,
                     "ui",
                     Value::Obj(vec![
-                        ("entries".into(), Value::Arr(arr)),
-                        ("overlays".into(), Value::Arr(overlay_arr)),
+                        ("entries".into(), Value::Arr(entry_values)),
+                        ("overlays".into(), Value::Arr(overlay_values)),
                     ]),
                 )
             }
             "core.runtime.readiness" => {
                 let provided: HashSet<String> = {
                     let assembly = match self.assembly.lock() {
-                        Ok(a) => a,
+                        Ok(assembly) => assembly,
                         Err(_) => return err!("装配引擎锁定失败"),
                     };
                     assembly
                         .services
                         .list()
                         .into_iter()
-                        .filter(|s| !assembly.paused_plugins.contains(&s.plugin_id))
-                        .map(|s| s.name.clone())
+                        .filter(|service| !assembly.paused_plugins.contains(&service.plugin_id))
+                        .map(|service| service.name.clone())
                         .collect()
                 };
                 let descriptors = {
-                    let reg = match self.plugins.lock() {
-                        Ok(r) => r,
+                    let registry = match self.plugins.lock() {
+                        Ok(registry) => registry,
                         Err(_) => return err!("插件管理器锁定失败"),
                     };
-                    reg.list_descriptors()
+                    registry
+                        .list_descriptors()
                         .iter()
-                        .filter(|d| d.enabled)
+                        .filter(|descriptor| descriptor.enabled)
                         .cloned()
                         .collect::<Vec<_>>()
                 };
-                let mut out: Vec<Value> = Vec::new();
-                for d in &descriptors {
+                let mut readiness_values: Vec<Value> = Vec::new();
+                for descriptor in &descriptors {
                     let mut missing: Vec<String> = Vec::new();
-                    for dep in &d.manifest.depends {
-                        match descriptors.iter().find(|x| x.manifest.id == dep.id) {
-                            None => missing.push(format!("{}（未安装或未启用）", dep.id)),
+                    for dependency in &descriptor.manifest.depends {
+                        match descriptors
+                            .iter()
+                            .find(|candidate| candidate.manifest.id == dependency.id)
+                        {
+                            None => missing.push(format!("{}（未安装或未启用）", dependency.id)),
                             Some(provider) => {
                                 let all_visible = provider
                                     .manifest
                                     .provides
                                     .iter()
-                                    .all(|p| provided.contains(&p.name));
+                                    .all(|capability| provided.contains(&capability.name));
                                 if !all_visible {
-                                    missing.push(format!("{}（提供者未就绪或已暂停）", dep.id));
+                                    missing
+                                        .push(format!("{}（提供者未就绪或已暂停）", dependency.id));
                                 }
                             }
                         }
                     }
-                    out.push(Value::Obj(vec![
-                        ("plugin_id".into(), Value::Str(d.manifest.id.clone())),
+                    readiness_values.push(Value::Obj(vec![
+                        (
+                            "plugin_id".into(),
+                            Value::Str(descriptor.manifest.id.clone()),
+                        ),
                         ("ready".into(), Value::Bool(missing.is_empty())),
                         (
                             "missing".into(),
-                            Value::Arr(missing.iter().map(|m| Value::Str(m.clone())).collect()),
+                            Value::Arr(
+                                missing
+                                    .iter()
+                                    .map(|item| Value::Str(item.clone()))
+                                    .collect(),
+                            ),
                         ),
                     ]));
                 }
-                ok_arr(rid, &params, "readiness", out)
+                ok_arr(request_id, params, "readiness", readiness_values)
             }
             "core.ui.themes.list" => {
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
-                let paused = &assembly.paused_plugins;
+                let paused_plugins = &assembly.paused_plugins;
                 let mut themes_sorted: Vec<&UiTheme> = assembly
                     .ui
                     .themes
                     .iter()
-                    .filter(|t| !paused.contains(&t.plugin_id))
+                    .filter(|theme| !paused_plugins.contains(&theme.plugin_id))
                     .collect();
-                themes_sorted.sort_by_key(|t| (t.order, t.plugin_id.clone()));
-                let arr: Vec<Value> = themes_sorted
+                themes_sorted.sort_by_key(|theme| (theme.order, theme.plugin_id.clone()));
+                let theme_values: Vec<Value> = themes_sorted
                     .iter()
-                    .map(|t| {
+                    .map(|theme| {
                         Value::Obj(vec![
-                            ("id".into(), Value::Str(t.id.clone())),
-                            ("plugin_id".into(), Value::Str(t.plugin_id.clone())),
-                            ("name".into(), Value::Str(t.name.clone())),
+                            ("id".into(), Value::Str(theme.id.clone())),
+                            ("plugin_id".into(), Value::Str(theme.plugin_id.clone())),
+                            ("name".into(), Value::Str(theme.name.clone())),
                             (
                                 "description".into(),
-                                t.description
+                                theme
+                                    .description
                                     .clone()
-                                    .map(|d| Value::Str(d))
+                                    .map(Value::Str)
                                     .unwrap_or(Value::Null),
                             ),
-                            ("layer".into(), Value::Str(t.layer.clone())),
-                            ("order".into(), Value::Num(t.order.into())),
+                            ("layer".into(), Value::Str(theme.layer.clone())),
+                            ("order".into(), Value::Num(theme.order.into())),
                         ])
                     })
                     .collect();
-                ok_arr(rid, &params, "themes", arr)
+                ok_arr(request_id, params, "themes", theme_values)
             }
             "core.ui.themes.layers.list" => {
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
-                let paused = &assembly.paused_plugins;
+                let paused_plugins = &assembly.paused_plugins;
                 let mut layer_set: Vec<String> = Vec::new();
                 let mut seen = HashSet::new();
-                for t in assembly
+                for theme in assembly
                     .ui
                     .themes
                     .iter()
-                    .filter(|t| !paused.contains(&t.plugin_id))
+                    .filter(|theme| !paused_plugins.contains(&theme.plugin_id))
                 {
-                    if seen.insert(&t.layer) {
-                        layer_set.push(t.layer.clone());
+                    if seen.insert(&theme.layer) {
+                        layer_set.push(theme.layer.clone());
                     }
                 }
                 if !layer_set.contains(&"default".to_string()) {
                     layer_set.insert(0, "default".to_string());
                 }
-                let layers: Vec<Value> = layer_set.iter().map(|l| Value::Str(l.clone())).collect();
-                ok_arr(rid, &params, "layers", layers)
+                let layers: Vec<Value> = layer_set
+                    .iter()
+                    .map(|layer| Value::Str(layer.clone()))
+                    .collect();
+                ok_arr(request_id, params, "layers", layers)
             }
             "core.ui.themes.get" => {
                 let id = params_field_str(params, "id").unwrap_or_default();
@@ -1968,46 +2036,49 @@ impl Session {
                     return err!("themes.get 需 id");
                 }
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 if assembly.paused_plugins.contains(&id) {
                     return err!(&format!("主题 {id} 所属插件已暂停"));
                 }
-                let theme = assembly.ui.themes.iter().find(|t| t.id == id);
-                match theme {
-                    Some(t) => {
+                let theme_entry = assembly.ui.themes.iter().find(|theme| theme.id == id);
+                match theme_entry {
+                    Some(theme) => {
                         let light: Value = Value::Obj(
-                            t.tokens
+                            theme
+                                .tokens
                                 .light
                                 .iter()
-                                .map(|(k, v)| (k.clone(), Value::Str(v.clone())))
+                                .map(|(key, value)| (key.clone(), Value::Str(value.clone())))
                                 .collect(),
                         );
                         let dark: Value = Value::Obj(
-                            t.tokens
+                            theme
+                                .tokens
                                 .dark
                                 .iter()
-                                .map(|(k, v)| (k.clone(), Value::Str(v.clone())))
+                                .map(|(key, value)| (key.clone(), Value::Str(value.clone())))
                                 .collect(),
                         );
                         ok(
-                            rid,
-                            &params,
+                            request_id,
+                            params,
                             "theme",
                             Value::Obj(vec![
-                                ("id".into(), Value::Str(t.id.clone())),
-                                ("plugin_id".into(), Value::Str(t.plugin_id.clone())),
-                                ("name".into(), Value::Str(t.name.clone())),
+                                ("id".into(), Value::Str(theme.id.clone())),
+                                ("plugin_id".into(), Value::Str(theme.plugin_id.clone())),
+                                ("name".into(), Value::Str(theme.name.clone())),
                                 (
                                     "description".into(),
-                                    t.description
+                                    theme
+                                        .description
                                         .clone()
-                                        .map(|d| Value::Str(d))
+                                        .map(Value::Str)
                                         .unwrap_or(Value::Null),
                                 ),
-                                ("layer".into(), Value::Str(t.layer.clone())),
-                                ("order".into(), Value::Num(t.order.into())),
+                                ("layer".into(), Value::Str(theme.layer.clone())),
+                                ("order".into(), Value::Num(theme.order.into())),
                                 (
                                     "tokens".into(),
                                     Value::Obj(vec![
@@ -2015,7 +2086,7 @@ impl Session {
                                         ("dark".into(), dark),
                                     ]),
                                 ),
-                                ("css".into(), Value::Str(t.css.clone())),
+                                ("css".into(), Value::Str(theme.css.clone())),
                             ]),
                         )
                     }
@@ -2038,7 +2109,7 @@ impl Session {
                     );
                 }
                 let mut assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 let token = assembly.ui.hooks.register_element(
@@ -2047,7 +2118,7 @@ impl Session {
                     &parent_selector,
                     &content,
                 );
-                ok(rid, &params, "token", Value::Str(token))
+                ok(request_id, params, "token", Value::Str(token))
             }
             "core.ui.hook.unregister" => {
                 let token = params_field_str(params, "token").unwrap_or_default();
@@ -2055,117 +2126,123 @@ impl Session {
                     return err!("core.ui.hook.unregister 需 token");
                 }
                 let mut assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 let found = assembly.ui.hooks.unregister_token(&token);
-                ok(rid, &params, "found", Value::Bool(found))
+                ok(request_id, params, "found", Value::Bool(found))
             }
             "core.ui.hook.list" => {
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
-                let paused = &assembly.paused_plugins;
-                let arr: Vec<Value> = assembly
+                let paused_plugins = &assembly.paused_plugins;
+                let hook_values: Vec<Value> = assembly
                     .ui
                     .hooks
                     .nodes
                     .iter()
-                    .filter(|n| !paused.contains(&n.plugin_id))
-                    .map(|n| {
+                    .filter(|node| !paused_plugins.contains(&node.plugin_id))
+                    .map(|node| {
                         Value::Obj(vec![
-                            ("token".into(), Value::Str(n.token.clone())),
-                            ("plugin_id".into(), Value::Str(n.plugin_id.clone())),
-                            ("element_type".into(), Value::Str(n.element_type.clone())),
+                            ("token".into(), Value::Str(node.token.clone())),
+                            ("plugin_id".into(), Value::Str(node.plugin_id.clone())),
+                            ("element_type".into(), Value::Str(node.element_type.clone())),
                             (
                                 "parent_selector".into(),
-                                Value::Str(n.parent_selector.clone()),
+                                Value::Str(node.parent_selector.clone()),
                             ),
-                            ("content".into(), Value::Str(n.content.clone())),
+                            ("content".into(), Value::Str(node.content.clone())),
                         ])
                     })
                     .collect();
-                ok_arr(rid, &params, "hooks", arr)
+                ok_arr(request_id, params, "hooks", hook_values)
             }
             "core.ui.overlays" => {
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
-                let paused = &assembly.paused_plugins;
-                let arr: Vec<Value> = assembly
+                let paused_plugins = &assembly.paused_plugins;
+                let overlay_values: Vec<Value> = assembly
                     .ui
                     .overlays
                     .iter()
-                    .filter(|o| !paused.contains(&o.plugin_id))
-                    .map(|o| {
+                    .filter(|overlay| !paused_plugins.contains(&overlay.plugin_id))
+                    .map(|overlay| {
                         Value::Obj(vec![
-                            ("plugin_id".into(), Value::Str(o.plugin_id.clone())),
-                            ("id".into(), Value::Str(o.id.clone())),
-                            ("slot".into(), Value::Str(o.slot.clone())),
-                            ("title".into(), Value::Str(o.title.clone())),
-                            ("content".into(), Value::Str(o.content.clone())),
+                            ("plugin_id".into(), Value::Str(overlay.plugin_id.clone())),
+                            ("id".into(), Value::Str(overlay.id.clone())),
+                            ("slot".into(), Value::Str(overlay.slot.clone())),
+                            ("title".into(), Value::Str(overlay.title.clone())),
+                            ("content".into(), Value::Str(overlay.content.clone())),
                         ])
                     })
                     .collect();
-                ok_arr(rid, &params, "overlays", arr)
+                ok_arr(request_id, params, "overlays", overlay_values)
             }
             "core.ui.slots.list" => {
                 use crate::plugin_runtime::KNOWN_UI_SLOTS;
                 let declared: Vec<(String, Vec<String>)> = {
-                    let reg = match self.plugins.lock() {
-                        Ok(r) => r,
+                    let registry = match self.plugins.lock() {
+                        Ok(registry) => registry,
                         Err(_) => return err!("插件管理器锁定失败"),
                     };
-                    let mut map: HashMap<String, Vec<String>> = HashMap::new();
-                    for d in reg.list_descriptors() {
-                        if !d.enabled {
+                    let mut slot_map: HashMap<String, Vec<String>> = HashMap::new();
+                    for descriptor in registry.list_descriptors() {
+                        if !descriptor.enabled {
                             continue;
                         }
-                        if let Some(ui) = &d.manifest.ui {
-                            for s in &ui.slots {
-                                map.entry(s.clone())
+                        if let Some(ui) = &descriptor.manifest.ui {
+                            for slot in &ui.slots {
+                                slot_map
+                                    .entry(slot.clone())
                                     .or_default()
-                                    .push(d.manifest.id.clone());
+                                    .push(descriptor.manifest.id.clone());
                             }
                         }
                     }
-                    let mut list: Vec<(String, Vec<String>)> = map.into_iter().collect();
-                    list.sort_by(|a, b| a.0.cmp(&b.0));
+                    let mut list: Vec<(String, Vec<String>)> = slot_map.into_iter().collect();
+                    list.sort_by(|left, right| left.0.cmp(&right.0));
                     list
                 };
                 let used: Vec<String> = {
                     let assembly = match self.assembly.lock() {
-                        Ok(a) => a,
+                        Ok(assembly) => assembly,
                         Err(_) => return err!("装配引擎锁定失败"),
                     };
-                    let mut set: Vec<String> = Vec::new();
-                    for e in &assembly.ui.entries {
-                        if !set.contains(&e.slot) {
-                            set.push(e.slot.clone());
+                    let mut used_slots: Vec<String> = Vec::new();
+                    for entry in &assembly.ui.entries {
+                        if !used_slots.contains(&entry.slot) {
+                            used_slots.push(entry.slot.clone());
                         }
                     }
-                    for o in &assembly.ui.overlays {
-                        if !set.contains(&o.slot) {
-                            set.push(o.slot.clone());
+                    for overlay in &assembly.ui.overlays {
+                        if !used_slots.contains(&overlay.slot) {
+                            used_slots.push(overlay.slot.clone());
                         }
                     }
-                    set
+                    used_slots
                 };
                 let mut rows: Vec<Value> = Vec::new();
                 for slot in KNOWN_UI_SLOTS {
                     let users = declared
                         .iter()
-                        .find(|(s, _)| s == slot)
-                        .map(|(_, p)| p.clone())
+                        .find(|(name, _)| name == slot)
+                        .map(|(_, plugins)| plugins.clone())
                         .unwrap_or_default();
                     rows.push(Value::Obj(vec![
                         ("name".into(), Value::Str(slot.to_string())),
                         ("kind".into(), Value::Str("known".into())),
                         (
                             "plugins".into(),
-                            Value::Arr(users.iter().map(|p| Value::Str(p.clone())).collect()),
+                            Value::Arr(
+                                users
+                                    .iter()
+                                    .map(|plugin_id| Value::Str(plugin_id.clone()))
+                                    .collect(),
+                            ),
                         ),
                     ]));
                 }
@@ -2179,11 +2256,17 @@ impl Session {
                         ("kind".into(), Value::Str("custom".into())),
                         (
                             "plugins".into(),
-                            Value::Arr(plugins.iter().map(|p| Value::Str(p.clone())).collect()),
+                            Value::Arr(
+                                plugins
+                                    .iter()
+                                    .map(|plugin_id| Value::Str(plugin_id.clone()))
+                                    .collect(),
+                            ),
                         ),
                     ]));
                 }
-                let declared_names: Vec<String> = declared.iter().map(|(s, _)| s.clone()).collect();
+                let declared_names: Vec<String> =
+                    declared.iter().map(|(name, _)| name.clone()).collect();
                 for slot in &used {
                     if KNOWN_UI_SLOTS.contains(&slot.as_str()) || declared_names.contains(slot) {
                         continue;
@@ -2194,72 +2277,78 @@ impl Session {
                         ("plugins".into(), Value::Arr(vec![])),
                     ]));
                 }
-                ok_arr(rid, &params, "slots", rows)
+                ok_arr(request_id, params, "slots", rows)
             }
             "core.ui.menus.list" => {
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
-                let paused = &assembly.paused_plugins;
+                let paused_plugins = &assembly.paused_plugins;
                 let mut entries: Vec<&crate::plugin_runtime::UiEntry> = assembly
                     .ui
                     .entries
                     .iter()
-                    .filter(|e| !paused.contains(&e.plugin_id))
+                    .filter(|entry| !paused_plugins.contains(&entry.plugin_id))
                     .collect();
-                entries.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.id.cmp(&b.id)));
-                let arr: Vec<Value> = entries
+                entries.sort_by(|left, right| {
+                    left.order
+                        .cmp(&right.order)
+                        .then_with(|| left.id.cmp(&right.id))
+                });
+                let entry_values: Vec<Value> = entries
                     .iter()
-                    .map(|e| {
+                    .map(|entry| {
                         Value::Obj(vec![
-                            ("id".into(), Value::Str(e.id.clone())),
-                            ("title".into(), Value::Str(e.title.clone())),
-                            ("renderer".into(), Value::Str(e.renderer.clone())),
+                            ("id".into(), Value::Str(entry.id.clone())),
+                            ("title".into(), Value::Str(entry.title.clone())),
+                            ("renderer".into(), Value::Str(entry.renderer.clone())),
                             (
                                 "icon".into(),
-                                Value::Str(e.icon.clone().unwrap_or_else(|| e.kind.clone())),
+                                Value::Str(
+                                    entry.icon.clone().unwrap_or_else(|| entry.kind.clone()),
+                                ),
                             ),
-                            ("service".into(), Value::Str(e.service.clone())),
-                            ("plugin_id".into(), Value::Str(e.plugin_id.clone())),
+                            ("service".into(), Value::Str(entry.service.clone())),
+                            ("plugin_id".into(), Value::Str(entry.plugin_id.clone())),
                         ])
                     })
                     .collect();
-                ok_arr(rid, &params, "entries", arr)
+                ok_arr(request_id, params, "entries", entry_values)
             }
             "core.content.list" => {
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
-                let paused = &assembly.paused_plugins;
-                let arr: Vec<Value> = assembly
+                let paused_plugins = &assembly.paused_plugins;
+                let entry_values: Vec<Value> = assembly
                     .content
                     .list()
                     .into_iter()
-                    .filter(|e| !paused.contains(&e.plugin_id))
-                    .map(|e| {
+                    .filter(|entry| !paused_plugins.contains(&entry.plugin_id))
+                    .map(|entry| {
                         Value::Obj(vec![
-                            ("plugin_id".into(), Value::Str(e.plugin_id.clone())),
-                            ("id".into(), Value::Str(e.id.clone())),
-                            ("anchor".into(), Value::Str(e.anchor.clone())),
-                            ("order".into(), Value::Num(e.order.into())),
-                            ("title".into(), Value::Str(e.title.clone())),
-                            ("html".into(), Value::Str(e.html.clone())),
+                            ("plugin_id".into(), Value::Str(entry.plugin_id.clone())),
+                            ("id".into(), Value::Str(entry.id.clone())),
+                            ("anchor".into(), Value::Str(entry.anchor.clone())),
+                            ("order".into(), Value::Num(entry.order.into())),
+                            ("title".into(), Value::Str(entry.title.clone())),
+                            ("html".into(), Value::Str(entry.html.clone())),
                         ])
                     })
                     .collect();
                 let known: Vec<Value> = crate::plugin_runtime::KNOWN_CONTENT_ANCHORS
                     .iter()
-                    .map(|a| Value::Str(a.to_string()))
+                    .map(|anchor| Value::Str(anchor.to_string()))
                     .collect();
                 ok(
-                    rid,
-                    &params,
+                    request_id,
+                    params,
                     "content",
                     Value::Obj(vec![
                         ("known_anchors".into(), Value::Arr(known)),
-                        ("entries".into(), Value::Arr(arr)),
+                        ("entries".into(), Value::Arr(entry_values)),
                     ]),
                 )
             }
@@ -2270,11 +2359,15 @@ impl Session {
                     return err!("core.plugin.rpc 需 plugin_id 和 method");
                 }
                 let params_obj_native = params.get("params").cloned().unwrap_or(Value::Null);
-                if let Some(native_result) =
-                    self.try_native_chat(rid, params, &plugin_id, &method, &params_obj_native)
-                {
-                    if let Ok(lm) = self.log_mgr.lock() {
-                        let _ = lm.record(
+                if let Some(native_result) = self.try_native_chat(
+                    request_id,
+                    params,
+                    &plugin_id,
+                    &method,
+                    &params_obj_native,
+                ) {
+                    if let Ok(logger) = self.log_mgr.lock() {
+                        logger.record(
                             "probe",
                             "INFO",
                             &format!("#host.rpc.native plugin={} method={}", plugin_id, method),
@@ -2283,48 +2376,50 @@ impl Session {
                     return native_result;
                 }
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 if assembly.sidecars.has(&plugin_id) {
                     drop(assembly);
-                    let req_id = self.next_req;
+                    let rpc_request_id = self.next_req;
                     self.next_req += 1;
                     let params_obj = params.get("params").cloned().unwrap_or(Value::Null);
                     let request = Value::Obj(vec![
                         ("jsonrpc".into(), Value::Str("2.0".into())),
                         ("method".into(), Value::Str(method.clone())),
                         ("params".into(), params_obj),
-                        ("id".into(), Value::Num(req_id as f64)),
+                        ("id".into(), Value::Num(rpc_request_id as f64)),
                     ]);
                     let request_json = to_string(&request);
                     match self.rpc_to_sidecar(&plugin_id, &request_json) {
                         Ok(response) => match parse(&response) {
-                            Ok(v) => ok(rid, &params, "response", v),
-                            Err(_) => ok(rid, &params, "response", Value::Str(response)),
+                            Ok(value) => ok(request_id, params, "response", value),
+                            Err(_) => ok(request_id, params, "response", Value::Str(response)),
                         },
                         Err(e) => err!(&format!("RPC 失败: {}", e)),
                     }
                 } else {
                     drop(assembly);
-                    let relay_param = params
+                    let is_relay = params
                         .get("relay")
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false);
-                    if relay_param {
+                    if is_relay {
                         match self.whitelist_run(&plugin_id, &method, params) {
-                            Ok(result) => ok(rid, &params, "response", result),
+                            Ok(result) => ok(request_id, params, "response", result),
                             Err(e) => err!(&format!("宿主代理失败: {}", e)),
                         }
                     } else {
                         let descriptors = match self.plugins.lock() {
-                            Ok(p) => p.list_descriptors(),
+                            Ok(registry) => registry.list_descriptors(),
                             Err(_) => return err!("插件管理器锁定失败"),
                         };
-                        let found = descriptors.iter().find(|d| d.manifest.id == plugin_id);
+                        let found = descriptors
+                            .iter()
+                            .find(|descriptor| descriptor.manifest.id == plugin_id);
                         match found {
-                            Some(d) => {
-                                let kind_str = match d.manifest.kind {
+                            Some(descriptor) => {
+                                let kind_str = match descriptor.manifest.kind {
                                     crate::plugin_runtime::PluginKind::Rust => "rust",
                                     crate::plugin_runtime::PluginKind::Python => "python",
                                     crate::plugin_runtime::PluginKind::Js => "js",
@@ -2333,14 +2428,20 @@ impl Session {
                                     crate::plugin_runtime::PluginKind::Lua => "lua",
                                 };
                                 ok(
-                                    rid,
-                                    &params,
+                                    request_id,
+                                    params,
                                     "info",
                                     Value::Obj(vec![
                                         ("plugin_id".into(), Value::Str(plugin_id.clone())),
                                         ("kind".into(), Value::Str(kind_str.to_string())),
-                                        ("name".into(), Value::Str(d.manifest.name.clone())),
-                                        ("version".into(), Value::Str(d.manifest.version.clone())),
+                                        (
+                                            "name".into(),
+                                            Value::Str(descriptor.manifest.name.clone()),
+                                        ),
+                                        (
+                                            "version".into(),
+                                            Value::Str(descriptor.manifest.version.clone()),
+                                        ),
                                         ("has_sidecar".into(), Value::Bool(false)),
                                         ("rpc_available".into(), Value::Bool(true)),
                                         ("relay".into(), Value::Bool(true)),
@@ -2355,8 +2456,8 @@ impl Session {
                                 )
                             }
                             None => ok(
-                                rid,
-                                &params,
+                                request_id,
+                                params,
                                 "info",
                                 Value::Obj(vec![
                                     ("plugin_id".into(), Value::Str(plugin_id.clone())),
@@ -2385,37 +2486,37 @@ impl Session {
                     return err!("core.ui.renderer.invoke 需 entry_id");
                 }
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
-                let entry = assembly.ui.entries.iter().find(|e| e.id == entry_id);
+                let entry = assembly
+                    .ui
+                    .entries
+                    .iter()
+                    .find(|entry| entry.id == entry_id);
                 match entry {
-                    Some(e) => {
-                        let source = e
-                            .source_file
-                            .as_ref()
-                            .map(|rel| {
-                                let path = e.plugin_dir.join(rel);
-                                std::fs::read_to_string(&path).ok()
-                            })
-                            .flatten();
+                    Some(entry) => {
+                        let source = entry.source_file.as_ref().and_then(|relative| {
+                            let path = entry.plugin_dir.join(relative);
+                            std::fs::read_to_string(&path).ok()
+                        });
                         ok(
-                            rid,
-                            &params,
+                            request_id,
+                            params,
                             "renderer",
                             Value::Obj(vec![
-                                ("id".into(), Value::Str(e.id.clone())),
-                                ("slot".into(), Value::Str(e.slot.clone())),
-                                ("order".into(), Value::Num(e.order as f64)),
-                                ("kind".into(), Value::Str(e.kind.clone())),
-                                ("title".into(), Value::Str(e.title.clone())),
-                                ("service".into(), Value::Str(e.service.clone())),
-                                ("method".into(), Value::Str(e.method.clone())),
-                                ("renderer".into(), Value::Str(e.renderer.clone())),
+                                ("id".into(), Value::Str(entry.id.clone())),
+                                ("slot".into(), Value::Str(entry.slot.clone())),
+                                ("order".into(), Value::Num(entry.order as f64)),
+                                ("kind".into(), Value::Str(entry.kind.clone())),
+                                ("title".into(), Value::Str(entry.title.clone())),
+                                ("service".into(), Value::Str(entry.service.clone())),
+                                ("method".into(), Value::Str(entry.method.clone())),
+                                ("renderer".into(), Value::Str(entry.renderer.clone())),
                                 (
                                     "source".into(),
                                     match source {
-                                        Some(s) => Value::Str(s),
+                                        Some(source_text) => Value::Str(source_text),
                                         None => Value::Null,
                                     },
                                 ),
@@ -2431,11 +2532,11 @@ impl Session {
                     return err!("core.plugin.test 需 plugin_id");
                 }
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 let has_sidecar = assembly.sidecars.has(&plugin_id);
-                let test_methods = vec![
+                let test_methods = [
                     ("test.file.access", "测试文件访问"),
                     ("test.file.modify", "测试文件写入"),
                     ("test.command.exec", "测试命令执行"),
@@ -2446,11 +2547,11 @@ impl Session {
                 ];
                 let results: Vec<Value> = test_methods
                     .iter()
-                    .map(|(method, desc)| {
+                    .map(|(method, description)| {
                         let available = has_sidecar;
                         Value::Obj(vec![
                             ("method".into(), Value::Str(method.to_string())),
-                            ("description".into(), Value::Str(desc.to_string())),
+                            ("description".into(), Value::Str(description.to_string())),
                             ("plugin_id".into(), Value::Str(plugin_id.clone())),
                             ("available".into(), Value::Bool(available)),
                             (
@@ -2468,8 +2569,8 @@ impl Session {
                     ("ready".into(), Value::Bool(has_sidecar)),
                 ]);
                 ok(
-                    rid,
-                    &params,
+                    request_id,
+                    params,
                     "test",
                     Value::Obj(vec![
                         ("summary".into(), summary),
@@ -2479,35 +2580,35 @@ impl Session {
             }
             "core.config.get" => {
                 let config = match self.config.lock() {
-                    Ok(c) => c,
+                    Ok(config) => config,
                     Err(_) => return err!("配置管理器锁定失败"),
                 };
-                ok(rid, &params, "config", config.get())
+                ok(request_id, params, "config", config.get())
             }
             "core.config.set" => {
                 let updates = params.clone();
                 let mut config = match self.config.lock() {
-                    Ok(c) => c,
+                    Ok(config) => config,
                     Err(_) => return err!("配置管理器锁定失败"),
                 };
                 match config.set(&updates) {
-                    Ok(_) => ok(rid, &params, "saved", "ok"),
-                    Err(e) => error_obj(rid, "config_set", &e),
+                    Ok(_) => ok(request_id, params, "saved", "ok"),
+                    Err(e) => error_obj(request_id, "config_set", &e),
                 }
             }
             "core.config.reset" => {
                 let mut config = match self.config.lock() {
-                    Ok(c) => c,
+                    Ok(config) => config,
                     Err(_) => return err!("配置管理器锁定失败"),
                 };
                 match config.reset() {
-                    Ok(_) => ok(rid, &params, "reset", true),
-                    Err(e) => error_obj(rid, "config_reset", &e),
+                    Ok(_) => ok(request_id, params, "reset", true),
+                    Err(e) => error_obj(request_id, "config_reset", &e),
                 }
             }
             "core.theme.colors.get" => {
                 let config = match self.config.lock() {
-                    Ok(c) => c,
+                    Ok(config) => config,
                     Err(_) => return err!("配置管理器锁定失败"),
                 };
                 let colors = config
@@ -2515,37 +2616,37 @@ impl Session {
                     .get("themeColors")
                     .cloned()
                     .unwrap_or(Value::Null);
-                ok(rid, &params, "colors", colors)
+                ok(request_id, params, "colors", colors)
             }
             "core.theme.colors.set" => {
                 let light = params.get("light").cloned().unwrap_or(Value::Null);
                 let dark = params.get("dark").cloned().unwrap_or(Value::Null);
                 let mut config = match self.config.lock() {
-                    Ok(c) => c,
+                    Ok(config) => config,
                     Err(_) => return err!("配置管理器锁定失败"),
                 };
                 let new_colors = Value::Obj(vec![("light".into(), light), ("dark".into(), dark)]);
                 match config.set(&Value::Obj(vec![("themeColors".into(), new_colors)])) {
-                    Ok(_) => ok(rid, &params, "saved", "ok"),
-                    Err(e) => error_obj(rid, "theme_colors_set", &e),
+                    Ok(_) => ok(request_id, params, "saved", "ok"),
+                    Err(e) => error_obj(request_id, "theme_colors_set", &e),
                 }
             }
             "core.config.ns.list" => {
                 let config = match self.config.lock() {
-                    Ok(c) => c,
+                    Ok(config) => config,
                     Err(_) => return err!("配置管理器锁定失败"),
                 };
-                let arr: Vec<Value> = config
+                let namespace_values: Vec<Value> = config
                     .all_ns()
                     .iter()
-                    .map(|(plugin_id, v)| {
+                    .map(|(plugin_id, value)| {
                         Value::Obj(vec![
                             ("plugin_id".into(), Value::Str(plugin_id.clone())),
-                            ("config".into(), v.clone()),
+                            ("config".into(), value.clone()),
                         ])
                     })
                     .collect();
-                ok_arr(rid, &params, "namespaces", arr)
+                ok_arr(request_id, params, "namespaces", namespace_values)
             }
             "core.config.ns.get" => {
                 let plugin_id = params_field_str(params, "plugin_id").unwrap_or_default();
@@ -2553,12 +2654,12 @@ impl Session {
                     return err!("core.config.ns.get 需 plugin_id");
                 }
                 let config = match self.config.lock() {
-                    Ok(c) => c,
+                    Ok(config) => config,
                     Err(_) => return err!("配置管理器锁定失败"),
                 };
                 ok(
-                    rid,
-                    &params,
+                    request_id,
+                    params,
                     "namespace",
                     Value::Obj(vec![
                         ("plugin_id".into(), Value::Str(plugin_id.clone())),
@@ -2576,19 +2677,19 @@ impl Session {
                     Value::Obj(fields) => Value::Obj(
                         fields
                             .iter()
-                            .filter(|(k, _)| *k != "plugin_id")
-                            .map(|(k, v)| (k.clone(), v.clone()))
+                            .filter(|(key, _)| *key != "plugin_id")
+                            .map(|(key, value)| (key.clone(), value.clone()))
                             .collect(),
                     ),
                     other => other.clone(),
                 };
                 let mut config = match self.config.lock() {
-                    Ok(c) => c,
+                    Ok(config) => config,
                     Err(_) => return err!("配置管理器锁定失败"),
                 };
                 match config.set_ns(&plugin_id, &updates) {
-                    Ok(_) => ok(rid, &params, "saved", true),
-                    Err(e) => error_obj(rid, "config_ns_set", &e),
+                    Ok(_) => ok(request_id, params, "saved", true),
+                    Err(e) => error_obj(request_id, "config_ns_set", &e),
                 }
             }
             "core.log.list" => {
@@ -2596,32 +2697,32 @@ impl Session {
                 let offset = params_field_u64(params, "offset").unwrap_or(0) as usize;
                 let level = params_field_str(params, "level");
                 let source = params_field_str(params, "source");
-                let log_mgr = match self.log_mgr.lock() {
-                    Ok(l) => l,
+                let logger = match self.log_mgr.lock() {
+                    Ok(logger) => logger,
                     Err(_) => return err!("日志管理器锁定失败"),
                 };
-                let entries = log_mgr.list(limit, offset, level.as_deref(), source.as_deref());
-                ok_arr(rid, &params, "entries", entries)
+                let entries = logger.list(limit, offset, level.as_deref(), source.as_deref());
+                ok_arr(request_id, params, "entries", entries)
             }
             "core.log.export" => {
                 let limit = params_field_u64(params, "limit").unwrap_or(1000) as usize;
-                let log_mgr = match self.log_mgr.lock() {
-                    Ok(l) => l,
+                let logger = match self.log_mgr.lock() {
+                    Ok(logger) => logger,
                     Err(_) => return err!("日志管理器锁定失败"),
                 };
-                match log_mgr.export(limit) {
-                    Ok(content) => ok(rid, &params, "content", content),
-                    Err(e) => error_obj(rid, "log_export", &e),
+                match logger.export(limit) {
+                    Ok(content) => ok(request_id, params, "content", content),
+                    Err(e) => error_obj(request_id, "log_export", &e),
                 }
             }
             "core.log.clear" => {
-                let log_mgr = match self.log_mgr.lock() {
-                    Ok(l) => l,
+                let logger = match self.log_mgr.lock() {
+                    Ok(logger) => logger,
                     Err(_) => return err!("日志管理器锁定失败"),
                 };
-                match log_mgr.clear() {
-                    Ok(_) => ok(rid, &params, "cleared", true),
-                    Err(e) => error_obj(rid, "log_clear", &e),
+                match logger.clear() {
+                    Ok(_) => ok(request_id, params, "cleared", true),
+                    Err(e) => error_obj(request_id, "log_clear", &e),
                 }
             }
             "core.event.dispatch" => {
@@ -2631,7 +2732,7 @@ impl Session {
                     return err!("core.event.dispatch 需 topic 字段");
                 }
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 let results = assembly.events.dispatch(
@@ -2641,28 +2742,28 @@ impl Session {
                     &assembly.paused_plugins,
                 );
                 drop(assembly);
-                ok(rid, &params, "dispatched", Value::Arr(results))
+                ok(request_id, params, "dispatched", Value::Arr(results))
             }
             "core.plugin.service.list" => {
                 let assembly = match self.assembly.lock() {
-                    Ok(a) => a,
+                    Ok(assembly) => assembly,
                     Err(_) => return err!("装配引擎锁定失败"),
                 };
                 let services: Vec<Value> = assembly
                     .services
                     .list_all()
                     .iter()
-                    .map(|s| {
+                    .map(|service| {
                         Value::Obj(vec![
-                            ("plugin_id".into(), Value::Str(s.plugin_id.clone())),
-                            ("name".into(), Value::Str(s.name.clone())),
-                            ("version".into(), Value::Str(s.version.clone())),
-                            ("enabled".into(), Value::Bool(s.enabled)),
+                            ("plugin_id".into(), Value::Str(service.plugin_id.clone())),
+                            ("name".into(), Value::Str(service.name.clone())),
+                            ("version".into(), Value::Str(service.version.clone())),
+                            ("enabled".into(), Value::Bool(service.enabled)),
                         ])
                     })
                     .collect();
                 drop(assembly);
-                ok(rid, &params, "services", Value::Arr(services))
+                ok(request_id, params, "services", Value::Arr(services))
             }
             "core.plugin.service.resolve" => {
                 let name = params_field_str(params, "name").unwrap_or_default();
@@ -2671,292 +2772,295 @@ impl Session {
                 }
                 let found = {
                     let assembly = match self.assembly.lock() {
-                        Ok(a) => a,
+                        Ok(assembly) => assembly,
                         Err(_) => return err!("装配引擎锁定失败"),
                     };
                     assembly.services.resolve(&name).cloned()
                 };
                 match found {
-                    Some(s) => {
+                    Some(service) => {
                         let paused = {
                             let assembly = match self.assembly.lock() {
-                                Ok(a) => a,
+                                Ok(assembly) => assembly,
                                 Err(_) => return err!("装配引擎锁定失败"),
                             };
-                            assembly.is_paused(&s.plugin_id)
+                            assembly.is_paused(&service.plugin_id)
                         };
                         if paused {
-                            return err!(&format!("服务 {} 的提供者 {} 已暂停", name, s.plugin_id));
+                            return err!(&format!(
+                                "服务 {} 的提供者 {} 已暂停",
+                                name, service.plugin_id
+                            ));
                         }
                         ok(
-                            rid,
-                            &params,
+                            request_id,
+                            params,
                             "service",
                             Value::Obj(vec![
-                                ("plugin_id".into(), Value::Str(s.plugin_id.clone())),
-                                ("name".into(), Value::Str(s.name.clone())),
-                                ("version".into(), Value::Str(s.version.clone())),
-                                ("enabled".into(), Value::Bool(s.enabled)),
+                                ("plugin_id".into(), Value::Str(service.plugin_id.clone())),
+                                ("name".into(), Value::Str(service.name.clone())),
+                                ("version".into(), Value::Str(service.version.clone())),
+                                ("enabled".into(), Value::Bool(service.enabled)),
                             ]),
                         )
                     }
                     None => err!(&format!("服务 {} 未找到", name)),
                 }
             }
-            "app_exit" => ok(rid, &params, "exit", true),
+            "app_exit" => ok(request_id, params, "exit", true),
             "core.host.filesystem.read_text" => {
                 let sandbox = match self.fs_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("文件系统沙箱锁定失败"),
                 };
                 match fs_invoke(&sandbox, "read_text", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.filesystem.read_bytes" => {
                 let sandbox = match self.fs_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("文件系统沙箱锁定失败"),
                 };
                 match fs_invoke(&sandbox, "read_bytes", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.filesystem.write_text" => {
                 let sandbox = match self.fs_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("文件系统沙箱锁定失败"),
                 };
                 match fs_invoke(&sandbox, "write_text", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.filesystem.write_bytes" => {
                 let sandbox = match self.fs_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("文件系统沙箱锁定失败"),
                 };
                 match fs_invoke(&sandbox, "write_bytes", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.filesystem.delete" => {
                 let sandbox = match self.fs_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("文件系统沙箱锁定失败"),
                 };
                 match fs_invoke(&sandbox, "delete", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.filesystem.list" => {
                 let sandbox = match self.fs_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("文件系统沙箱锁定失败"),
                 };
                 match fs_invoke(&sandbox, "list", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.filesystem.metadata" => {
                 let sandbox = match self.fs_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("文件系统沙箱锁定失败"),
                 };
                 match fs_invoke(&sandbox, "metadata", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.filesystem.compress" => {
                 let sandbox = match self.fs_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("文件系统沙箱锁定失败"),
                 };
                 match fs_invoke(&sandbox, "compress", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.filesystem.decompress" => {
                 let sandbox = match self.fs_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("文件系统沙箱锁定失败"),
                 };
                 match fs_invoke(&sandbox, "decompress", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.filesystem.compress_tar_gz" => {
                 let sandbox = match self.fs_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("文件系统沙箱锁定失败"),
                 };
                 match fs_invoke(&sandbox, "compress_tar_gz", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.filesystem.decompress_tar_gz" => {
                 let sandbox = match self.fs_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("文件系统沙箱锁定失败"),
                 };
                 match fs_invoke(&sandbox, "decompress_tar_gz", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.filesystem.encrypt" => {
                 let sandbox = match self.fs_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("文件系统沙箱锁定失败"),
                 };
                 match fs_invoke(&sandbox, "encrypt", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.filesystem.decrypt" => {
                 let sandbox = match self.fs_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("文件系统沙箱锁定失败"),
                 };
                 match fs_invoke(&sandbox, "decrypt", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.shell.run" => {
                 let sandbox = match self.shell_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("终端沙箱锁定失败"),
                 };
                 match shell_invoke(&sandbox, "run", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.screen.capture" => {
                 let sandbox = match self.screen_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("屏幕沙箱锁定失败"),
                 };
                 match screen_invoke(&sandbox, "capture", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.screen.info" => {
                 let sandbox = match self.screen_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("屏幕沙箱锁定失败"),
                 };
                 match screen_invoke(&sandbox, "info", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.device.list_audio_inputs" => {
                 let sandbox = match self.device_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("设备沙箱锁定失败"),
                 };
                 match device_invoke(&sandbox, "list_audio_inputs", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.device.list_cameras" => {
                 let sandbox = match self.device_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("设备沙箱锁定失败"),
                 };
                 match device_invoke(&sandbox, "list_cameras", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.hardware.summary" => {
                 let sandbox = match self.hardware_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("硬件沙箱锁定失败"),
                 };
                 match hardware_invoke(&sandbox, "summary", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.home.list" => {
                 let sandbox = match self.home_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("家电沙箱锁定失败"),
                 };
                 match home_invoke(&sandbox, "list", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.home.get" => {
                 let sandbox = match self.home_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("家电沙箱锁定失败"),
                 };
                 match home_invoke(&sandbox, "get", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.home.control" => {
                 let sandbox = match self.home_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("家电沙箱锁定失败"),
                 };
                 match home_invoke(&sandbox, "control", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.host.home.control_batch" => {
                 let sandbox = match self.home_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("家电沙箱锁定失败"),
                 };
                 match home_invoke(&sandbox, "control_batch", params) {
-                    Ok(v) => v,
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.tools.list" => {
                 let mut sandbox = match self.tools_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("工具沙箱锁定失败"),
                 };
-                match tools_invoke(&mut *sandbox, "list", params) {
-                    Ok(v) => v,
+                match tools_invoke(&mut sandbox, "list", params) {
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             "core.tools.invoke" => {
                 let mut sandbox = match self.tools_sandbox.lock() {
-                    Ok(s) => s,
+                    Ok(sandbox) => sandbox,
                     Err(_) => return err!("工具沙箱锁定失败"),
                 };
-                match tools_invoke(&mut *sandbox, "invoke", params) {
-                    Ok(v) => v,
+                match tools_invoke(&mut sandbox, "invoke", params) {
+                    Ok(value) => value,
                     Err(e) => err!(&e),
                 }
             }
             _ => {
-                if let Ok(lm) = self.log_mgr.lock() {
-                    lm.append("WARN", "rpc", &format!("unknown method: {}", method));
+                if let Ok(logger) = self.log_mgr.lock() {
+                    logger.append("WARN", "rpc", &format!("unknown method: {}", method));
                 }
                 err!("未知方法：{method}")
             }
@@ -2964,161 +3068,185 @@ impl Session {
     }
 }
 
-fn params_field_str(p: &Value, key: &str) -> Option<String> {
-    p.get(key).and_then(|v| v.as_str().map(|s| s.to_string()))
+fn params_field_str(params: &Value, key: &str) -> Option<String> {
+    params
+        .get(key)
+        .and_then(|value| value.as_str().map(|text| text.to_string()))
 }
 
-fn params_field_u64(p: &Value, key: &str) -> Option<u64> {
-    p.get(key).and_then(|v| v.as_u64())
+fn params_field_u64(params: &Value, key: &str) -> Option<u64> {
+    params.get(key).and_then(|value| value.as_u64())
 }
 
-fn params_field_vec_str(p: &Value, key: &str) -> Vec<String> {
-    match p.get(key) {
+fn params_field_vec_str(params: &Value, key: &str) -> Vec<String> {
+    match params.get(key) {
         Some(Value::Arr(items)) => items
             .iter()
-            .filter_map(|i| i.as_str().map(|s| s.to_string()))
+            .filter_map(|item| item.as_str().map(|text| text.to_string()))
             .collect(),
         _ => vec![],
     }
 }
 
-fn params_field_i64(p: &Value, key: &str) -> Option<i64> {
-    p.get(key).and_then(|v| match v {
-        Value::Num(n) if n.fract() == 0.0 => Some(*n as i64),
+fn params_field_i64(params: &Value, key: &str) -> Option<i64> {
+    params.get(key).and_then(|value| match value {
+        Value::Num(number) if number.fract() == 0.0 => Some(*number as i64),
         _ => None,
     })
 }
 
-fn params_tags(p: &Value) -> Vec<String> {
-    match p.get("tags") {
+fn params_tags(params: &Value) -> Vec<String> {
+    match params.get("tags") {
         Some(Value::Arr(items)) => items
             .iter()
-            .filter_map(|i| i.as_str().map(|s| s.to_string()))
+            .filter_map(|item| item.as_str().map(|text| text.to_string()))
             .collect(),
         _ => vec![],
     }
 }
 
-fn prompt_kind_str(k: &crate::plugin_runtime::PromptKind) -> &'static str {
+fn prompt_kind_str(kind: &crate::plugin_runtime::PromptKind) -> &'static str {
     use crate::plugin_runtime::PromptKind;
-    match k {
+    match kind {
         PromptKind::System => "system",
         PromptKind::Role => "role",
         PromptKind::UserTemplate => "user_template",
     }
 }
 
-fn prompt_entry_to_value(p: &crate::plugin_runtime::PromptEntry) -> Value {
+fn prompt_entry_to_value(prompt: &crate::plugin_runtime::PromptEntry) -> Value {
     Value::Obj(vec![
-        ("plugin_id".into(), Value::Str(p.plugin_id.clone())),
-        ("id".into(), Value::Str(p.id.clone())),
-        ("name".into(), Value::Str(p.name.clone())),
+        ("plugin_id".into(), Value::Str(prompt.plugin_id.clone())),
+        ("id".into(), Value::Str(prompt.id.clone())),
+        ("name".into(), Value::Str(prompt.name.clone())),
         (
             "kind".into(),
-            Value::Str(prompt_kind_str(&p.kind).to_string()),
+            Value::Str(prompt_kind_str(&prompt.kind).to_string()),
         ),
-        ("content".into(), Value::Str(p.content.clone())),
+        ("content".into(), Value::Str(prompt.content.clone())),
         (
             "tags".into(),
-            Value::Arr(p.tags.iter().map(|t| Value::Str(t.clone())).collect()),
+            Value::Arr(
+                prompt
+                    .tags
+                    .iter()
+                    .map(|tag| Value::Str(tag.clone()))
+                    .collect(),
+            ),
         ),
-        ("enabled".into(), Value::Bool(p.enabled)),
-        ("readonly".into(), Value::Bool(p.readonly)),
-        ("created_at".into(), Value::Num(p.created_at as f64)),
+        ("enabled".into(), Value::Bool(prompt.enabled)),
+        ("readonly".into(), Value::Bool(prompt.readonly)),
+        ("created_at".into(), Value::Num(prompt.created_at as f64)),
     ])
 }
 
-fn prompt_backup_to_value(b: &crate::plugin_runtime::PromptBackup) -> Value {
+fn prompt_backup_to_value(backup: &crate::plugin_runtime::PromptBackup) -> Value {
     Value::Obj(vec![
-        ("backup_id".into(), Value::Num(b.backup_id as f64)),
-        ("entry".into(), prompt_entry_to_value(&b.entry)),
-        ("created_at".into(), Value::Num(b.created_at as f64)),
+        ("backup_id".into(), Value::Num(backup.backup_id as f64)),
+        ("entry".into(), prompt_entry_to_value(&backup.entry)),
+        ("created_at".into(), Value::Num(backup.created_at as f64)),
     ])
 }
 
-fn snapshot_to_value(s: &Snapshot) -> Value {
+fn snapshot_to_value(snapshot: &Snapshot) -> Value {
     Value::Obj(vec![
-        ("snapshot_id".into(), Value::Num(s.snapshot_id as f64)),
-        ("name".into(), Value::Str(s.name.clone())),
-        ("kind".into(), Value::Str(s.kind.clone())),
-        ("content".into(), Value::Str(s.content.clone())),
+        (
+            "snapshot_id".into(),
+            Value::Num(snapshot.snapshot_id as f64),
+        ),
+        ("name".into(), Value::Str(snapshot.name.clone())),
+        ("kind".into(), Value::Str(snapshot.kind.clone())),
+        ("content".into(), Value::Str(snapshot.content.clone())),
         (
             "tags".into(),
-            Value::Arr(s.tags.iter().map(|t| Value::Str(t.clone())).collect()),
+            Value::Arr(
+                snapshot
+                    .tags
+                    .iter()
+                    .map(|tag| Value::Str(tag.clone()))
+                    .collect(),
+            ),
         ),
-        ("enabled".into(), Value::Bool(s.enabled)),
-        ("readonly".into(), Value::Bool(s.readonly)),
-        ("created_at".into(), Value::Num(s.created_at as f64)),
+        ("enabled".into(), Value::Bool(snapshot.enabled)),
+        ("readonly".into(), Value::Bool(snapshot.readonly)),
+        ("created_at".into(), Value::Num(snapshot.created_at as f64)),
     ])
 }
 
-fn ok<V: Into<Value>>(rid: Option<u64>, _params: &Value, k: &str, v: V) -> Value {
+fn ok<V: Into<Value>>(request_id: Option<u64>, _params: &Value, key: &str, value: V) -> Value {
     Value::Obj(vec![
         ("type".into(), Value::Str("response".into())),
         (
             "request_id".into(),
-            rid.map(|x| Value::Num(x as f64)).unwrap_or(Value::Null),
+            request_id
+                .map(|id| Value::Num(id as f64))
+                .unwrap_or(Value::Null),
         ),
         ("status".into(), Value::Str("ok".into())),
-        (k.into(), v.into()),
+        (key.into(), value.into()),
     ])
 }
 
-fn ok_arr(rid: Option<u64>, _params: &Value, k: &str, arr: Vec<Value>) -> Value {
+fn ok_arr(request_id: Option<u64>, _params: &Value, key: &str, values: Vec<Value>) -> Value {
     Value::Obj(vec![
         ("type".into(), Value::Str("response".into())),
         (
             "request_id".into(),
-            rid.map(|x| Value::Num(x as f64)).unwrap_or(Value::Null),
+            request_id
+                .map(|id| Value::Num(id as f64))
+                .unwrap_or(Value::Null),
         ),
         ("status".into(), Value::Str("ok".into())),
-        (k.into(), Value::Arr(arr)),
+        (key.into(), Value::Arr(values)),
     ])
 }
 
-fn error_obj(rid: Option<u64>, code: &str, msg: &str) -> Value {
+fn error_obj(request_id: Option<u64>, code: &str, message: &str) -> Value {
     Value::Obj(vec![
         ("type".into(), Value::Str("error".into())),
         (
             "request_id".into(),
-            rid.map(|x| Value::Num(x as f64)).unwrap_or(Value::Null),
+            request_id
+                .map(|id| Value::Num(id as f64))
+                .unwrap_or(Value::Null),
         ),
         ("code".into(), Value::Str(code.to_string())),
-        ("message".into(), Value::Str(msg.to_string())),
+        ("message".into(), Value::Str(message.to_string())),
     ])
 }
 
-pub fn err_line(msg: &str) -> String {
-    to_string(&error_obj(None, "stdio-error", msg))
+pub fn err_line(message: &str) -> String {
+    to_string(&error_obj(None, "stdio-error", message))
 }
 
 impl Session {
     #[allow(dead_code)]
     fn collect_topic_memory(&mut self, topic: &str, payload: &Value) -> Vec<Value> {
-        let subs = {
-            let a = match self.assembly.lock() {
-                Ok(a) => a,
+        let subscribers = {
+            let assembly = match self.assembly.lock() {
+                Ok(assembly) => assembly,
                 Err(_) => return vec![],
             };
-            a.events
+            assembly
+                .events
                 .match_topic(topic)
                 .into_iter()
-                .map(|sub| (sub.plugin_id.clone(), sub.method.clone()))
+                .map(|subscriber| (subscriber.plugin_id.clone(), subscriber.method.clone()))
                 .collect::<Vec<_>>()
         };
-        if subs.is_empty() {
+        if subscribers.is_empty() {
             return vec![];
         }
-        for (sub_id, _) in &subs {
-            if let Ok(a) = self.assembly.lock() {
-                if a.sidecars.channels.contains_key(sub_id) {
-                    let ready = a.sidecars.wait_ready(sub_id, 5000);
-                    if !ready {
-                        if let Ok(lm) = self.log_mgr.lock() {
-                            let _ = lm.record(
+        for (subscriber_id, _) in &subscribers {
+            if let Ok(assembly) = self.assembly.lock() {
+                if assembly.sidecars.channels.contains_key(subscriber_id) {
+                    let is_ready = assembly.sidecars.wait_ready(subscriber_id, 5000);
+                    if !is_ready {
+                        if let Ok(logger) = self.log_mgr.lock() {
+                            logger.record(
                                 "chat",
                                 "WARN",
-                                &format!("collect 等待 sidecar {sub_id} 就绪超时，本轮跳过"),
+                                &format!("collect 等待 sidecar {subscriber_id} 就绪超时，本轮跳过"),
                             );
                         }
                     }
@@ -3126,70 +3254,70 @@ impl Session {
             }
         }
         let soft_deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
-        let mut out: Vec<Value> = vec![];
-        for (sub_id, method) in subs {
+        let mut results: Vec<Value> = vec![];
+        for (subscriber_id, method) in subscribers {
             let paused = {
-                let a = match self.assembly.lock() {
-                    Ok(a) => a,
+                let assembly = match self.assembly.lock() {
+                    Ok(assembly) => assembly,
                     Err(_) => continue,
                 };
-                a.is_paused(&sub_id)
+                assembly.is_paused(&subscriber_id)
             };
             if paused {
                 continue;
             }
-            let req_id = self.next_req;
+            let rpc_request_id = self.next_req;
             self.next_req += 1;
-            let req = Value::Obj(vec![
+            let request = Value::Obj(vec![
                 ("jsonrpc".into(), Value::Str("2.0".into())),
                 ("method".into(), Value::Str(method.clone())),
                 ("params".into(), payload.clone()),
-                ("id".into(), Value::Num(req_id as f64)),
+                ("id".into(), Value::Num(rpc_request_id as f64)),
             ]);
-            let req_json = to_string(&req);
-            let (tx, _receiver, pending_id, last_response) = {
-                let a = match self.assembly.lock() {
-                    Ok(a) => a,
+            let request_json = to_string(&request);
+            let (stdin_tx, _receiver, pending_id, last_response) = {
+                let assembly = match self.assembly.lock() {
+                    Ok(assembly) => assembly,
                     Err(_) => continue,
                 };
-                let ch = match a.sidecars.channels.get(&sub_id) {
-                    Some(c) => c,
+                let channel = match assembly.sidecars.channels.get(&subscriber_id) {
+                    Some(channel) => channel,
                     None => continue,
                 };
-                let tx = match ch.stdin_tx.clone() {
-                    Some(t) => t,
+                let stdin_tx = match channel.stdin_tx.clone() {
+                    Some(stdin_tx) => stdin_tx,
                     None => continue,
                 };
                 (
-                    tx,
-                    ch.receiver.clone(),
-                    ch.pending_id.clone(),
-                    ch.last_response.clone(),
+                    stdin_tx,
+                    channel.receiver.clone(),
+                    channel.pending_id.clone(),
+                    channel.last_response.clone(),
                 )
             };
             {
-                let mut p = match pending_id.lock() {
-                    Ok(p) => p,
+                let mut pending = match pending_id.lock() {
+                    Ok(pending) => pending,
                     Err(_) => continue,
                 };
-                *p = Some(req_id);
+                *pending = Some(rpc_request_id);
             }
-            if tx.send(req_json).is_err() {
+            if stdin_tx.send(request_json).is_err() {
                 continue;
             }
-            let mut found = false;
+            let mut found_result = false;
             for _ in 0..20 {
                 if std::time::Instant::now() > soft_deadline {
                     break;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(50));
-                if let Ok(lr) = last_response.lock() {
-                    if let Some(ref resp) = *lr {
-                        if let Ok(v) = parse(resp) {
-                            if v.get("id").and_then(|x| x.as_u64()) == Some(req_id) {
-                                if let Some(result) = v.get("result") {
-                                    out.push(result.clone());
-                                    found = true;
+                if let Ok(last) = last_response.lock() {
+                    if let Some(response) = last.as_ref() {
+                        if let Ok(value) = parse(response) {
+                            if value.get("id").and_then(|id| id.as_u64()) == Some(rpc_request_id) {
+                                if let Some(result) = value.get("result") {
+                                    results.push(result.clone());
+                                    found_result = true;
                                 }
                                 break;
                             }
@@ -3197,28 +3325,29 @@ impl Session {
                     }
                 }
             }
-            if !found {
-                if let Ok(lm) = self.log_mgr.lock() {
-                    let _ = lm.record(
+            if !found_result {
+                if let Ok(logger) = self.log_mgr.lock() {
+                    logger.record(
                         "chat",
                         "WARN",
-                        &format!("timeout sub={sub_id} topic={topic}"),
+                        &format!("timeout sub={subscriber_id} topic={topic}"),
                     );
                 }
             }
         }
-        out
+        results
     }
     fn assemble_system_prompt(&mut self, _query: &str) -> String {
         let mut parts: Vec<String> = vec![];
         let role = {
-            let cfg = match self.config.lock() {
-                Ok(c) => c,
+            let config = match self.config.lock() {
+                Ok(config) => config,
                 Err(_) => return String::new(),
             };
-            cfg.get()
+            config
+                .get()
                 .get("role")
-                .and_then(|v| v.as_str())
+                .and_then(|value| value.as_str())
                 .unwrap_or("")
                 .to_string()
         };
@@ -3226,13 +3355,14 @@ impl Session {
             parts.push(format!("你是以下角色：\n{role}"));
         }
         let extra = {
-            let cfg = match self.config.lock() {
-                Ok(c) => c,
+            let config = match self.config.lock() {
+                Ok(config) => config,
                 Err(_) => return parts.join("\n\n"),
             };
-            cfg.get()
+            config
+                .get()
                 .get("system_prompt")
-                .and_then(|v| v.as_str())
+                .and_then(|value| value.as_str())
                 .unwrap_or("")
                 .to_string()
         };
@@ -3240,39 +3370,42 @@ impl Session {
             parts.push(extra);
         }
         if let Ok(assembly) = self.assembly.lock() {
-            let paused = &assembly.paused_plugins;
-            for p in assembly.prompts.list() {
-                if paused.contains(&p.plugin_id) {
+            let paused_plugins = &assembly.paused_plugins;
+            for prompt in assembly.prompts.list() {
+                if paused_plugins.contains(&prompt.plugin_id) {
                     continue;
                 }
-                if p.content.trim().is_empty() {
+                if prompt.content.trim().is_empty() {
                     continue;
                 }
-                let sec = match p.kind {
+                let section = match prompt.kind {
                     crate::plugin_runtime::PromptKind::System => {
-                        if p.plugin_id == crate::plugin_runtime::HOST_BUILTIN_NS {
-                            format!("【系统提示词·宿主】\n{}", p.content)
-                        } else if p.readonly {
-                            format!("【系统提示词·插件 {}】\n{}", p.plugin_id, p.content)
+                        if prompt.plugin_id == crate::plugin_runtime::HOST_BUILTIN_NS {
+                            format!("【系统提示词·宿主】\n{}", prompt.content)
+                        } else if prompt.readonly {
+                            format!(
+                                "【系统提示词·插件 {}】\n{}",
+                                prompt.plugin_id, prompt.content
+                            )
                         } else {
-                            format!("【用户系统提示词】\n{}", p.content)
+                            format!("【用户系统提示词】\n{}", prompt.content)
                         }
                     }
                     crate::plugin_runtime::PromptKind::Role => {
-                        format!("【角色提示词】\n{}", p.content)
+                        format!("【角色提示词】\n{}", prompt.content)
                     }
                     crate::plugin_runtime::PromptKind::UserTemplate => {
-                        format!("【用户提示词模板】\n{}", p.content)
+                        format!("【用户提示词模板】\n{}", prompt.content)
                     }
                 };
-                parts.push(sec);
+                parts.push(section);
             }
         }
         parts.join("\n\n")
     }
     fn try_native_chat(
         &mut self,
-        rid: Option<u64>,
+        request_id: Option<u64>,
         params_full: &Value,
         plugin_id: &str,
         method: &str,
@@ -3283,14 +3416,14 @@ impl Session {
         }
         if plugin_id == "ai-chat" && method == "chat.send" {
             let messages = params_obj.get("messages").cloned().unwrap_or(Value::Null);
-            let cid = params_obj
+            let conversation_id = params_obj
                 .get("conversation_id")
-                .and_then(|v| v.as_str())
+                .and_then(|value| value.as_str())
                 .unwrap_or("default")
                 .to_string();
             let text = params_obj
                 .get("text")
-                .and_then(|v| v.as_str())
+                .and_then(|value| value.as_str())
                 .unwrap_or("")
                 .to_string();
             let recall_query = if !text.is_empty() {
@@ -3299,75 +3432,79 @@ impl Session {
                 messages
                     .as_arr_ref()
                     .and_then(|items| {
-                        items
-                            .iter()
-                            .rev()
-                            .find(|m| m.get("role").and_then(|v| v.as_str()) == Some("user"))
+                        items.iter().rev().find(|message| {
+                            message.get("role").and_then(|value| value.as_str()) == Some("user")
+                        })
                     })
-                    .and_then(|m| {
-                        m.get("content")
-                            .and_then(|v| v.as_str())
-                            .map(|s| s.to_string())
+                    .and_then(|message| {
+                        message
+                            .get("content")
+                            .and_then(|value| value.as_str())
+                            .map(|text| text.to_string())
                     })
                     .unwrap_or_default()
             };
-            let sp = self.assemble_system_prompt(&recall_query);
+            let system_prompt = self.assemble_system_prompt(&recall_query);
             let parse_rules = {
-                let a = self.assembly.lock().unwrap_or_else(|p| p.into_inner());
-                let paused = &a.paused_plugins;
-                let mut arr: Vec<Value> = Vec::new();
-                for e in a.parsers.list() {
-                    if paused.contains(&e.plugin_id) {
+                let assembly = self.assembly.lock().unwrap_or_else(|p| p.into_inner());
+                let paused_plugins = &assembly.paused_plugins;
+                let mut rule_values: Vec<Value> = Vec::new();
+                for parser in assembly.parsers.list() {
+                    if paused_plugins.contains(&parser.plugin_id) {
                         continue;
                     }
-                    if e.kind.is_empty() {
+                    if parser.kind.is_empty() {
                         continue;
                     }
-                    arr.push(Value::Obj(vec![
-                        ("kind".into(), Value::Str(e.kind.clone())),
-                        ("open".into(), Value::Str(e.open.clone())),
-                        ("close".into(), Value::Str(e.close.clone())),
-                        ("field".into(), Value::Str(e.field.clone())),
-                        ("pattern".into(), Value::Str(e.pattern.clone())),
+                    rule_values.push(Value::Obj(vec![
+                        ("kind".into(), Value::Str(parser.kind.clone())),
+                        ("open".into(), Value::Str(parser.open.clone())),
+                        ("close".into(), Value::Str(parser.close.clone())),
+                        ("field".into(), Value::Str(parser.field.clone())),
+                        ("pattern".into(), Value::Str(parser.pattern.clone())),
                         (
                             "strip_prefixes".into(),
                             Value::Arr(
-                                e.strip_prefixes
+                                parser
+                                    .strip_prefixes
                                     .iter()
-                                    .map(|s| Value::Str(s.clone()))
+                                    .map(|prefix| Value::Str(prefix.clone()))
                                     .collect(),
                             ),
                         ),
-                        ("replacement".into(), Value::Str(e.replacement.clone())),
+                        ("replacement".into(), Value::Str(parser.replacement.clone())),
                     ]));
                 }
-                Value::Arr(arr)
+                Value::Arr(rule_values)
             };
-            let p = Value::Obj(vec![
+            let payload = Value::Obj(vec![
                 ("messages".into(), messages),
-                ("conversation_id".into(), Value::Str(cid)),
+                ("conversation_id".into(), Value::Str(conversation_id)),
                 ("text".into(), Value::Str(text)),
-                ("system_prompt".into(), Value::Str(sp)),
+                ("system_prompt".into(), Value::Str(system_prompt)),
                 ("parse_rules".into(), parse_rules),
             ]);
-            match self.chat.send(&p) {
-                Ok(v) => Some(ok(rid, params_full, "response", v)),
-                Err(e) => Some(error_obj(rid, "chat-native-error", e.as_str())),
+            match self.chat.send(&payload) {
+                Ok(value) => Some(ok(request_id, params_full, "response", value)),
+                Err(e) => Some(error_obj(request_id, "chat-native-error", e.as_str())),
             }
         } else if plugin_id == "ai-chat" && method == "chat.result" {
-            let r = match self.chat.result_get(params_obj) {
-                Ok(v) => v,
-                Err(e) => return Some(error_obj(rid, "chat-native-error", e.as_str())),
+            let result = match self.chat.result_get(params_obj) {
+                Ok(value) => value,
+                Err(e) => return Some(error_obj(request_id, "chat-native-error", e.as_str())),
             };
-            if let Some(bc) = r.get("broadcast") {
-                if !matches!(bc, Value::Null) {
-                    if let Ok(a) = self.assembly.lock() {
-                        let paused = a.paused_plugins.clone();
-                        let delivered =
-                            a.events
-                                .dispatch("chat.responded", bc, &a.sidecars, &paused);
-                        if let Ok(lm) = self.log_mgr.lock() {
-                            let _ = lm.record(
+            if let Some(broadcast) = result.get("broadcast") {
+                if !matches!(broadcast, Value::Null) {
+                    if let Ok(assembly) = self.assembly.lock() {
+                        let paused_plugins = assembly.paused_plugins.clone();
+                        let delivered = assembly.events.dispatch(
+                            "chat.responded",
+                            broadcast,
+                            &assembly.sidecars,
+                            &paused_plugins,
+                        );
+                        if let Ok(logger) = self.log_mgr.lock() {
+                            logger.record(
                                 "chat",
                                 "INFO",
                                 &format!(
@@ -3379,35 +3516,45 @@ impl Session {
                     }
                 }
             }
-            Some(ok(rid, params_full, "response", r))
+            Some(ok(request_id, params_full, "response", result))
         } else if plugin_id == "ai-chat" && method == "chat.history" {
             match self.chat.history(params_obj) {
-                Ok(v) => Some(ok(rid, params_full, "response", v)),
-                Err(e) => Some(error_obj(rid, "chat-native-error", e.as_str())),
+                Ok(value) => Some(ok(request_id, params_full, "response", value)),
+                Err(e) => Some(error_obj(request_id, "chat-native-error", e.as_str())),
             }
         } else if plugin_id == "ai-chat" && method == "chat.conversation_list" {
             match self.chat.conversation_list() {
-                Ok(v) => Some(ok(rid, params_full, "response", v)),
-                Err(e) => Some(error_obj(rid, "chat-native-error", e.as_str())),
+                Ok(value) => Some(ok(request_id, params_full, "response", value)),
+                Err(e) => Some(error_obj(request_id, "chat-native-error", e.as_str())),
             }
         } else if plugin_id == "ai-chat" && method == "chat.conversation_delete" {
             match self.chat.conversation_delete(params_obj) {
-                Ok(v) => Some(ok(rid, params_full, "response", v)),
-                Err(e) => Some(error_obj(rid, "chat-native-error", e.as_str())),
+                Ok(value) => Some(ok(request_id, params_full, "response", value)),
+                Err(e) => Some(error_obj(request_id, "chat-native-error", e.as_str())),
             }
         } else if plugin_id == "ai-chat" && method == "chat.config.get" {
-            Some(ok(rid, params_full, "response", self.chat.config_get()))
+            Some(ok(
+                request_id,
+                params_full,
+                "response",
+                self.chat.config_get(),
+            ))
         } else if plugin_id == "ai-chat" && method == "chat.config.set" {
             match self.chat.config_set(params_obj) {
-                Ok(v) => Some(ok(rid, params_full, "response", v)),
-                Err(e) => Some(error_obj(rid, "chat-native-error", e.as_str())),
+                Ok(value) => Some(ok(request_id, params_full, "response", value)),
+                Err(e) => Some(error_obj(request_id, "chat-native-error", e.as_str())),
             }
         } else if plugin_id == "api-config" && method == "config.get" {
-            Some(ok(rid, params_full, "response", self.chat.config_get()))
+            Some(ok(
+                request_id,
+                params_full,
+                "response",
+                self.chat.config_get(),
+            ))
         } else if plugin_id == "api-config" && method == "config.set" {
             match self.chat.config_set(params_obj) {
-                Ok(v) => Some(ok(rid, params_full, "response", v)),
-                Err(e) => Some(error_obj(rid, "chat-native-error", e.as_str())),
+                Ok(value) => Some(ok(request_id, params_full, "response", value)),
+                Err(e) => Some(error_obj(request_id, "chat-native-error", e.as_str())),
             }
         } else {
             None
@@ -3419,42 +3566,43 @@ impl Session {
 mod tests {
     use super::*;
 
-    fn session(tmp: &str) -> Session {
-        Session::new(tmp)
+    fn session(temp_area: &str) -> Session {
+        Session::new(temp_area)
     }
 
     #[test]
     fn legal_json_roundtrip_ping() {
-        let mut s = session("");
-        let msg = s.handle_line(r#"{"request_id":7,"method":"ping"}"#);
-        let out = s.dispatch(&msg);
-        assert_eq!(out.len(), 1);
-        let v: Value = parse(&out[0].line).unwrap();
-        assert_eq!(v.get("status").unwrap().as_str(), Some("ok"));
-        assert_eq!(v.get("request_id").unwrap().as_u64(), Some(7));
+        let mut session = session("");
+        let message = session.handle_line(r#"{"request_id":7,"method":"ping"}"#);
+        let outputs = session.dispatch(&message);
+        assert_eq!(outputs.len(), 1);
+        let value: Value = parse(&outputs[0].line).unwrap();
+        assert_eq!(value.get("status").unwrap().as_str(), Some("ok"));
+        assert_eq!(value.get("request_id").unwrap().as_u64(), Some(7));
     }
 
     #[test]
     fn fold_or_missing_handled_no_panic() {
-        let mut s = session("");
-        let out = s.dispatch(&s.handle_line(r#"{"request_id":1}"#));
-        assert_eq!(out[0].line.contains("\"error\""), true);
-        let msg = s.handle_line(r#"{"method":"register"}"#);
-        let out2 = s.dispatch(&msg);
-        assert_eq!(out2[0].line.contains("\"error\""), true);
+        let mut session = session("");
+        let outputs = session.dispatch(&session.handle_line(r#"{"request_id":1}"#));
+        assert!(outputs[0].line.contains("\"error\""));
+        let message = session.handle_line(r#"{"method":"register"}"#);
+        let second_outputs = session.dispatch(&message);
+        assert!(second_outputs[0].line.contains("\"error\""));
     }
 
     #[test]
     fn host_cmd_whitelist_drains_and_replies() {
-        let tmp = format!("host_cmd_{}", std::process::id());
-        let mut s = session(&tmp);
-        s.config
+        let temp_area = format!("host_cmd_{}", std::process::id());
+        let mut session = session(&temp_area);
+        session
+            .config
             .lock()
             .unwrap()
-            .set_ns("plug-a", &parse(r#"{"appName":"Y30"}"#).unwrap())
+            .set_ns("plug-a", &parse(r#"{"appName":"YoruPrism"}"#).unwrap())
             .unwrap();
 
-        let (_tx, rx): (
+        let (_input_tx, response_rx): (
             std::sync::mpsc::Sender<String>,
             std::sync::mpsc::Receiver<String>,
         ) = std::sync::mpsc::channel();
@@ -3462,57 +3610,64 @@ mod tests {
             std::sync::mpsc::Sender<String>,
             std::sync::mpsc::Receiver<String>,
         ) = std::sync::mpsc::channel();
-        let host_q: Arc<std::sync::Mutex<std::collections::VecDeque<String>>> =
+        let host_queue: Arc<std::sync::Mutex<std::collections::VecDeque<String>>> =
             Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
         {
-            let mut q = host_q.lock().unwrap();
-            q.push_back(r#"{"host":true,"id":5,"method":"ping","params":{}}"#.into());
-            q.push_back(
+            let mut queue = host_queue.lock().unwrap();
+            queue.push_back(r#"{"host":true,"id":5,"method":"ping","params":{}}"#.into());
+            queue.push_back(
                 r#"{"host":true,"id":6,"method":"core.config.get","params":{"key":"appName"}}"#
                     .into(),
             );
-            q.push_back(r#"{"host":true,"id":7,"method":"nope.x","params":{}}"#.into());
+            queue.push_back(r#"{"host":true,"id":7,"method":"nope.x","params":{}}"#.into());
         }
-        let ch = crate::plugin_runtime::SidecarChannel {
+        let channel = crate::plugin_runtime::SidecarChannel {
             stdin_tx: Some(stdin_tx),
-            receiver: Arc::new(std::sync::Mutex::new(rx)),
-            host_cmds: host_q,
+            receiver: Arc::new(std::sync::Mutex::new(response_rx)),
+            host_cmds: host_queue,
             pending_id: Arc::new(std::sync::Mutex::new(None)),
             last_response: Arc::new(std::sync::Mutex::new(None)),
             exit_code: Arc::new(std::sync::Mutex::new(None)),
             ready: Arc::new(std::sync::Mutex::new(true)),
             consecutive_timeouts: Arc::new(std::sync::Mutex::new(0)),
         };
-        s.assembly
+        session
+            .assembly
             .lock()
             .unwrap()
             .sidecars
             .channels
-            .insert("plug-a".into(), ch);
+            .insert("plug-a".into(), channel);
 
-        s.drain_host_cmds();
+        session.drain_host_cmds();
 
-        let r1 = stdin_rx.try_recv().expect("响应1");
-        assert!(r1.contains("\"pong\":true"), "ping 响应: {r1}");
-        let r2 = stdin_rx.try_recv().expect("响应2");
-        assert!(r2.contains("\"appName\""), "config.get 响应含值: {r2}");
-        assert!(r2.contains("Y30"), "config.get 值: {r2}");
-        let r3 = stdin_rx.try_recv().expect("响应3");
-        assert!(r3.contains("\"error\""), "未知宿主命令回 error: {r3}");
+        let reply1 = stdin_rx.try_recv().expect("响应1");
+        assert!(reply1.contains("\"pong\":true"), "ping 响应: {reply1}");
+        let reply2 = stdin_rx.try_recv().expect("响应2");
+        assert!(
+            reply2.contains("\"appName\""),
+            "config.get 响应含值: {reply2}"
+        );
+        assert!(reply2.contains("YoruPrism"), "config.get 值: {reply2}");
+        let reply3 = stdin_rx.try_recv().expect("响应3");
+        assert!(
+            reply3.contains("\"error\""),
+            "未知宿主命令回 error: {reply3}"
+        );
         assert!(stdin_rx.try_recv().is_err(), "不应有多余响应");
 
-        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = std::fs::remove_dir_all(&temp_area);
     }
 
     #[test]
     fn unknown_fields_ignored() {
-        let mut s = session("");
-        let out = s.dispatch(
-            &s.handle_line(r#"{"request_id":9,"method":"ping","extra":{"a":1},"also":"x"}"#),
+        let mut session = session("");
+        let outputs = session.dispatch(
+            &session.handle_line(r#"{"request_id":9,"method":"ping","extra":{"a":1},"also":"x"}"#),
         );
-        let v: Value = parse(&out[0].line).unwrap();
+        let value: Value = parse(&outputs[0].line).unwrap();
         assert_eq!(
-            v.get("status").unwrap().as_str(),
+            value.get("status").unwrap().as_str(),
             Some("ok"),
             "未知字段忽略，请求照常处理"
         );
@@ -3520,80 +3675,87 @@ mod tests {
 
     #[test]
     fn unknown_method_does_not_hang() {
-        let mut s = session("");
-        let out = s.dispatch(&s.handle_line(r#"{"request_id":2,"method":"no_such"}"#));
-        assert_eq!(out.len(), 1);
-        assert!(out[0].line.contains("\"error\""));
-        let out2 = s.dispatch(&s.handle_line(r#"{"request_id":3,"method":"ping"}"#));
-        assert!(out2[0].line.contains("\"ok\""));
+        let mut session = session("");
+        let outputs =
+            session.dispatch(&session.handle_line(r#"{"request_id":2,"method":"no_such"}"#));
+        assert_eq!(outputs.len(), 1);
+        assert!(outputs[0].line.contains("\"error\""));
+        let second_outputs =
+            session.dispatch(&session.handle_line(r#"{"request_id":3,"method":"ping"}"#));
+        assert!(second_outputs[0].line.contains("\"ok\""));
     }
 
     #[test]
     fn bad_line_does_not_kill_session() {
-        let mut s = session("");
-        let out = s.dispatch(&s.handle_line("{ not json"));
-        assert!(out[0].line.contains("\"error\""));
-        let out2 = s.dispatch(&s.handle_line(r#"{"request_id":5,"method":"ping"}"#));
-        assert!(out2[0].line.contains("\"ok\""));
+        let mut session = session("");
+        let outputs = session.dispatch(&session.handle_line("{ not json"));
+        assert!(outputs[0].line.contains("\"error\""));
+        let second_outputs =
+            session.dispatch(&session.handle_line(r#"{"request_id":5,"method":"ping"}"#));
+        assert!(second_outputs[0].line.contains("\"ok\""));
     }
 
     #[test]
     fn blank_line_ignored() {
-        let mut s = session("");
-        assert_eq!(s.dispatch(&s.handle_line("   \n")).len(), 0);
+        let mut session = session("");
+        assert_eq!(session.dispatch(&session.handle_line("   \n")).len(), 0);
     }
 
     #[test]
     fn not_object_rejected() {
-        let mut s = session("");
-        let out = s.dispatch(&s.handle_line("[1,2,3]"));
-        assert!(out[0].line.contains("not-object"));
+        let mut session = session("");
+        let outputs = session.dispatch(&session.handle_line("[1,2,3]"));
+        assert!(outputs[0].line.contains("not-object"));
     }
 
     #[test]
     fn activate_deactivate_dispose_counts() {
-        let mut s = session("");
-        let a = s.dispatch(&s.handle_line(r#"{"method":"activate"}"#));
-        assert!(a[0].line.contains("\"active\":1"));
-        let p = s.dispatch(&s.handle_line(r#"{"method":"pause"}"#));
-        assert!(p[0].line.contains("\"active\":1"));
-        let r = s.dispatch(&s.handle_line(r#"{"method":"resume"}"#));
-        assert!(r[0].line.contains("\"active\":1"));
-        let d = s.dispatch(&s.handle_line(r#"{"method":"deactivate","params":{"n":1}}"#));
-        assert!(d[0].line.contains("\"active\":0"));
-        let dispose = s.dispatch(&s.handle_line(r#"{"method":"dispose"}"#));
+        let mut session = session("");
+        let activate_reply = session.dispatch(&session.handle_line(r#"{"method":"activate"}"#));
+        assert!(activate_reply[0].line.contains("\"active\":1"));
+        let pause_reply = session.dispatch(&session.handle_line(r#"{"method":"pause"}"#));
+        assert!(pause_reply[0].line.contains("\"active\":1"));
+        let resume_reply = session.dispatch(&session.handle_line(r#"{"method":"resume"}"#));
+        assert!(resume_reply[0].line.contains("\"active\":1"));
+        let deactivate_reply =
+            session.dispatch(&session.handle_line(r#"{"method":"deactivate","params":{"n":1}}"#));
+        assert!(deactivate_reply[0].line.contains("\"active\":0"));
+        let dispose = session.dispatch(&session.handle_line(r#"{"method":"dispose"}"#));
         assert!(dispose[0].line.contains("\"active\":0"));
     }
 
     #[test]
     fn activation_id_unique_via_initialize_active() {
-        let mut s = session("");
-        let a = s.dispatch(&s.handle_line(r#"{"method":"activate"}"#));
-        let b = s.dispatch(&s.handle_line(r#"{"method":"activate"}"#));
-        assert!(a[0].line.contains("\"active\":1"));
+        let mut session = session("");
+        let activate_reply = session.dispatch(&session.handle_line(r#"{"method":"activate"}"#));
+        let second_activate_reply =
+            session.dispatch(&session.handle_line(r#"{"method":"activate"}"#));
+        assert!(activate_reply[0].line.contains("\"active\":1"));
         assert!(
-            b[0].line.contains("\"active\":2"),
+            second_activate_reply[0].line.contains("\"active\":2"),
             "每次 activate 计数递增（宿主分配唯一）"
         );
     }
 
     #[test]
     fn sidecar_spawn_terminate() {
-        let mut s = session("");
-        let sp =
-            s.dispatch(&s.handle_line(r#"{"method":"spawn_sidecar","params":{"name":"ocr"}}"#));
-        let v: Value = parse(&sp[0].line).unwrap();
-        let id = v.get("sidecar_id").unwrap().as_u64().unwrap();
+        let mut session = session("");
+        let spawn_reply = session.dispatch(
+            &session.handle_line(r#"{"method":"spawn_sidecar","params":{"name":"ocr"}}"#),
+        );
+        let value: Value = parse(&spawn_reply[0].line).unwrap();
+        let id = value.get("sidecar_id").unwrap().as_u64().unwrap();
         assert!(id >= 1);
-        let list = s.dispatch(&s.handle_line(r#"{"method":"list_sidecars"}"#));
-        assert!(list[0].line.contains(&format!("\"id\":{id}")));
-        let term = s.dispatch(&s.handle_line(&format!(
+        let list_reply = session.dispatch(&session.handle_line(r#"{"method":"list_sidecars"}"#));
+        assert!(list_reply[0].line.contains(&format!("\"id\":{id}")));
+        let terminate_reply = session.dispatch(&session.handle_line(&format!(
             r#"{{"method":"terminate_sidecar","params":{{"sidecar_id":{id}}}}}"#
         )));
-        assert!(term[0].line.contains("\"ok\""));
-        let list2 = s.dispatch(&s.handle_line(r#"{"method":"list_sidecars"}"#));
+        assert!(terminate_reply[0].line.contains("\"ok\""));
+        let list_reply_after =
+            session.dispatch(&session.handle_line(r#"{"method":"list_sidecars"}"#));
         assert!(
-            list2[0].line.contains("\"running\":false"),
+            list_reply_after[0].line.contains("\"running\":false"),
             "终止后回收句柄标记"
         );
     }
@@ -3601,64 +3763,65 @@ mod tests {
     #[test]
     fn snapshot_save_get_restore_delete() {
         let dir = std::env::temp_dir()
-            .join("y30_session_snap")
+            .join("yoruprism_session_snap")
             .to_string_lossy()
             .into_owned();
         let _ = std::fs::create_dir_all(&dir);
-        let mut s = session(&dir);
-        let sv = s.dispatch(&s.handle_line(r#"{"method":"snapshot_save","params":{"name":"n1","kind":"note","content":"hello","tags":["a","b"]}}"#));
-        let v: Value = parse(&sv[0].line).unwrap();
-        let id = v.get("snapshot_id").unwrap().as_u64().unwrap();
+        let mut session = session(&dir);
+        let save_reply = session.dispatch(&session.handle_line(r#"{"method":"snapshot_save","params":{"name":"n1","kind":"note","content":"hello","tags":["a","b"]}}"#));
+        let value: Value = parse(&save_reply[0].line).unwrap();
+        let id = value.get("snapshot_id").unwrap().as_u64().unwrap();
         assert!(id >= 1);
         // snapshot_get by id。
-        let g = s.dispatch(&s.handle_line(&format!(
+        let get_reply = session.dispatch(&session.handle_line(&format!(
             r#"{{"method":"snapshot_get","params":{{"snapshot_id":{id}}}}}"#
         )));
-        assert!(g[0].line.contains("\"hello\""));
+        assert!(get_reply[0].line.contains("\"hello\""));
         // restore by id。
-        let r = s.dispatch(&s.handle_line(&format!(
+        let restore_reply = session.dispatch(&session.handle_line(&format!(
             r#"{{"method":"restore","params":{{"snapshot_id":{id}}}}}"#
         )));
-        assert!(r[0].line.contains("\"hello\""));
+        assert!(restore_reply[0].line.contains("\"hello\""));
         // delete。
-        let dl = s.dispatch(&s.handle_line(&format!(
+        let delete_reply = session.dispatch(&session.handle_line(&format!(
             r#"{{"method":"snapshot_delete","params":{{"snapshot_id":{id}}}}}"#
         )));
-        assert!(dl[0].line.contains("\"deleted\":true"));
+        assert!(delete_reply[0].line.contains("\"deleted\":true"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn restore_by_id_not_latest() {
         let dir = std::env::temp_dir()
-            .join("y30_session_restore")
+            .join("yoruprism_session_restore")
             .to_string_lossy()
             .into_owned();
         let _ = std::fs::create_dir_all(&dir);
-        let mut s = session(&dir);
-        let o = s
-            .dispatch(&s.handle_line(r#"{"method":"snapshot_save","params":{"content":"first"}}"#));
-        let fid = parse(&o[0].line)
+        let mut session = session(&dir);
+        let save_reply = session.dispatch(
+            &session.handle_line(r#"{"method":"snapshot_save","params":{"content":"first"}}"#),
+        );
+        let fid = parse(&save_reply[0].line)
             .unwrap()
             .get("snapshot_id")
             .unwrap()
             .as_u64()
             .unwrap();
-        let t = s.dispatch(
-            &s.handle_line(r#"{"method":"snapshot_save","params":{"content":"second"}}"#),
+        let second_save_reply = session.dispatch(
+            &session.handle_line(r#"{"method":"snapshot_save","params":{"content":"second"}}"#),
         );
-        let sid = parse(&t[0].line)
+        let sid = parse(&second_save_reply[0].line)
             .unwrap()
             .get("snapshot_id")
             .unwrap()
             .as_u64()
             .unwrap();
         assert!(sid > fid, "多次覆盖生成多个可区分快照");
-        let r = s.dispatch(&s.handle_line(&format!(
+        let restore_reply = session.dispatch(&session.handle_line(&format!(
             r#"{{"method":"restore","params":{{"snapshot_id":{fid}}}}}"#
         )));
         assert!(
-            r[0].line.contains("\"first\""),
+            restore_reply[0].line.contains("\"first\""),
             "按 snapshot_id 恢复，而非 latest"
         );
         let _ = std::fs::remove_dir_all(&dir);
@@ -3667,37 +3830,45 @@ mod tests {
     #[test]
     fn reset_rebuilds_runtime_keeps_store() {
         let dir = std::env::temp_dir()
-            .join("y30_session_reset")
+            .join("yoruprism_session_reset")
             .to_string_lossy()
             .into_owned();
         let _ = std::fs::create_dir_all(&dir);
-        let mut s = session(&dir);
-        s.dispatch(&s.handle_line(r#"{"method":"activate"}"#));
-        s.dispatch(&s.handle_line(&format!(r#"{{"method":"activate"}}"#)));
-        s.dispatch(&s.handle_line(r#"{"method":"spawn_sidecar","params":{"name":"w"}}"#));
-        let snap =
-            s.dispatch(&s.handle_line(r#"{"method":"snapshot_save","params":{"content":"kept"}}"#));
-        let sid = parse(&snap[0].line)
+        let mut session = session(&dir);
+        session.dispatch(&session.handle_line(r#"{"method":"activate"}"#));
+        session.dispatch(&session.handle_line(r#"{"method":"activate"}"#));
+        session
+            .dispatch(&session.handle_line(r#"{"method":"spawn_sidecar","params":{"name":"w"}}"#));
+        let snapshot_reply = session.dispatch(
+            &session.handle_line(r#"{"method":"snapshot_save","params":{"content":"kept"}}"#),
+        );
+        let sid = parse(&snapshot_reply[0].line)
             .unwrap()
             .get("snapshot_id")
             .unwrap()
             .as_u64()
             .unwrap();
-        let r = s.dispatch(&s.handle_line(r#"{"method":"reset"}"#));
-        assert!(r[0].line.contains("\"reset\":true"));
-        let h = s.dispatch(&s.handle_line(r#"{"method":"health"}"#));
-        assert!(h[0].line.contains("\"active\":0"), "reset 后激活清空");
-        assert!(h[0].line.contains("\"snapshot_count\":1"), "持久化快照保留");
-        let g = s.dispatch(&s.handle_line(&format!(
+        let reset_reply = session.dispatch(&session.handle_line(r#"{"method":"reset"}"#));
+        assert!(reset_reply[0].line.contains("\"reset\":true"));
+        let health_reply = session.dispatch(&session.handle_line(r#"{"method":"health"}"#));
+        assert!(
+            health_reply[0].line.contains("\"active\":0"),
+            "reset 后激活清空"
+        );
+        assert!(
+            health_reply[0].line.contains("\"snapshot_count\":1"),
+            "持久化快照保留"
+        );
+        let get_reply = session.dispatch(&session.handle_line(&format!(
             r#"{{"method":"snapshot_get","params":{{"snapshot_id":{sid}}}}}"#
         )));
-        assert!(g[0].line.contains("\"kept\""));
+        assert!(get_reply[0].line.contains("\"kept\""));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn session_survives_burst_of_garbage() {
-        let mut s = session("");
+        let mut session = session("");
         for line in [
             "{ not json",
             "[1,2,3]",
@@ -3706,14 +3877,14 @@ mod tests {
             "{",
             "{\"request_id\":1}",
         ] {
-            let out = s.dispatch(&s.handle_line(line));
-            assert!(out.len() >= 1);
+            let outputs = session.dispatch(&session.handle_line(line));
+            assert!(!outputs.is_empty());
             assert!(
-                out[0].line.contains("\"error\""),
+                outputs[0].line.contains("\"error\""),
                 "坏输入应回 error: {line}"
             );
         }
-        let p = s.dispatch(&s.handle_line(r#"{"method":"ping"}"#));
-        assert!(p[0].line.contains("\"ok\""));
+        let ping_reply = session.dispatch(&session.handle_line(r#"{"method":"ping"}"#));
+        assert!(ping_reply[0].line.contains("\"ok\""));
     }
 }

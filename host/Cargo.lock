@@ -1804,25 +1804,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "y30-core"
-version = "0.0.1"
-
-[[package]]
-name = "y30-host"
-version = "0.0.12"
-dependencies = [
- "flate2",
- "mlua",
- "reqwest",
- "serde",
- "tar",
- "url",
- "winapi",
- "y30-core",
- "zip",
-]
-
-[[package]]
 name = "yoke"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1843,6 +1824,20 @@ dependencies = [
  "quote",
  "syn 2.0.119",
  "synstructure",
+]
+
+[[package]]
+name = "yoruprism-host"
+version = "0.0.12"
+dependencies = [
+ "flate2",
+ "mlua",
+ "reqwest",
+ "serde",
+ "tar",
+ "url",
+ "winapi",
+ "zip",
 ]
 
 [[package]]

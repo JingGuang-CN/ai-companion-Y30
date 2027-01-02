@@ -50,19 +50,19 @@ impl ScreenSandbox {
         self
     }
 
-    pub fn with_format(mut self, fmt: &str) -> Self {
-        self.default_format = fmt.to_string();
+    pub fn with_format(mut self, format: &str) -> Self {
+        self.default_format = format.to_string();
         self
     }
 
     fn validate_output(&self, path: &str) -> Result<PathBuf, String> {
-        let p = PathBuf::from(path);
+        let candidate = PathBuf::from(path);
         if let Some(ref root) = self.output_root {
-            if !p.starts_with(root) {
+            if !candidate.starts_with(root) {
                 return Err(format!("输出路径不在允许范围: {path}"));
             }
         }
-        Ok(p)
+        Ok(candidate)
     }
 
     pub fn capture(
@@ -112,28 +112,26 @@ fn capture_windows(
 ) -> Result<CaptureResult, String> {
     let format_upper = format.to_uppercase();
 
-    let (width, height) = if let Some((_, _, w, h)) = region {
-        (w, h)
+    let (width, height) = if let Some((_, _, width, height)) = region {
+        (width, height)
     } else {
-        let w = unsafe { winapi::um::winuser::GetSystemMetrics(0) } as u32;
-        let h = unsafe { winapi::um::winuser::GetSystemMetrics(1) } as u32;
-        (w, h)
+        let width = unsafe { winapi::um::winuser::GetSystemMetrics(0) } as u32;
+        let height = unsafe { winapi::um::winuser::GetSystemMetrics(1) } as u32;
+        (width, height)
     };
 
-    let (x, y) = if let Some((rx, ry, _, _)) = region {
-        (rx, ry)
+    let (x, y) = if let Some((region_x, region_y, _, _)) = region {
+        (region_x, region_y)
     } else {
         (0, 0)
     };
 
     let script = if region.is_some() {
         format!(
-            "$bmp = New-Object System.Drawing.Bitmap {w},{h};\
+            "$bmp = New-Object System.Drawing.Bitmap {width},{height};\
              $g = [System.Drawing.Graphics]::FromImage($bmp);\
              $g.CopyFromScreen({sx},{sy},0,0,$bmp.Size);\
              $bmp.Save('{path}', [System.Drawing.Imaging.ImageFormat]::{fmt});",
-            w = width,
-            h = height,
             sx = x,
             sy = y,
             path = out_path.to_string_lossy().replace('\\', "\\\\"),
@@ -141,12 +139,10 @@ fn capture_windows(
         )
     } else {
         format!(
-            "$bmp = New-Object System.Drawing.Bitmap {w},{h};\
+            "$bmp = New-Object System.Drawing.Bitmap {width},{height};\
              $g = [System.Drawing.Graphics]::FromImage($bmp);\
              $g.CopyFromScreen(0,0,0,0,$bmp.Size);\
              $bmp.Save('{path}', [System.Drawing.Imaging.ImageFormat]::{fmt});",
-            w = width,
-            h = height,
             path = out_path.to_string_lossy().replace('\\', "\\\\"),
             fmt = if format_upper == "BMP" { "Bmp" } else { "Png" }
         )
@@ -156,14 +152,16 @@ fn capture_windows(
         .arg("-Command")
         .arg(&script)
         .status()
-        .map(|s| s.success())
+        .map(|status| status.success())
         .unwrap_or(false);
 
     if !success {
         return Err("截屏失败（PowerShell）".to_string());
     }
 
-    let size = std::fs::metadata(out_path).map(|m| m.len()).unwrap_or(0);
+    let size = std::fs::metadata(out_path)
+        .map(|metadata| metadata.len())
+        .unwrap_or(0);
     Ok(CaptureResult {
         path: out_path.to_path_buf(),
         width,
@@ -182,9 +180,9 @@ pub fn invoke(sandbox: &ScreenSandbox, method: &str, params: &Value) -> Result<V
                         if items.len() >= 4 {
                             let x = items[0].as_u64()? as i32;
                             let y = items[1].as_u64()? as i32;
-                            let w = items[2].as_u64()? as u32;
-                            let h = items[3].as_u64()? as u32;
-                            Some((x, y, w, h))
+                            let width = items[2].as_u64()? as u32;
+                            let height = items[3].as_u64()? as u32;
+                            Some((x, y, width, height))
                         } else {
                             None
                         }
@@ -235,8 +233,8 @@ mod tests {
 
     #[test]
     fn capture_info() {
-        let sb = ScreenSandbox::new();
-        let info = sb.get_info().unwrap();
+        let sandbox = ScreenSandbox::new();
+        let info = sandbox.get_info().unwrap();
         assert!(info.width > 0);
         assert!(info.height > 0);
     }

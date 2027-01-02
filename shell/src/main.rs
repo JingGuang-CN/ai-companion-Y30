@@ -8,7 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex as StdMutex};
 use tauri::Manager;
 
-const DEFAULT_AREA: &str = ".y30-data";
+const DEFAULT_AREA: &str = ".yoruprism-data";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
@@ -17,9 +17,9 @@ struct HostBridge {
     child: Option<Child>,
     area: String,
     next_id: u64,
-    drop_badjson: u64,
-    drop_noid: u64,
-    drop_nomatch: u64,
+    drop_bad_json: u64,
+    drop_no_id: u64,
+    drop_no_match: u64,
     probe_log: OnceCell<std::fs::File>,
     resource_dir: Option<PathBuf>,
 }
@@ -32,27 +32,27 @@ impl HostBridge {
             child: None,
             area: area.to_string(),
             next_id: 1,
-            drop_badjson: 0,
-            drop_noid: 0,
-            drop_nomatch: 0,
+            drop_bad_json: 0,
+            drop_no_id: 0,
+            drop_no_match: 0,
             probe_log: OnceCell::new(),
             resource_dir: None,
         }
     }
 
     fn resolve_bin(&self) -> String {
-        if let Ok(p) = std::env::var("Y30_HOST_BIN") {
+        if let Ok(p) = std::env::var("YORUPRISM_HOST_BIN") {
             return p;
         }
         if let Some(dir) = &self.resource_dir {
-            let candidate = dir.join("y30-host.exe");
+            let candidate = dir.join("yoruprism-host.exe");
             if candidate.exists() {
                 return candidate.to_string_lossy().to_string();
             }
         }
         if let Ok(exe) = std::env::current_exe() {
             if let Some(bin_dir) = exe.parent() {
-                let candidate = bin_dir.join("resources").join("y30-host.exe");
+                let candidate = bin_dir.join("resources").join("yoruprism-host.exe");
                 if candidate.exists() {
                     return candidate.to_string_lossy().to_string();
                 }
@@ -65,7 +65,7 @@ impl HostBridge {
                     .join("host")
                     .join("target")
                     .join(target)
-                    .join("y30-host.exe");
+                    .join("yoruprism-host.exe");
                 if candidate.exists() {
                     return candidate.to_string_lossy().to_string();
                 }
@@ -73,37 +73,40 @@ impl HostBridge {
         }
         if let Ok(exe) = std::env::current_exe() {
             if let Some(bin_dir) = exe.parent() {
-                let candidate = std::path::PathBuf::from(bin_dir).join("y30-host.exe");
+                let candidate = std::path::PathBuf::from(bin_dir).join("yoruprism-host.exe");
                 if candidate.exists() {
                     return candidate.to_string_lossy().to_string();
                 }
             }
         }
-        "y30-host.exe".to_string()
+        "yoruprism-host.exe".to_string()
     }
 
     fn ensure_started(&mut self) -> Result<(), String> {
-        if let Some(ref mut c) = self.child {
-            match c.try_wait().map_err(|e| e.to_string())? {
+        if let Some(ref mut child) = self.child {
+            match child.try_wait().map_err(|e| e.to_string())? {
                 Some(_) => {
                     self.child = None;
                 }
                 None => return Ok(()),
             }
         }
-        let bin = self.resolve_bin();
-        eprintln!("[y30-shell] HostBridge::resolve_bin => {}", bin);
-        let mut cmd = Command::new(&bin);
-        cmd.arg(&self.area)
+        let binary = self.resolve_bin();
+        eprintln!("[yoruprism-shell] HostBridge::resolve_bin => {}", binary);
+        let mut command = Command::new(&binary);
+        command
+            .arg(&self.area)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         #[cfg(target_os = "windows")]
         {
             use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000);
+            command.creation_flags(0x0800_0000);
         }
-        let child = cmd.spawn().map_err(|e| format!("无法启动 y30-host：{e}"))?;
+        let child = command
+            .spawn()
+            .map_err(|e| format!("无法启动 yoruprism-host：{e}"))?;
         self.child = Some(child);
         Ok(())
     }
@@ -112,11 +115,11 @@ impl HostBridge {
         self.ensure_started()?;
         let mut child = self.child.take().ok_or("子进程不存在")?;
 
-        let rid = self.next_id;
+        let request_id = self.next_id;
         self.next_id += 1;
 
-        let line = serde_json::to_string(&serde_json::json!({
-            "request_id": rid,
+        let request_line = serde_json::to_string(&serde_json::json!({
+            "request_id": request_id,
             "method": method,
             "params": params,
         }))
@@ -126,7 +129,7 @@ impl HostBridge {
         {
             let stdin = child.stdin.as_mut().ok_or("stdin 丢失")?;
             stdin
-                .write_all(line.as_bytes())
+                .write_all(request_line.as_bytes())
                 .map_err(|e| format!("写入请求失败：{e}"))?;
             stdin.flush().map_err(|e| format!("刷新请求失败：{e}"))?;
         }
@@ -137,45 +140,44 @@ impl HostBridge {
         let outcome: Result<Value, String> = loop {
             buf.clear();
             match reader.read_line(&mut buf) {
-                Ok(0) => break Err("y30-host 退出（EOF）".to_string()),
+                Ok(0) => break Err("yoruprism-host 退出（EOF）".to_string()),
                 Ok(_) => {
                     let line = buf.trim();
                     if line.is_empty() {
                         continue;
                     }
-                    let msg: Value = match serde_json::from_str(line) {
-                        Ok(v) => v,
+                    let response: Value = match serde_json::from_str(line) {
+                        Ok(value) => value,
                         Err(_) => {
-                            self.drop_badjson += 1;
+                            self.drop_bad_json += 1;
                             self.log_probe(&format!(
                                 "drop#badjson total={} in={}",
-                                self.drop_badjson,
+                                self.drop_bad_json,
                                 line.chars().take(80).collect::<String>()
                             ));
                             continue;
                         }
                     };
-                    let msg_rid = match msg.get("request_id").and_then(|v| v.as_u64()) {
-                        Some(id) => id,
-                        None => {
-                            self.drop_noid += 1;
-                            let mt = match msg.get("type").and_then(|v| v.as_str()) {
-                                Some(t) => t,
-                                None => "?",
-                            };
-                            self.log_probe(&format!(
-                                "drop#noid total={} type={} line={}",
-                                self.drop_noid,
-                                mt,
-                                line.chars().take(80).collect::<String>()
-                            ));
-                            continue;
-                        }
-                    };
-                    if msg_rid == rid {
-                        break Ok(msg);
+                    let response_request_id =
+                        match response.get("request_id").and_then(|v| v.as_u64()) {
+                            Some(id) => id,
+                            None => {
+                                self.drop_no_id += 1;
+                                let message_type =
+                                    response.get("type").and_then(|v| v.as_str()).unwrap_or("?");
+                                self.log_probe(&format!(
+                                    "drop#noid total={} type={} line={}",
+                                    self.drop_no_id,
+                                    message_type,
+                                    line.chars().take(80).collect::<String>()
+                                ));
+                                continue;
+                            }
+                        };
+                    if response_request_id == request_id {
+                        break Ok(response);
                     }
-                    self.drop_stray(msg_rid);
+                    self.drop_stray(response_request_id);
                 }
                 Err(e) => break Err(format!("读取响应失败：{e}")),
             }
@@ -185,45 +187,45 @@ impl HostBridge {
     }
 
     fn log_probe(&self, entry: &str) {
-        let now = std::time::SystemTime::now()
+        let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis())
+            .map(|duration| duration.as_millis())
             .unwrap_or(0);
-        if let Some(f) = self.probe_log.get() {
-            let mut f = match f.try_clone() {
-                Ok(x) => x,
+        if let Some(file) = self.probe_log.get() {
+            let mut file = match file.try_clone() {
+                Ok(cloned) => cloned,
                 Err(_) => return,
             };
-            let _ = writeln!(f, "[{now}] {entry}");
-            let _ = f.flush();
+            let _ = writeln!(file, "[{timestamp}] {entry}");
+            let _ = file.flush();
             return;
         }
         let dir = std::path::Path::new(&self.area).join("logs");
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("shell-probe.ndjson");
-        let ok = std::fs::OpenOptions::new()
+        let opened = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(&path);
-        if let Ok(f) = ok {
-            if self.probe_log.set(f).is_ok() {
-                if let Some(f) = self.probe_log.get() {
-                    let mut f = match f.try_clone() {
-                        Ok(x) => x,
+        if let Ok(file) = opened {
+            if self.probe_log.set(file).is_ok() {
+                if let Some(file) = self.probe_log.get() {
+                    let mut file = match file.try_clone() {
+                        Ok(cloned) => cloned,
                         Err(_) => return,
                     };
-                    let _ = writeln!(f, "[{now}] {entry}");
-                    let _ = f.flush();
+                    let _ = writeln!(file, "[{timestamp}] {entry}");
+                    let _ = file.flush();
                 }
             }
         }
     }
 
-    fn drop_stray(&mut self, rid: u64) {
-        self.drop_nomatch += 1;
+    fn drop_stray(&mut self, request_id: u64) {
+        self.drop_no_match += 1;
         self.log_probe(&format!(
-            "drop#nomatch rid={rid} total={}",
-            self.drop_nomatch
+            "drop#nomatch rid={request_id} total={}",
+            self.drop_no_match
         ));
     }
 }
@@ -252,20 +254,20 @@ fn app_exit(app: tauri::AppHandle) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 pub fn run() {
-    let area = std::env::var("Y30_DATA_DIR").unwrap_or_else(|_| {
-        //    Windows: %LOCALAPPDATA%/Y30/.y30-data
-        //    macOS:   ~/Library/Application Support/com.y30.ai-companion/.y30-data
-        //    Linux:   ~/.config/Y30/.y30-data
-        if let Some(base) = dirs::data_local_dir().or_else(|| dirs::config_dir()) {
-            let data_dir = base.join("Y30");
+    let area = std::env::var("YORUPRISM_DATA_DIR").unwrap_or_else(|_| {
+        //    Windows: %LOCALAPPDATA%/YoruPrism/.yoruprism-data
+        //    macOS:   ~/Library/Application Support/com.yoruprism.ai-companion/.yoruprism-data
+        //    Linux:   ~/.config/YoruPrism/.yoruprism-data
+        if let Some(base) = dirs::data_local_dir().or_else(dirs::config_dir) {
+            let data_dir = base.join("YoruPrism");
             if data_dir.exists() || std::fs::create_dir_all(&data_dir).is_ok() {
                 return data_dir.join(DEFAULT_AREA).to_string_lossy().to_string();
             }
         }
         if let Ok(manifest) = std::env::var("CARGO_MANIFEST_DIR") {
-            let m = manifest.trim();
-            if !m.is_empty() && std::path::Path::new(m).is_dir() {
-                return std::path::PathBuf::from(m)
+            let manifest_dir = manifest.trim();
+            if !manifest_dir.is_empty() && std::path::Path::new(manifest_dir).is_dir() {
+                return std::path::PathBuf::from(manifest_dir)
                     .join(DEFAULT_AREA)
                     .to_string_lossy()
                     .to_string();
@@ -289,16 +291,16 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(bridge)
         .setup(|app| {
-            if let Ok(rd) = app.path().resource_dir() {
+            if let Ok(resource_dir) = app.path().resource_dir() {
                 let bridge = app.state::<Arc<StdMutex<HostBridge>>>();
                 let mut guard = bridge.lock().unwrap_or_else(|e| e.into_inner());
-                guard.resource_dir = Some(rd);
+                guard.resource_dir = Some(resource_dir);
             }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![core_call, app_exit])
         .build(tauri::generate_context!())
-        .expect("Y30 桌面外壳启动失败")
+        .expect("YoruPrism 桌面外壳启动失败")
         .run(|app_handle, event| {
             if let tauri::RunEvent::Exit = event {
                 let bridge = app_handle.state::<Arc<StdMutex<HostBridge>>>();

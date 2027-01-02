@@ -9,13 +9,13 @@ struct Client {
 
 impl Client {
     fn start(area: &str) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_y30-host"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_yoruprism-host"))
             .arg(area)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("spawn y30-host");
+            .expect("spawn yoruprism-host");
         let stdin = child.stdin.take().expect("stdin");
         let reader = BufReader::new(child.stdout.take().expect("stdout"));
         Self {
@@ -29,16 +29,16 @@ impl Client {
         writeln!(self.stdin, "{line}").expect("write request");
         self.stdin.flush().expect("flush");
         loop {
-            let mut out = String::new();
-            let n = self.reader.read_line(&mut out).expect("read response");
-            if n == 0 {
-                panic!("y30-host 提前退出，未收到 req {expect_req}");
+            let mut line = String::new();
+            let bytes_read = self.reader.read_line(&mut line).expect("read response");
+            if bytes_read == 0 {
+                panic!("yoruprism-host 提前退出，未收到 req {expect_req}");
             }
-            if out.trim().is_empty() {
+            if line.trim().is_empty() {
                 continue;
             }
-            if out.contains(&format!("\"request_id\":{expect_req}")) {
-                return out.trim().to_string();
+            if line.contains(&format!("\"request_id\":{expect_req}")) {
+                return line.trim().to_string();
             }
         }
     }
@@ -51,16 +51,16 @@ impl Drop for Client {
     }
 }
 
-fn json_str(s: &str) -> String {
-    let mut out = String::new();
-    for ch in s.chars() {
+fn json_str(text: &str) -> String {
+    let mut escaped = String::new();
+    for ch in text.chars() {
         match ch {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            c => out.push(c),
+            '\\' => escaped.push_str("\\\\"),
+            '"' => escaped.push_str("\\\""),
+            ch => escaped.push(ch),
         }
     }
-    out
+    escaped
 }
 
 fn resp_num(line: &str, key: &str) -> Option<u64> {
@@ -77,145 +77,163 @@ fn resp_num(line: &str, key: &str) -> Option<u64> {
 
 #[test]
 fn real_sidecar_spawn_list_terminate() {
-    let bin = env!("CARGO_BIN_EXE_y30-host");
-    let mut c = Client::start("");
+    let binary = env!("CARGO_BIN_EXE_yoruprism-host");
+    let mut client = Client::start("");
     let spawn = format!(
         r#"{{"request_id":1,"method":"spawn_sidecar","params":{{"name":"echo-sd","exec":"{}","args":["--echo"]}}}}"#,
-        json_str(bin)
+        json_str(binary)
     );
-    let r1 = c.send(&spawn, 1);
-    let id = resp_num(&r1, "sidecar_id").expect("spawn 响应含 sidecar_id");
+    let response1 = client.send(&spawn, 1);
+    let sidecar_id = resp_num(&response1, "sidecar_id").expect("spawn 响应含 sidecar_id");
 
-    let r2 = c.send(
+    let response2 = client.send(
         r#"{"request_id":2,"method":"list_sidecars","params":{}}"#,
         2,
     );
-    assert!(r2.contains(&format!("\"id\":{id}")), "登记出现该 sidecar");
-    assert!(r2.contains("\"running\":true"), "spawn 后 running=true");
+    assert!(
+        response2.contains(&format!("\"id\":{sidecar_id}")),
+        "登记出现该 sidecar"
+    );
+    assert!(
+        response2.contains("\"running\":true"),
+        "spawn 后 running=true"
+    );
 
-    let r3 = c.send(
+    let response3 = client.send(
         &format!(
-            r#"{{"request_id":3,"method":"terminate_sidecar","params":{{"sidecar_id":{id}}}}}"#
+            r#"{{"request_id":3,"method":"terminate_sidecar","params":{{"sidecar_id":{sidecar_id}}}}}"#
         ),
         3,
     );
     assert!(
-        r3.contains("\"exit_code\""),
-        "真实进程 terminate 应返回 exit_code（证明真杀了 OS 进程）: {r3}"
+        response3.contains("\"exit_code\""),
+        "真实进程 terminate 应返回 exit_code（证明真杀了 OS 进程）: {response3}"
     );
 
-    let r4 = c.send(
+    let response4 = client.send(
         r#"{"request_id":4,"method":"list_sidecars","params":{}}"#,
         4,
     );
     assert!(
-        r4.contains("\"running\":false"),
-        "terminate 后 running=false: {r4}"
+        response4.contains("\"running\":false"),
+        "terminate 后 running=false: {response4}"
     );
 
-    let r5 = c.send(r#"{"request_id":5,"method":"shutdown","params":{}}"#, 5);
-    assert!(r5.contains("\"shutdown\":true"));
+    let response5 = client.send(r#"{"request_id":5,"method":"shutdown","params":{}}"#, 5);
+    assert!(response5.contains("\"shutdown\":true"));
 }
 
 #[test]
 fn real_sidecar_killed_on_shutdown_no_residual() {
-    let bin = env!("CARGO_BIN_EXE_y30-host");
-    let mut c = Client::start("");
+    let binary = env!("CARGO_BIN_EXE_yoruprism-host");
+    let mut client = Client::start("");
     let spawn = format!(
         r#"{{"request_id":1,"method":"spawn_sidecar","params":{{"name":"linger","exec":"{}","args":["--echo"]}}}}"#,
-        json_str(bin)
+        json_str(binary)
     );
-    let r1 = c.send(&spawn, 1);
-    assert!(r1.contains("\"sidecar_id\""), "spawn ok");
-    let r2 = c.send(r#"{"request_id":2,"method":"shutdown","params":{}}"#, 2);
+    let response1 = client.send(&spawn, 1);
+    assert!(response1.contains("\"sidecar_id\""), "spawn ok");
+    let response2 = client.send(r#"{"request_id":2,"method":"shutdown","params":{}}"#, 2);
     assert!(
-        r2.contains("\"shutdown\":true"),
-        "shutdown ok（关闭无残留）: {r2}"
+        response2.contains("\"shutdown\":true"),
+        "shutdown ok（关闭无残留）: {response2}"
     );
 }
 
 fn drive_all_bare(inputs: &[String], area: &str) -> (Vec<String>, i32) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_y30-host"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_yoruprism-host"))
         .arg(area)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("spawn y30-host");
+        .expect("spawn yoruprism-host");
     {
-        let mut w = child.stdin.take().expect("stdin");
-        for l in inputs {
-            writeln!(w, "{l}").expect("write");
+        let mut stdin = child.stdin.take().expect("stdin");
+        for input in inputs {
+            writeln!(stdin, "{input}").expect("write");
         }
         // drop → EOF。
     }
-    let out = child.wait_with_output().expect("wait");
-    let lines = String::from_utf8_lossy(&out.stdout)
+    let output = child.wait_with_output().expect("wait");
+    let lines = String::from_utf8_lossy(&output.stdout)
         .lines()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty())
         .collect();
-    (lines, out.status.code().unwrap_or(-1))
+    (lines, output.status.code().unwrap_or(-1))
 }
 
 #[test]
 fn oversized_line_rejected_session_alive() {
-    let big = "x".repeat(MAX_LINE_BYTES_CHECK + 1).into();
-    let mut reqs = vec![big];
-    reqs.push(r#"{"request_id":1,"method":"ping"}"#.into());
-    let (lines, _) = drive_all_bare(&reqs, "");
+    let oversized_line = "x".repeat(MAX_LINE_BYTES_CHECK + 1);
+    let mut requests = vec![oversized_line];
+    requests.push(r#"{"request_id":1,"method":"ping"}"#.into());
+    let (lines, _) = drive_all_bare(&requests, "");
     assert!(
-        lines.iter().any(|l| l.contains("line too large")),
+        lines.iter().any(|line| line.contains("line too large")),
         "超大行应被拒绝: {lines:?}"
     );
     assert!(
         lines
             .iter()
-            .any(|l| l.contains("\"request_id\":1") && l.contains("\"ok\"")),
+            .any(|line| line.contains("\"request_id\":1") && line.contains("\"ok\"")),
         "超大行后会话仍存活，ping ok: {lines:?}"
     );
 }
 
 #[test]
 fn reset_rebuilds_runtime_state_snapshot_kept() {
-    let bin = env!("CARGO_BIN_EXE_y30-host");
-    let mut c = Client::start("");
+    let binary = env!("CARGO_BIN_EXE_yoruprism-host");
+    let mut client = Client::start("");
 
-    let a1 = c.send(r#"{"request_id":1,"method":"activate","params":{}}"#, 1);
+    let activate_response1 = client.send(r#"{"request_id":1,"method":"activate","params":{}}"#, 1);
     assert!(
-        a1.contains("\"active\":2") || a1.contains("\"active\":1"),
-        "activate 递增: {a1}"
+        activate_response1.contains("\"active\":2") || activate_response1.contains("\"active\":1"),
+        "activate 递增: {activate_response1}"
     );
-    let a2 = c.send(r#"{"request_id":2,"method":"activate","params":{}}"#, 2);
+    let activate_response2 = client.send(r#"{"request_id":2,"method":"activate","params":{}}"#, 2);
     assert!(
-        a2.contains("\"active\":2"),
-        "两次 activate 后 active=2: {a2}"
+        activate_response2.contains("\"active\":2"),
+        "两次 activate 后 active=2: {activate_response2}"
     );
 
-    let i3 = c.send(
+    let spawn_response = client.send(
         &format!(
             r#"{{"request_id":3,"method":"spawn_sidecar","params":{{"name":"reboot-sd","exec":"{}","args":["--echo"]}}}}"#,
-            json_str(bin)
+            json_str(binary)
         ),
         3,
     );
-    assert!(i3.contains("\"sidecar_id\""), "spawn ok: {i3}");
-
-    let s4 = c.send(r#"{"request_id":4,"method":"snapshot_save","params":{"name":"kept","kind":"note","content":"still-here"}}"#, 4);
-    assert!(s4.contains("\"snapshot_id\""), "snapshot ok: {s4}");
-
-    let r5 = c.send(r#"{"request_id":5,"method":"reset","params":{}}"#, 5);
-    assert!(r5.contains("\"reset\":true"), "reset ok: {r5}");
-
-    let r6 = c.send(r#"{"request_id":6,"method":"health","params":{}}"#, 6);
-    assert!(r6.contains("\"active\":0"), "reset 后 active 归零: {r6}");
     assert!(
-        r6.contains("\"running\":false"),
-        "reset 后 sidecar 停止: {r6}"
+        spawn_response.contains("\"sidecar_id\""),
+        "spawn ok: {spawn_response}"
+    );
+
+    let snapshot_response = client.send(r#"{"request_id":4,"method":"snapshot_save","params":{"name":"kept","kind":"note","content":"still-here"}}"#, 4);
+    assert!(
+        snapshot_response.contains("\"snapshot_id\""),
+        "snapshot ok: {snapshot_response}"
+    );
+
+    let response5 = client.send(r#"{"request_id":5,"method":"reset","params":{}}"#, 5);
+    assert!(
+        response5.contains("\"reset\":true"),
+        "reset ok: {response5}"
+    );
+
+    let response6 = client.send(r#"{"request_id":6,"method":"health","params":{}}"#, 6);
+    assert!(
+        response6.contains("\"active\":0"),
+        "reset 后 active 归零: {response6}"
     );
     assert!(
-        r6.contains("\"snapshot_count\":1"),
-        "reset 保留持久化快照，health 快照计数=1: {r6}"
+        response6.contains("\"running\":false"),
+        "reset 后 sidecar 停止: {response6}"
+    );
+    assert!(
+        response6.contains("\"snapshot_count\":1"),
+        "reset 保留持久化快照，health 快照计数=1: {response6}"
     );
 }
 
@@ -227,7 +245,7 @@ fn clean_eof_returns_final_state_and_exits_zero() {
     );
     assert_eq!(code, 0, "干净 EOF（无 shutdown）→ 正常退出码 0");
     assert!(
-        lines.iter().any(|l| l.contains("\"status\":\"ok\"")),
+        lines.iter().any(|line| line.contains("\"status\":\"ok\"")),
         "退出前应返回已处理的响应: {lines:?}"
     );
 }

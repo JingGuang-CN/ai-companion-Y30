@@ -1,4 +1,4 @@
-const FALLBACK_SYSTEM = '你是 Y30 桌面端的本地助手。用中文回答，使用 Markdown；不确定的事直接说明。'
+const FALLBACK_SYSTEM = '你是 YoruPrism 桌面端的本地助手。用中文回答，使用 Markdown；不确定的事直接说明。'
 const FALLBACK_TOOLS = '需要本机信息或执行操作时调用提供的工具（标准 function calling，参数为合法 JSON）；不要伪造工具输出；命令要单条、非交互、短小；有副作用的操作先征得同意；纯闲聊不要调用工具。'
 const FALLBACK_ANCHOR = '当用户明确希望你长期记住某条信息时，可在回复里加入 %W^第三人称陈述^W%（以「用户」作主语，一次最多两条）；系统会摘除并写入长期记忆。'
 const MAX_ROUNDS = 4

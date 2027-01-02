@@ -19,7 +19,8 @@ export default defineComponent({
             if (!anchor) return
             event.preventDefault()
             const url = anchor.getAttribute('href')
-            if (/^https?:\/\//i.test(url || '')) window.y30?.openExternal(url)?.catch(() => {})
+            if (/^https?:\/\//i.test(url || ''))
+              window.yoruprism?.openExternal(url)?.catch(() => {})
           },
         },
         tree.value.children.map(render),

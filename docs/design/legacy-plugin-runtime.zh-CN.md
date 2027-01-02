@@ -1,4 +1,4 @@
-# Y30 插件系统运行原理与拓展路线
+# YoruPrism 插件系统运行原理与拓展路线
 
 > 适用范围：截至 2026-08-30 的 Rust/Tauri 运行时记录。本文描述模块职责、接口、故障模式和设计方向。
 > 配套文档：[插件开发指南](../reference/legacy-plugin-development.zh-CN.md)、[模块注入设计](injected-modules.zh-CN.md)。
@@ -7,7 +7,7 @@
 
 ## 0. 架构概述
 
-Y30 是一个**宿主 + 插件**的 AI 伴侣应用：
+YoruPrism 是一个**宿主 + 插件**的 AI 伴侣应用：
 
 ```mermaid
 flowchart TD
@@ -37,7 +37,7 @@ flowchart TD
 
 ### 1.1 目录与启停
 
-- 运行区：`{Y30_DATA_DIR}/plugins/`（本项目 = `.y30-data/plugins/`）。`pack/plugins/` 是开发模板，**改了 pack 必须手动同步到运行区**（两者不会自动同步）。
+- 运行区：`{YORUPRISM_DATA_DIR}/plugins/`（本项目 = `.yoruprism-data/plugins/`）。`pack/plugins/` 是开发模板，**改了 pack 必须手动同步到运行区**（两者不会自动同步）。
 - 启用标志：空文件 `{id}.enabled`（或兼容 `{目录名}.enabled`）放在 plugins 目录下。**没有标志 = 禁用**，禁用插件不注册、不启动、UI 不显示（`plugins.rs::is_enabled`）。历史上 `pack/` 里缺 `ai-diary.enabled` 造成的"插件消失"假象就出在这里——运行区决定实际加载的插件。
 - manifest 校验（M1）：校验失败的插件不注册、不启动 sidecar，如实进失败清单并回收残留进程，杜绝"静默接受残缺清单"（`plugin_runtime.rs::validate_manifest`）。
 
@@ -108,7 +108,7 @@ python sidecar 协议：启动即向 stdout 打一行 `plugin.ready`（ capabili
   → worker 线程 run_reply_batch：
       ├─ 合并窗口（同会话连发并成一批，只回一次）
       ├─ ChatCollector.collect("system/combined", query)   ← 向量召回/记忆回注
-      │    经 set_assembler_view 注入的最小共享快照，后台限时降级
+      │    经 set_collector_view 注入的最小共享快照，后台限时降级
       ├─ run_agent：function calling 循环（OpenAI tools 格式）
       │    工具沙箱 = tools.rs 内置 11 件（文件读写删/shell/进程/时间/…）
       │    超过 MAX_AGENT_ROUNDS 强制收尾；调用审计写 agent_audit.json
@@ -233,4 +233,4 @@ python sidecar 协议：启动即向 stdout 打一行 `plugin.ready`（ capabili
 | 装配/注册行为         | `plugin_runtime.rs`（assemble / 各 Registry）                                       |
 | 插件启停/安装         | `plugins.rs`                                                                        |
 | **改完 host**         | `cargo build --manifest-path host\Cargo.toml` + 重启（BAT 会自动）                  |
-| **改完插件**          | 同步到 `.y30-data/plugins/<id>/`（或删目录重新安装），等热重载或重启                |
+| **改完插件**          | 同步到 `.yoruprism-data/plugins/<id>/`（或删目录重新安装），等热重载或重启                |

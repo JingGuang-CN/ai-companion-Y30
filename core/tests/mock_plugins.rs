@@ -1,12 +1,12 @@
 use std::collections::HashSet;
-use y30_core::seams::activation::PluginActivation;
-use y30_core::seams::coordinator::{Capability, PluginSpec};
-use y30_core::seams::extend::{
+use yoruprism_core::seams::activation::PluginActivation;
+use yoruprism_core::seams::coordinator::{Capability, PluginSpec};
+use yoruprism_core::seams::extend::{
     ContentAction, ContentNode, ExtensionLifetime, LayoutPriority, LayoutRequest, Operation, Phase,
     Region,
 };
-use y30_core::seams::host::HostAssembly;
-use y30_core::seams::ui::Overlay;
+use yoruprism_core::seams::host::HostAssembly;
+use yoruprism_core::seams::ui::Overlay;
 
 // ============================================================================
 // ============================================================================
@@ -24,16 +24,20 @@ impl TtsPlugin {
         }
     }
 
-    fn mount(host: &mut HostAssembly, act: &mut PluginActivation) {
-        host.register_service(act, "tts.engine", "Text-to-Speech engine")
+    fn mount(host: &mut HostAssembly, activation: &mut PluginActivation) {
+        host.register_service(activation, "tts.engine", "Text-to-Speech engine")
             .unwrap();
 
         host.resources
-            .register_event(act, "chat.after_response", "Auto-play TTS after response")
+            .register_event(
+                activation,
+                "chat.after_response",
+                "Auto-play TTS after response",
+            )
             .unwrap();
 
         host.pipeline.submit(
-            act.id(),
+            activation.id(),
             ContentAction {
                 target: "chat.message.actions".into(),
                 operation: Operation::Append,
@@ -64,11 +68,11 @@ impl Live2DPlugin {
         }
     }
 
-    fn mount(host: &mut HostAssembly, act: &mut PluginActivation) {
-        let act_id = act.id();
+    fn mount(host: &mut HostAssembly, activation: &mut PluginActivation) {
+        let act_id = activation.id();
 
         host.claim_layout(
-            act,
+            activation,
             LayoutRequest {
                 target: "workspace.root".into(),
                 region: Region::Left,
@@ -82,7 +86,7 @@ impl Live2DPlugin {
         );
 
         host.pipeline.submit(
-            act.id(),
+            activation.id(),
             ContentAction {
                 target: "workspace.root".into(),
                 operation: Operation::Append,
@@ -112,7 +116,7 @@ impl ThemePlugin {
         }
     }
 
-    fn mount(host: &mut HostAssembly, act: &mut PluginActivation) {
+    fn mount(host: &mut HostAssembly, activation: &mut PluginActivation) {
         host.pipeline.submit_permanent(ContentAction {
             target: "app.root".into(),
             operation: Operation::Append,
@@ -128,7 +132,7 @@ impl ThemePlugin {
 
         host.ui
             .claim_overlay(
-                act,
+                activation,
                 Overlay {
                     slot: "background".into(),
                     order: 10,
@@ -153,9 +157,9 @@ impl MessageModifierA {
         }
     }
 
-    fn mount(host: &mut HostAssembly, act: &mut PluginActivation) {
+    fn mount(host: &mut HostAssembly, activation: &mut PluginActivation) {
         host.pipeline.submit(
-            act.id(),
+            activation.id(),
             ContentAction {
                 target: "chat.message.assistant".into(),
                 operation: Operation::Append,
@@ -183,9 +187,9 @@ impl MessageModifierB {
         }
     }
 
-    fn mount(host: &mut HostAssembly, act: &mut PluginActivation) {
+    fn mount(host: &mut HostAssembly, activation: &mut PluginActivation) {
         host.pipeline.submit(
-            act.id(),
+            activation.id(),
             ContentAction {
                 target: "chat.message.assistant".into(),
                 operation: Operation::Append,
@@ -216,9 +220,13 @@ impl PerformancePlugin {
         }
     }
 
-    fn mount(host: &mut HostAssembly, act: &mut PluginActivation) {
-        host.register_service(act, "strategy.cache.chat", "Chat message caching strategy")
-            .unwrap();
+    fn mount(host: &mut HostAssembly, activation: &mut PluginActivation) {
+        host.register_service(
+            activation,
+            "strategy.cache.chat",
+            "Chat message caching strategy",
+        )
+        .unwrap();
     }
 }
 
@@ -229,10 +237,10 @@ impl PerformancePlugin {
 fn mock_tts_plugin_full_lifecycle() {
     let specs = vec![TtsPlugin::specs()];
     let mut host = HostAssembly::with_specs(specs);
-    let mut act = host.new_activation("tts-plugin");
+    let mut activation = host.new_activation("tts-plugin");
 
-    host.mount(&mut act).unwrap();
-    TtsPlugin::mount(&mut host, &mut act);
+    host.mount(&mut activation).unwrap();
+    TtsPlugin::mount(&mut host, &mut activation);
 
     assert_eq!(host.resources.services().len(), 1);
     assert_eq!(host.resources.events().len(), 1);
@@ -249,7 +257,7 @@ fn mock_tts_plugin_full_lifecycle() {
     assert_eq!(run.frames.len(), 1);
     assert!(run.gaps.is_empty());
 
-    let report = host.unmount(&mut act);
+    let report = host.unmount(&mut activation);
     assert_eq!(report.resource_released, 2); // service + event
     assert_eq!(report.action_reverted, 1);
 
@@ -262,15 +270,15 @@ fn mock_tts_plugin_full_lifecycle() {
 fn mock_live2d_plugin_layout_and_content() {
     let specs = vec![Live2DPlugin::specs()];
     let mut host = HostAssembly::with_specs(specs);
-    let mut act = host.new_activation("live2d-plugin");
+    let mut activation = host.new_activation("live2d-plugin");
 
-    host.mount(&mut act).unwrap();
-    Live2DPlugin::mount(&mut host, &mut act);
+    host.mount(&mut activation).unwrap();
+    Live2DPlugin::mount(&mut host, &mut activation);
 
     assert_eq!(host.layout.len(), 1);
-    let adj = host.layout.adjudicate();
-    assert_eq!(adj.winners.len(), 1);
-    assert_eq!(adj.winners[0].region, Region::Left);
+    let adjudication = host.layout.adjudicate();
+    assert_eq!(adjudication.winners.len(), 1);
+    assert_eq!(adjudication.winners[0].region, Region::Left);
 
     let resolved = host.pipeline.resolve("workspace.root");
     assert_eq!(resolved.ordered.len(), 1);
@@ -278,7 +286,7 @@ fn mock_live2d_plugin_layout_and_content() {
     let run = host.render("workspace.root");
     assert_eq!(run.frames.len(), 1);
 
-    host.unmount(&mut act);
+    host.unmount(&mut activation);
     assert_eq!(host.layout.len(), 0);
     assert_eq!(host.pipeline.len(), 0);
 }
@@ -287,10 +295,10 @@ fn mock_live2d_plugin_layout_and_content() {
 fn mock_theme_plugin_permanent_and_overlay() {
     let specs = vec![ThemePlugin::specs()];
     let mut host = HostAssembly::with_specs(specs);
-    let mut act = host.new_activation("theme-plugin");
+    let mut activation = host.new_activation("theme-plugin");
 
-    host.mount(&mut act).unwrap();
-    ThemePlugin::mount(&mut host, &mut act);
+    host.mount(&mut activation).unwrap();
+    ThemePlugin::mount(&mut host, &mut activation);
 
     assert_eq!(host.pipeline.permanent_len(), 1);
 
@@ -298,7 +306,7 @@ fn mock_theme_plugin_permanent_and_overlay() {
     assert_eq!(overlays.len(), 1);
     assert_eq!(overlays[0].overlay_id, "theme.bg");
 
-    let report = host.unmount(&mut act);
+    let report = host.unmount(&mut activation);
     assert_eq!(report.ui_released, 1); // overlay
     assert_eq!(host.pipeline.permanent_len(), 1);
 }
@@ -402,7 +410,7 @@ fn mock_layout_conflict_two_live2d() {
     host.mount(&mut live2d_a).unwrap();
     host.mount(&mut live2d_b).unwrap();
 
-    let a_id = live2d_a.id();
+    let live2d_a_id = live2d_a.id();
     host.claim_layout(
         &mut live2d_a,
         LayoutRequest {
@@ -411,13 +419,13 @@ fn mock_layout_conflict_two_live2d() {
             preferred_size: 300,
             min_size: 200,
             max_size: 500,
-            owner: a_id,
+            owner: live2d_a_id,
             sequence: 0,
             priority: LayoutPriority::Plugin,
         },
     );
 
-    let b_id = live2d_b.id();
+    let live2d_b_id = live2d_b.id();
     host.claim_layout(
         &mut live2d_b,
         LayoutRequest {
@@ -426,20 +434,20 @@ fn mock_layout_conflict_two_live2d() {
             preferred_size: 250,
             min_size: 150,
             max_size: 400,
-            owner: b_id,
+            owner: live2d_b_id,
             sequence: 0,
             priority: LayoutPriority::Plugin,
         },
     );
 
-    let adj = host.layout.adjudicate();
-    assert_eq!(adj.winners.len(), 1);
-    assert_eq!(adj.winners[0].owner, a_id);
-    assert_eq!(adj.yielded.len(), 1);
+    let adjudication = host.layout.adjudicate();
+    assert_eq!(adjudication.winners.len(), 1);
+    assert_eq!(adjudication.winners[0].owner, live2d_a_id);
+    assert_eq!(adjudication.yielded.len(), 1);
 
     host.unmount(&mut live2d_a);
-    let adj = host.layout.adjudicate();
-    assert_eq!(adj.winners[0].owner, b_id);
+    let adjudication = host.layout.adjudicate();
+    assert_eq!(adjudication.winners[0].owner, live2d_b_id);
 }
 
 #[test]
@@ -464,34 +472,36 @@ fn mock_dependency_chain() {
 
     let mut host = HostAssembly::with_specs(specs);
 
-    let mut core = host.new_activation("core");
+    let mut core_activation = host.new_activation("core");
     let mut tts = host.new_activation("tts-plugin");
     let mut perf = host.new_activation("perf-plugin");
 
-    host.mount(&mut core).unwrap();
+    host.mount(&mut core_activation).unwrap();
     host.mount(&mut tts).unwrap();
     host.mount(&mut perf).unwrap();
 
-    host.register_service(&mut core, "core.store", "Core store")
+    host.register_service(&mut core_activation, "core.store", "Core store")
         .unwrap();
 
     let provided: HashSet<Capability> = host.provided_capabilities().into_iter().collect();
     let readiness = host.readiness(&provided);
-    let tts_r = readiness
+    let tts_readiness = readiness
         .iter()
-        .find(|r| r.plugin_id == "tts-plugin")
+        .find(|entry| entry.plugin_id == "tts-plugin")
         .unwrap();
-    assert!(tts_r.is_ready());
+    assert!(tts_readiness.is_ready());
 
-    host.unmount(&mut core);
+    host.unmount(&mut core_activation);
     let provided: HashSet<Capability> = host.provided_capabilities().into_iter().collect();
     let readiness = host.readiness(&provided);
-    let tts_r = readiness
+    let tts_readiness = readiness
         .iter()
-        .find(|r| r.plugin_id == "tts-plugin")
+        .find(|entry| entry.plugin_id == "tts-plugin")
         .unwrap();
-    assert!(!tts_r.is_ready());
-    assert!(tts_r.missing.contains(&Capability("core.store".into())));
+    assert!(!tts_readiness.is_ready());
+    assert!(tts_readiness
+        .missing
+        .contains(&Capability("core.store".into())));
 }
 
 #[test]

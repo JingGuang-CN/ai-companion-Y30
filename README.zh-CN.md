@@ -1,4 +1,4 @@
-# Y30
+# YoruPrism
 
 [English](README.md) | **简体中文**
 

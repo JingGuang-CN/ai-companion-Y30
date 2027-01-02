@@ -1,4 +1,4 @@
-# Y30 Desktop
+# YoruPrism Desktop
 
 **English** | [简体中文](README.zh-CN.md)
 
@@ -34,11 +34,11 @@ npm start
 
 ## Interface and configuration
 
-All eight pages support Simplified Chinese and English. The settings page changes language and appearance, with the locale saved in `localStorage['y30-locale']`. User messages, model responses, prompt bodies, custom engine names, and raw plugin diagnostics retain their original language. Interface language changes do not rewrite stored content or model instructions.
+All eight pages support Simplified Chinese and English. The settings page changes language and appearance, with the locale saved in `localStorage['yoruprism-locale']`. User messages, model responses, prompt bodies, custom engine names, and raw plugin diagnostics retain their original language. Interface language changes do not rewrite stored content or model instructions.
 
 The Markdown renderer uses unified and remark-gfm to construct Vue elements. Raw HTML is not executed; links and images accept HTTP(S) URLs, and external links use the preload IPC allowlist. Theme state is persisted by the host and mapped to WinUI control resources.
 
-Model keys and local settings belong to `.data/` or `Y30_DATA_DIR`. Vector retrieval requires local ONNX weights; voice synthesis requires configured Python, character models, and reference audio. Use `Y30_DISABLE_GPU=1` when software rendering is required.
+Model keys and local settings belong to `.data/` or `YORUPRISM_DATA_DIR`. Vector retrieval requires local ONNX weights; voice synthesis requires configured Python, character models, and reference audio. Use `YORUPRISM_DISABLE_GPU=1` when software rendering is required.
 
 Model connections support Chat Completions and Responses with a saved API format. See [model API setup](../docs/guides/model-api.md) for endpoint rules and [protocol reference](../docs/reference/model-api.md) for tool-loop behavior.
 
@@ -48,4 +48,4 @@ Model connections support Chat Completions and Responses with a saved API format
 
 Memory engine contracts use explicit test vectors. Runtime contracts report real-model scenarios as skipped when weights are absent and verify unavailable-model behavior. Real semantic quality and model latency require the corresponding resources.
 
-Component provenance and integration are described in the [integration notes](vendor/winui-on-web/README.y30.md), [third-party notices](../THIRD_PARTY_NOTICES.md), and [license](../LICENSE). Keep vendored source and license notices intact.
+Component provenance and integration are described in the [integration notes](vendor/winui-on-web/README.yoruprism.md), [third-party notices](../THIRD_PARTY_NOTICES.md), and [license](../LICENSE). Keep vendored source and license notices intact.

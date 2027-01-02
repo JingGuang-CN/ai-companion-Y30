@@ -30,7 +30,7 @@ async function change(plugin, enabled) {
         class="plugin-card"
         :class="{ disabled: !plugin.wanted }"
         :data-plugin="plugin.id"
-        :Header="plugin.name.replace('@y30/', '')"
+        :Header="plugin.name.replace('@yoruprism/', '')"
         :Description="'v' + plugin.version"
         HeaderIcon="&#xE74C;"
         ><span class="badge" :class="plugin.state === 2 ? 'on' : plugin.wanted ? 'warn' : ''">{{

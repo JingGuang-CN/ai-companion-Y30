@@ -23,8 +23,8 @@ impl ShellSandbox {
         Self::default()
     }
 
-    pub fn allow_command(mut self, cmd: impl Into<String>) -> Self {
-        self.allowed_commands.insert(cmd.into());
+    pub fn allow_command(mut self, command: impl Into<String>) -> Self {
+        self.allowed_commands.insert(command.into());
         self
     }
 
@@ -44,10 +44,13 @@ impl ShellSandbox {
     }
 
     fn check_allowed(&self, command: &str, args: &[&str]) -> Result<(), String> {
-        let full_cmd = format!("{} {}", command, args.join(" "));
+        let full_command = format!("{} {}", command, args.join(" "));
         for prefix in &self.blocked_prefixes {
-            if full_cmd.contains(prefix) {
-                return Err(format!("命令被禁止: {} (含禁止前缀: {})", full_cmd, prefix));
+            if full_command.contains(prefix) {
+                return Err(format!(
+                    "命令被禁止: {} (含禁止前缀: {})",
+                    full_command, prefix
+                ));
             }
         }
 
@@ -71,23 +74,24 @@ impl ShellSandbox {
         let timeout = timeout_ms.unwrap_or(self.timeout_ms).max(1000);
         let start = std::time::Instant::now();
 
-        let mut cmd = Command::new(command);
-        cmd.args(args)
+        let mut process = Command::new(command);
+        process
+            .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
         if let Some(ref cwd) = self.cwd {
-            cmd.current_dir(cwd);
+            process.current_dir(cwd);
         }
 
-        let child = cmd.spawn().map_err(|e| format!("命令执行失败: {e}"))?;
+        let child = process.spawn().map_err(|e| format!("命令执行失败: {e}"))?;
         let output = child
             .wait_with_output()
             .map_err(|e| format!("等待命令失败: {e}"))?;
 
         let elapsed = start.elapsed().as_millis() as u64;
-        if elapsed > timeout as u64 {
+        if elapsed > timeout {
             return Ok(CommandResult {
                 exit_code: -1,
                 stdout: String::from_utf8_lossy(&output.stdout).to_string(),
@@ -105,21 +109,21 @@ impl ShellSandbox {
     }
 
     pub fn run_script(&self, shell: &str, script: &str) -> Result<CommandResult, String> {
-        let (exe, arg) = match shell {
+        let (executable, argument) = match shell {
             "powershell" | "pwsh" => ("powershell", "-Command"),
             "cmd" => ("cmd", "/C"),
             "bash" | "sh" => ("sh", "-c"),
             _ => return Err(format!("不支持的 shell: {}", shell)),
         };
-        self.run(exe, &[arg, script], None)
+        self.run(executable, &[argument, script], None)
     }
 }
 
 pub fn run_batch(sandbox: &ShellSandbox, commands: &[(&str, &[&str])]) -> Vec<CommandResult> {
     commands
         .iter()
-        .map(|(cmd, args)| {
-            sandbox.run(cmd, args, None).unwrap_or(CommandResult {
+        .map(|(command, args)| {
+            sandbox.run(command, args, None).unwrap_or(CommandResult {
                 exit_code: -1,
                 stdout: String::new(),
                 stderr: "执行失败".to_string(),
@@ -134,21 +138,21 @@ pub fn invoke(
     _method: &str,
     params: &crate::json::Value,
 ) -> Result<crate::json::Value, String> {
-    let cmd = params
+    let command = params
         .get("command")
         .and_then(|v| v.as_str())
         .ok_or("缺少 command 字段")?;
     let args: Vec<String> = match params.get("args") {
         Some(crate::json::Value::Arr(items)) => items
             .iter()
-            .filter_map(|i| i.as_str().map(|s| s.to_string()))
+            .filter_map(|item| item.as_str().map(|text| text.to_string()))
             .collect(),
         _ => vec![],
     };
-    let args_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+    let args_refs: Vec<&str> = args.iter().map(|text| text.as_str()).collect();
     let timeout: Option<u64> = params.get("timeout_ms").and_then(|v| v.as_u64());
 
-    let result = sandbox.run(cmd, &args_refs, timeout)?;
+    let result = sandbox.run(command, &args_refs, timeout)?;
 
     Ok(crate::json::Value::Obj(vec![
         (
@@ -170,28 +174,28 @@ mod tests {
 
     #[test]
     fn sandbox_allows_echo() {
-        let sb = ShellSandbox::new().allow_command("cmd").with_timeout(5000);
+        let sandbox = ShellSandbox::new().allow_command("cmd").with_timeout(5000);
         #[cfg(windows)]
-        let result = sb.run("cmd", &["/c", "echo", "hello"], None).unwrap();
+        let result = sandbox.run("cmd", &["/c", "echo", "hello"], None).unwrap();
         #[cfg(not(windows))]
-        let result = sb.run("sh", &["-c", "echo hello"], None).unwrap();
+        let result = sandbox.run("sh", &["-c", "echo hello"], None).unwrap();
         assert_eq!(result.exit_code, 0);
         assert!(result.stdout.contains("hello"));
     }
 
     #[test]
     fn sandbox_blocks_unlisted_command() {
-        let sb = ShellSandbox::new().allow_command("echo").with_timeout(5000);
-        let result = sb.run("ls", &[], None);
+        let sandbox = ShellSandbox::new().allow_command("echo").with_timeout(5000);
+        let result = sandbox.run("ls", &[], None);
         assert!(result.is_err(), "ls 不在白名单应被拒绝");
     }
 
     #[test]
     fn sandbox_blocks_blocked_prefix() {
-        let sb = ShellSandbox::new()
+        let sandbox = ShellSandbox::new()
             .block_prefix("format")
             .with_timeout(5000);
-        let result = sb.run("format", &["C:"], None);
+        let result = sandbox.run("format", &["C:"], None);
         assert!(result.is_err(), "含禁止前缀应被拒绝");
     }
 }

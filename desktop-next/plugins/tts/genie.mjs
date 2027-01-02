@@ -9,7 +9,7 @@ export const ENGINE_LANGUAGES = ['Chinese', 'English', 'Japanese']
 const assetDir = fileURLToPath(new URL('../../models/genie-tts/', import.meta.url))
 
 export const defaultGenieDataDir = () =>
-  process.env.Y30_GENIE_DATA_DIR || path.join(assetDir, 'genie-data')
+  process.env.YORUPRISM_GENIE_DATA_DIR || path.join(assetDir, 'genie-data')
 
 export const DEFAULT_YUKI_ENGINE = Object.freeze({
   id: 'yuki',
@@ -65,7 +65,7 @@ function genieEnv(genieDataDir) {
   }
 }
 
-const READY_TIMEOUT_MS = Number(process.env.Y30_TTS_READY_TIMEOUT_MS) || 45000
+const READY_TIMEOUT_MS = Number(process.env.YORUPRISM_TTS_READY_TIMEOUT_MS) || 45000
 
 export function probePython(exe, env, timeoutMs = 15000) {
   return new Promise((resolve) => {

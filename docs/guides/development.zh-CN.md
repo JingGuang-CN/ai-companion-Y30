@@ -25,12 +25,12 @@ npm start --prefix desktop-next
 
 | 环境变量                                                  | 用途                                          |
 | --------------------------------------------------------- | --------------------------------------------- |
-| `Y30_DATA_DIR`                                            | 覆盖桌面数据目录，默认为 `desktop-next/.data` |
+| `YORUPRISM_DATA_DIR`                                            | 覆盖桌面数据目录，默认为 `desktop-next/.data` |
 | `VITE_DEV_SERVER_URL`                                     | 从 Vite 开发服务器加载界面，替代构建产物      |
 | `DEEPSEEK_API_KEY`、`DEEPSEEK_MODEL`、`DEEPSEEK_BASE_URL` | 未被已保存设置覆盖时使用的模型默认值          |
-| `Y30_DISABLE_GPU=1`                                       | 在 GPU 驱动不兼容的设备上启用软件渲染         |
-| `Y30_TTS_PYTHON`、`Y30_TTS_WORKER`                        | 覆盖语音工作进程的解释器与脚本路径            |
-| `Y30_GENIE_DATA_DIR`                                      | 覆盖本地 Genie-TTS 数据目录                   |
+| `YORUPRISM_DISABLE_GPU=1`                                       | 在 GPU 驱动不兼容的设备上启用软件渲染         |
+| `YORUPRISM_TTS_PYTHON`、`YORUPRISM_TTS_WORKER`                        | 覆盖语音工作进程的解释器与脚本路径            |
+| `YORUPRISM_GENIE_DATA_DIR`                                      | 覆盖本地 Genie-TTS 数据目录                   |
 
 向量记忆需要本地 bge-small-zh 模型权重与分词器。将 `model.onnx` 和 `tokenizer.json` 放入 `desktop-next/models/vmem`。嵌入模型加载器也会检查 Android 资源目录，并支持 `onnx/model.onnx` 子路径。缺少权重时，记忆引擎显示为不可用。
 
@@ -81,7 +81,7 @@ npm run build --prefix frontend
 cargo run --manifest-path shell/Cargo.toml --locked
 ```
 
-`启动Y30.bat` 先构建旧版宿主与内嵌前端，再运行 Tauri 外壳。重新构建可执行文件前应关闭已运行的实例。Electron 重写版使用本指南中的独立启动命令。
+`启动YoruPrism.bat` 先构建旧版宿主与内嵌前端，再运行 Tauri 外壳。重新构建可执行文件前应关闭已运行的实例。Electron 重写版使用本指南中的独立启动命令。
 
 ## 验证
 

@@ -71,7 +71,7 @@ watch(
           <div class="avatar">{{ msg.role === 'user' ? t('chat.you').slice(0, 1) : 'Y' }}</div>
           <div class="message-main">
             <div class="message-label">
-              {{ msg.role === 'user' ? t('chat.you') : 'Y30' }}
+              {{ msg.role === 'user' ? t('chat.you') : 'YoruPrism' }}
               <time v-if="msg.at">{{ formatTime(msg.at) }}</time>
             </div>
             <div v-for="(step, stepIndex) in msg.steps || []" :key="stepIndex" class="tool-step">

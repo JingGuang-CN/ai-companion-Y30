@@ -32,17 +32,17 @@ impl HardwareSandbox {
 fn run_powershell_to_file(script: &str) -> Result<std::path::PathBuf, String> {
     let mut path = std::env::temp_dir();
     let file_name = format!(
-        "y30_hw_{}_{}.txt",
+        "yoruprism_hw_{}_{}.txt",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.subsec_nanos())
+            .map(|duration| duration.subsec_nanos())
             .unwrap_or(0)
     );
     path.push(file_name);
 
     let escaped = path.to_string_lossy().replace('\\', "/");
-    let script = script.replace("{{Y30_HW_PATH}}", &escaped);
+    let script = script.replace("{{YORUPRISM_HW_PATH}}", &escaped);
 
     let status = std::process::Command::new("powershell")
         .arg("-NoProfile")
@@ -50,7 +50,7 @@ fn run_powershell_to_file(script: &str) -> Result<std::path::PathBuf, String> {
         .arg("-Command")
         .arg(&script)
         .status()
-        .map(|s| s.success())
+        .map(|status| status.success())
         .unwrap_or(false);
 
     if !status {
@@ -61,7 +61,7 @@ fn run_powershell_to_file(script: &str) -> Result<std::path::PathBuf, String> {
 
 fn enumerate_hardware_lines() -> Result<Vec<String>, String> {
     let script = r#"
-$sw = [System.IO.StreamWriter]::new('{{Y30_HW_PATH}}', $false, [System.Text.UTF8Encoding]::new($false))
+$sw = [System.IO.StreamWriter]::new('{{YORUPRISM_HW_PATH}}', $false, [System.Text.UTF8Encoding]::new($false))
 function WriteL($cat, $name, $status) { $sw.WriteLine("$cat`t$name`t$status") }
 try { Get-CimInstance Win32_Processor | ForEach-Object { WriteL 'cpu' $_.Name 'OK' } } catch {}
 try { Get-CimInstance Win32_BaseBoard | ForEach-Object { WriteL 'motherboard' ($_.Manufacturer + ' ' + $_.Product) 'OK' } } catch {}
@@ -86,8 +86,8 @@ pub(crate) fn run_powershell_lines(script: &str) -> Result<Vec<String>, String> 
     let _ = std::fs::remove_file(&path);
     Ok(content
         .lines()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
+        .map(|line| line.trim().to_string())
+        .filter(|line| !line.is_empty())
         .collect())
 }
 
@@ -112,13 +112,13 @@ mod tests {
 
     #[test]
     fn summary_returns_structured_snapshot() {
-        let sb = HardwareSandbox::new();
-        let items = sb.summary().unwrap();
+        let sandbox = HardwareSandbox::new();
+        let items = sandbox.summary().unwrap();
         for item in items {
             match item {
                 Value::Obj(fields) => {
-                    assert!(fields.iter().any(|(k, _)| k == "category"));
-                    assert!(fields.iter().any(|(k, _)| k == "name"));
+                    assert!(fields.iter().any(|(key, _)| key == "category"));
+                    assert!(fields.iter().any(|(key, _)| key == "name"));
                 }
                 _ => panic!("每个硬件条目应为对象"),
             }

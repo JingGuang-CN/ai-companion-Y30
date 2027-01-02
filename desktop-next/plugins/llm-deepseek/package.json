@@ -1,5 +1,5 @@
 {
-  "name": "@y30/llm-deepseek",
+  "name": "@yoruprism/llm-deepseek",
   "version": "0.1.0",
   "description": "模型适配：OpenAI 兼容接口（默认 DeepSeek），在「API 设置」页配置并持久化；未配置 Key 走离线演示"
 }

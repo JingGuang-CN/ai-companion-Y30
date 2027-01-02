@@ -1,5 +1,7 @@
-use y30_core::seams::apply::{Effect, OperationRunner, TransformRegistry};
-use y30_core::seams::extend::{ContentAction, ContentNode, ExtensionLifetime, Operation, Phase};
+use yoruprism_core::seams::apply::{Effect, OperationRunner, TransformRegistry};
+use yoruprism_core::seams::extend::{
+    ContentAction, ContentNode, ExtensionLifetime, Operation, Phase,
+};
 
 fn make_action(target: &str, op: Operation, content: ContentNode) -> ContentAction {
     ContentAction {
@@ -206,9 +208,9 @@ fn apply_transform_registered() {
     assert_eq!(result.effects.len(), 1);
 
     match &result.effects[0] {
-        Effect::Transform { transform, out } => {
+        Effect::Transform { transform, output } => {
             assert_eq!(transform, "uppercase");
-            assert_eq!(out, &vec![ContentNode::Text("HELLO".into())]);
+            assert_eq!(output, &vec![ContentNode::Text("HELLO".into())]);
         }
         _ => panic!("Expected Transform effect"),
     }
@@ -379,7 +381,7 @@ fn transform_registry_overwrite() {
 
     assert_eq!(registry.len(), 1);
 
-    let f = registry.get("test").unwrap();
-    let result = f(vec![]);
+    let transform = registry.get("test").unwrap();
+    let result = transform(vec![]);
     assert_eq!(result, vec![ContentNode::Text("second".into())]);
 }

@@ -20,7 +20,7 @@
   "module": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    "./style.css": "./src/y30-style.css",
+    "./style.css": "./src/yoruprism-style.css",
     ".": "./src/index.ts",
     "./components/*": "./src/components/*",
     "./api": "./src/api.ts"

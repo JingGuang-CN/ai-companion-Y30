@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.y30.app"
+    namespace = "com.yoruprism.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.y30.app"
+        applicationId = "com.yoruprism.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 94

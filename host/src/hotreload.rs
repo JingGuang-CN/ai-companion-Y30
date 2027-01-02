@@ -1,13 +1,14 @@
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use crate::log::LogManager;
 use crate::plugin_runtime::AssemblyEngine;
 use crate::plugins::PluginRegistry;
 
-pub fn reload_from_arcs(
+pub fn reload_plugins(
     plugins: &Arc<Mutex<PluginRegistry>>,
-    assembly: &Arc<Mutex<AssemblyEngine>>,
+    assembly: &Rc<Mutex<AssemblyEngine>>,
     log_mgr: &Arc<Mutex<LogManager>>,
     area: &str,
 ) -> usize {
@@ -20,51 +21,56 @@ pub fn reload_from_arcs(
     };
 
     let data_dir = Path::new(area);
-    let mut asm = match assembly.lock() {
+    let mut assembly_guard = match assembly.lock() {
         Ok(a) => a,
         Err(_) => return 0,
     };
     let result = match log_mgr.lock() {
-        Ok(guard) => asm.assemble(&descriptors, data_dir, &*guard),
+        Ok(guard) => assembly_guard.assemble(&descriptors, data_dir, &*guard),
         Err(_) => return 0,
     };
     result.spawned.len()
 }
 
 pub fn dir_fingerprint(area: &str) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    collect_tree(&Path::new(area).join("plugins"), &mut parts);
-    let prompts = Path::new(area).join("prompts.json");
-    parts.push(format!(
+    let mut fingerprint_parts: Vec<String> = Vec::new();
+    collect_tree(&Path::new(area).join("plugins"), &mut fingerprint_parts);
+    let prompts_path = Path::new(area).join("prompts.json");
+    fingerprint_parts.push(format!(
         "prompts.json:{}",
-        file_mtime(&prompts).unwrap_or(0)
+        file_mtime(&prompts_path).unwrap_or(0)
     ));
-    parts.join("|")
+    fingerprint_parts.join("|")
 }
 
-fn collect_tree(dir: &Path, out: &mut Vec<String>) {
+fn collect_tree(dir: &Path, parts: &mut Vec<String>) {
     if !dir.is_dir() {
         return;
     }
-    if let Some(name) = dir.file_name().and_then(|n| n.to_str()) {
+    if let Some(name) = dir.file_name().and_then(|name| name.to_str()) {
         if name == "__pycache__" || name == "model" {
             return;
         }
     }
-    let mut entries: Vec<PathBuf> = match std::fs::read_dir(dir) {
-        Ok(rd) => rd.filter_map(|e| e.ok().map(|e| e.path())).collect(),
+    let mut tree_entries: Vec<PathBuf> = match std::fs::read_dir(dir) {
+        Ok(rd) => rd
+            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+            .collect(),
         Err(_) => return,
     };
-    entries.sort();
-    for p in entries {
-        let md = match std::fs::metadata(&p) {
+    tree_entries.sort();
+    for path in tree_entries {
+        let metadata = match std::fs::metadata(&path) {
             Ok(m) => m,
             Err(_) => continue,
         };
-        if md.is_dir() {
-            collect_tree(&p, out);
-        } else if md.is_file() {
-            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if metadata.is_dir() {
+            collect_tree(&path, parts);
+        } else if metadata.is_file() {
+            let name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("");
             const DATA_FILES: &[&str] = &[
                 "conversations.json",
                 "memories.json",
@@ -76,28 +82,34 @@ fn collect_tree(dir: &Path, out: &mut Vec<String>) {
             if DATA_FILES.contains(&name) {
                 continue;
             }
-            let ext_ok = p
+            let ext_ok = path
                 .extension()
-                .and_then(|e| e.to_str())
-                .map(|e| !matches!(e, "pyc" | "pyo" | "log"))
+                .and_then(|entry| entry.to_str())
+                .map(|entry| !matches!(entry, "pyc" | "pyo" | "log"))
                 .unwrap_or(true);
             if !ext_ok {
                 continue;
             }
-            out.push(format!("{}:{}:{}", p.display(), md.len(), mtime(&md)));
+            parts.push(format!(
+                "{}:{}:{}",
+                path.display(),
+                metadata.len(),
+                mtime(&metadata)
+            ));
         }
     }
 }
 
-fn file_mtime(p: &Path) -> Option<u64> {
-    let md = std::fs::metadata(p).ok()?;
-    Some(mtime(&md))
+fn file_mtime(path: &Path) -> Option<u64> {
+    let metadata = std::fs::metadata(path).ok()?;
+    Some(mtime(&metadata))
 }
 
-fn mtime(md: &std::fs::Metadata) -> u64 {
-    md.modified()
+fn mtime(metadata: &std::fs::Metadata) -> u64 {
+    metadata
+        .modified()
         .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs())
+        .and_then(|modified| modified.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_secs())
         .unwrap_or(0)
 }

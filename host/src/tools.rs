@@ -57,22 +57,22 @@ impl Default for ToolSandbox {
 
 impl ToolSandbox {
     pub fn new() -> Self {
-        let mut s = Self {
+        let mut sandbox = Self {
             tools: HashMap::new(),
             allowed_tools: Vec::new(),
         };
-        s.register_builtins();
-        s
+        sandbox.register_builtins();
+        sandbox
     }
 
     fn register_builtins(&mut self) {
         let mut add = |def: ToolDef| {
             self.tools.insert(def.name.clone(), def);
         };
-        let str_param = |name: &str, desc: &str, required: bool| ToolParamSchema {
+        let str_param = |name: &str, description: &str, required: bool| ToolParamSchema {
             name: name.to_string(),
             param_type: "string".to_string(),
-            description: desc.to_string(),
+            description: description.to_string(),
             required,
             default: None,
         };
@@ -180,7 +180,7 @@ impl ToolSandbox {
         if self.allowed_tools.is_empty() {
             return Ok(());
         }
-        if !self.allowed_tools.iter().any(|a| a == name) {
+        if !self.allowed_tools.iter().any(|allowed| allowed == name) {
             return Err(format!("工具不在允许列表: {name}"));
         }
         Ok(())
@@ -235,8 +235,8 @@ fn tool_shell_run(args: &Value) -> Result<Value, String> {
         .get("command")
         .and_then(|v| v.as_str())
         .ok_or("缺少 command 参数")?;
-    let sb = ShellSandbox::new().with_timeout(15000);
-    let result = sb.run("cmd", &["/C", command], Some(15000))?;
+    let sandbox = ShellSandbox::new().with_timeout(15000);
+    let result = sandbox.run("cmd", &["/C", command], Some(15000))?;
     Ok(Value::Obj(vec![
         ("exit_code".into(), Value::Num(result.exit_code as f64)),
         ("stdout".into(), Value::Str(result.stdout)),
@@ -248,10 +248,10 @@ fn tool_shell_run(args: &Value) -> Result<Value, String> {
 fn tool_time_now(_args: &Value) -> Result<Value, String> {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
+        .map(|duration| duration.as_secs())
         .unwrap_or(0);
     let local = match run_powershell("Get-Date -Format 'yyyy-MM-dd HH:mm:ss zz'", 8000) {
-        Ok(s) => s
+        Ok(output) => output
             .trim()
             .trim_matches(['\r', '\n', '[', ']'])
             .trim()
@@ -269,28 +269,36 @@ fn tool_time_now(_args: &Value) -> Result<Value, String> {
     Ok(Value::Obj(fields))
 }
 
-fn format_utc_iso(secs: u64) -> String {
-    let days = (secs / 86_400) as i64;
-    let rem = secs % 86_400;
-    let h = rem / 3_600;
-    let m = (rem % 3_600) / 60;
-    let s = rem % 60;
-    let (y, mo, d) = civil_from_days(days);
-    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", y, mo, d, h, m, s)
+fn format_utc_iso(unix_seconds: u64) -> String {
+    let days = (unix_seconds / 86_400) as i64;
+    let remaining_seconds = unix_seconds % 86_400;
+    let hours = remaining_seconds / 3_600;
+    let minutes = (remaining_seconds % 3_600) / 60;
+    let seconds = remaining_seconds % 60;
+    let (year, month, day) = civil_from_days(days);
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        year, month, day, hours, minutes, seconds
+    )
 }
 
-fn civil_from_days(mut z: i64) -> (i64, u32, u32) {
-    z += 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = (z - era * 146_097) as u64;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe as i64 + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    let y = if m <= 2 { y + 1 } else { y };
-    (y, m, d)
+fn civil_from_days(mut days: i64) -> (i64, u32, u32) {
+    days += 719_468;
+    let era = if days >= 0 { days } else { days - 146_096 } / 146_097;
+    let day_of_era = (days - era * 146_097) as u64;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year = year_of_era as i64 + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = (day_of_year - (153 * month_prime + 2) / 5 + 1) as u32;
+    let month = if month_prime < 10 {
+        month_prime + 3
+    } else {
+        month_prime - 9
+    } as u32;
+    let year = if month <= 2 { year + 1 } else { year };
+    (year, month, day)
 }
 
 fn tool_echo(args: &Value) -> Result<Value, String> {
@@ -307,16 +315,24 @@ fn tool_fs_list_dir(args: &Value) -> Result<Value, String> {
         .and_then(|v| v.as_str())
         .ok_or("缺少 path 参数")?;
     let mut items: Vec<String> = Vec::new();
-    let rd = std::fs::read_dir(path).map_err(|e| format!("打开目录失败: {e}"))?;
-    for entry in rd {
-        let e = entry.map_err(|e| format!("读取目录项失败: {e}"))?;
-        let is_dir = e.file_type().ok().map(|t| t.is_dir()).unwrap_or(false);
+    let entries = std::fs::read_dir(path).map_err(|e| format!("打开目录失败: {e}"))?;
+    for entry in entries {
+        let dir_entry = entry.map_err(|e| format!("读取目录项失败: {e}"))?;
+        let is_dir = dir_entry
+            .file_type()
+            .ok()
+            .map(|file_type| file_type.is_dir())
+            .unwrap_or(false);
         let kind = if is_dir { "DIR" } else { "FILE" };
-        items.push(format!("[{}] {}", kind, e.file_name().to_string_lossy()));
+        items.push(format!(
+            "[{}] {}",
+            kind,
+            dir_entry.file_name().to_string_lossy()
+        ));
     }
     items.sort();
-    let arr: Vec<Value> = items.into_iter().map(Value::Str).collect();
-    Ok(Value::Obj(vec![("items".into(), Value::Arr(arr))]))
+    let values: Vec<Value> = items.into_iter().map(Value::Str).collect();
+    Ok(Value::Obj(vec![("items".into(), Value::Arr(values))]))
 }
 
 fn tool_sys_list_processes(args: &Value) -> Result<Value, String> {
@@ -332,11 +348,10 @@ fn tool_sys_list_processes(args: &Value) -> Result<Value, String> {
         format!(" | Where-Object {{ $_.ProcessName -like '*{filter}*' }}")
     };
     let script = format!(
-        "Get-Process{wc} | Select-Object Id,ProcessName | Sort-Object Id | Format-Table -HideTableHeaders | Out-String -Width 200",
-        wc = where_clause
+        "Get-Process{where_clause} | Select-Object Id,ProcessName | Sort-Object Id | Format-Table -HideTableHeaders | Out-String -Width 200"
     );
-    let out = run_powershell(&script, 20000)?;
-    Ok(Value::Obj(vec![("processes".into(), Value::Str(out))]))
+    let output = run_powershell(&script, 20000)?;
+    Ok(Value::Obj(vec![("processes".into(), Value::Str(output))]))
 }
 
 fn tool_sys_kill_process(args: &Value) -> Result<Value, String> {
@@ -344,7 +359,7 @@ fn tool_sys_kill_process(args: &Value) -> Result<Value, String> {
     let name = args
         .get("name")
         .and_then(|v| v.as_str())
-        .map(|s| s.to_string());
+        .map(|text| text.to_string());
     let script = if let Some(pid) = pid {
         format!("Stop-Process -Id {pid} -Force -ErrorAction Stop; '已结束进程 PID: {pid}'")
     } else if let Some(name) = name {
@@ -352,14 +367,14 @@ fn tool_sys_kill_process(args: &Value) -> Result<Value, String> {
     } else {
         return Err("kill 需要 pid 或 name 参数".into());
     };
-    let out = run_powershell(&script, 20000)?;
-    Ok(Value::Obj(vec![("result".into(), Value::Str(out))]))
+    let output = run_powershell(&script, 20000)?;
+    Ok(Value::Obj(vec![("result".into(), Value::Str(output))]))
 }
 
 fn tool_sys_system_info(_args: &Value) -> Result<Value, String> {
     let script = "Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,OSArchitecture | Format-List | Out-String -Width 160; 'HostName: ' + $env:COMPUTERNAME";
-    let out = run_powershell(script, 30000)?;
-    Ok(Value::Obj(vec![("info".into(), Value::Str(out))]))
+    let output = run_powershell(script, 30000)?;
+    Ok(Value::Obj(vec![("info".into(), Value::Str(output))]))
 }
 
 fn tool_fs_open(args: &Value) -> Result<Value, String> {
@@ -369,28 +384,28 @@ fn tool_fs_open(args: &Value) -> Result<Value, String> {
         .ok_or("缺少 path 参数")?;
     let escaped = path.replace('\'', "''");
     let script = format!("Start-Process -FilePath '{escaped}' -ErrorAction Stop");
-    let out = run_powershell(&script, 20000)?;
-    let tail = if out.trim().is_empty() {
+    let output = run_powershell(&script, 20000)?;
+    let message = if output.trim().is_empty() {
         format!("已用系统默认程序打开: {path}")
     } else {
-        format!("打开失败: {}", out.trim())
+        format!("打开失败: {}", output.trim())
     };
-    Ok(Value::Obj(vec![("result".into(), Value::Str(tail))]))
+    Ok(Value::Obj(vec![("result".into(), Value::Str(message))]))
 }
 
 fn run_powershell(script: &str, timeout_ms: u64) -> Result<String, String> {
-    let sb = ShellSandbox::new().with_timeout(timeout_ms);
-    let r = sb.run(
+    let sandbox = ShellSandbox::new().with_timeout(timeout_ms);
+    let result = sandbox.run(
         "powershell",
         &["-NoProfile", "-NonInteractive", "-Command", script],
         Some(timeout_ms),
     )?;
-    let mut out = r.stdout;
-    if !r.stderr.is_empty() {
-        out.push_str("\n[stderr] ");
-        out.push_str(&r.stderr);
+    let mut output = result.stdout;
+    if !result.stderr.is_empty() {
+        output.push_str("\n[stderr] ");
+        output.push_str(&result.stderr);
     }
-    Ok(out)
+    Ok(output)
 }
 
 pub fn invoke(sandbox: &mut ToolSandbox, method: &str, params: &Value) -> Result<Value, String> {
@@ -399,23 +414,23 @@ pub fn invoke(sandbox: &mut ToolSandbox, method: &str, params: &Value) -> Result
             let tools: Vec<Value> = sandbox
                 .list_tools()
                 .iter()
-                .map(|t| {
-                    let params_arr: Vec<Value> = t
+                .map(|tool| {
+                    let param_values: Vec<Value> = tool
                         .param_schemas()
                         .iter()
-                        .map(|p| {
+                        .map(|param| {
                             Value::Obj(vec![
-                                ("name".into(), Value::Str(p.name.clone())),
-                                ("type".into(), Value::Str(p.param_type.clone())),
-                                ("description".into(), Value::Str(p.description.clone())),
-                                ("required".into(), Value::Bool(p.required)),
+                                ("name".into(), Value::Str(param.name.clone())),
+                                ("type".into(), Value::Str(param.param_type.clone())),
+                                ("description".into(), Value::Str(param.description.clone())),
+                                ("required".into(), Value::Bool(param.required)),
                             ])
                         })
                         .collect();
                     Value::Obj(vec![
-                        ("name".into(), Value::Str(t.name.clone())),
-                        ("description".into(), Value::Str(t.description.clone())),
-                        ("params".into(), Value::Arr(params_arr)),
+                        ("name".into(), Value::Str(tool.name.clone())),
+                        ("description".into(), Value::Str(tool.description.clone())),
+                        ("params".into(), Value::Arr(param_values)),
                     ])
                 })
                 .collect();
@@ -445,47 +460,49 @@ mod tests {
 
     #[test]
     fn list_returns_real_builtin_tools() {
-        let sb = ToolSandbox::new();
-        let tools = sb.list_tools();
+        let sandbox = ToolSandbox::new();
+        let tools = sandbox.list_tools();
         assert!(
-            tools.iter().any(|t| t.name == "file.read_text"),
+            tools.iter().any(|tool| tool.name == "file.read_text"),
             "内置真实工具应可被列出"
         );
     }
 
     #[test]
     fn invoke_reads_real_file() {
-        let path = std::env::temp_dir().join("y30_tool_read_test.txt");
+        let path = std::env::temp_dir().join("yoruprism_tool_read_test.txt");
         std::fs::write(&path, "hello from tool").unwrap();
-        let mut sb = ToolSandbox::new();
+        let mut sandbox = ToolSandbox::new();
         let args = Value::Obj(vec![(
             "path".into(),
             Value::Str(path.to_string_lossy().into_owned()),
         )]);
-        let out = sb.invoke("file.read_text", &args).unwrap();
-        let content = out.get("content").and_then(|v| v.as_str()).unwrap_or("");
+        let output = sandbox.invoke("file.read_text", &args).unwrap();
+        let content = output.get("content").and_then(|v| v.as_str()).unwrap_or("");
         assert_eq!(content, "hello from tool");
         let _ = std::fs::remove_file(&path);
     }
 
     #[test]
     fn invoke_echo_returns_input() {
-        let mut sb = ToolSandbox::new();
+        let mut sandbox = ToolSandbox::new();
         let args = Value::Obj(vec![("text".into(), Value::Str("hi".into()))]);
-        let out = sb.invoke("echo", &args).unwrap();
-        assert_eq!(out.get("echo").and_then(|v| v.as_str()), Some("hi"));
+        let output = sandbox.invoke("echo", &args).unwrap();
+        assert_eq!(output.get("echo").and_then(|v| v.as_str()), Some("hi"));
     }
 
     #[test]
     fn allow_tool_gates_others() {
-        let mut sb = ToolSandbox::new().allow_tool("echo");
-        assert!(sb.invoke("echo", &Value::Obj(vec![])).is_ok());
-        assert!(sb.invoke("file.read_text", &Value::Obj(vec![])).is_err());
+        let mut sandbox = ToolSandbox::new().allow_tool("echo");
+        assert!(sandbox.invoke("echo", &Value::Obj(vec![])).is_ok());
+        assert!(sandbox
+            .invoke("file.read_text", &Value::Obj(vec![]))
+            .is_err());
     }
 
     #[test]
     fn unknown_tool_is_error() {
-        let mut sb = ToolSandbox::new();
-        assert!(sb.invoke("no_such_tool", &Value::Obj(vec![])).is_err());
+        let mut sandbox = ToolSandbox::new();
+        assert!(sandbox.invoke("no_such_tool", &Value::Obj(vec![])).is_err());
     }
 }

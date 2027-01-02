@@ -44,9 +44,9 @@ const openHost = (dir) =>
   return buf
 }
  const fakeDir = fs.mkdtempSync(path.join(root, '.tmp', 'fake-worker-'))
-process.env.Y30_TTS_PYTHON = process.execPath
-process.env.Y30_TTS_WORKER = path.join(root, 'scripts', 'fake-genie-worker.cjs')
-process.env.Y30_FAKE_WORKER_DIR = fakeDir
+process.env.YORUPRISM_TTS_PYTHON = process.execPath
+process.env.YORUPRISM_TTS_WORKER = path.join(root, 'scripts', 'fake-genie-worker.cjs')
+process.env.YORUPRISM_FAKE_WORKER_DIR = fakeDir
 const workerLogFile = path.join(fakeDir, 'worker.log')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const waitFor = async (fn, ms = 8000, step = 40) => {

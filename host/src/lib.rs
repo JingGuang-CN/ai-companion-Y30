@@ -29,19 +29,16 @@ pub fn run_stdio(area: &str) -> io::Result<()> {
     let stdout = io::stdout();
     let area = area.to_owned();
 
-    let (work_tx, work_rx): (
-        mpsc::Sender<Result<String, ()>>,
-        mpsc::Receiver<Result<String, ()>>,
-    ) = mpsc::channel();
+    let (work_tx, work_rx) = mpsc::channel();
     let (result_tx, result_rx): (mpsc::Sender<String>, mpsc::Receiver<String>) = mpsc::channel();
 
     let reader = thread::spawn(move || {
         for line in stdin.lock().lines() {
-            let l = match line {
-                Ok(l) => l,
+            let line = match line {
+                Ok(line) => line,
                 Err(_) => break,
             };
-            if work_tx.send(Ok(l)).is_err() {
+            if work_tx.send(Ok(line)).is_err() {
                 break;
             }
         }
@@ -54,22 +51,26 @@ pub fn run_stdio(area: &str) -> io::Result<()> {
         while let Ok(msg) = work_rx.recv() {
             let line = match msg {
                 Err(()) => break, // EOF
-                Ok(l) => l,
+                Ok(line) => line,
             };
             if line.len() > MAX_LINE_BYTES {
                 let _ = result_tx.send(session::err_line("line too large"));
                 continue;
             }
-            let in_msg = session.handle_line(&line);
-            let outs = session.dispatch(&in_msg);
-            for o in outs {
-                if o.line.contains("\"shutdown\":true") && o.line.contains("\"status\":\"ok\"") {
+            let input = session.handle_line(&line);
+            let outputs = session.dispatch(&input);
+            for output in outputs {
+                if output.line.contains("\"shutdown\":true")
+                    && output.line.contains("\"status\":\"ok\"")
+                {
                     shutdown = true;
                 }
-                if o.line.contains("\"exit\":true") && o.line.contains("\"status\":\"ok\"") {
+                if output.line.contains("\"exit\":true")
+                    && output.line.contains("\"status\":\"ok\"")
+                {
                     shutdown = true;
                 }
-                let _ = result_tx.send(o.line);
+                let _ = result_tx.send(output.line);
             }
             if shutdown {
                 break;

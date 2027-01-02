@@ -1,9 +1,9 @@
 {
-  "name": "y30-desktop-next",
+  "name": "yoruprism-desktop-next",
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "Y30 desktop: thin Electron shell + single Cordis runtime, everything-is-a-plugin",
+  "description": "YoruPrism desktop: thin Electron shell + single Cordis runtime, everything-is-a-plugin",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",

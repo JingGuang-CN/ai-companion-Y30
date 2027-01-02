@@ -76,11 +76,11 @@ impl Registry {
     ) -> Result<RegistrationHandle, RegisterError> {
         let target = target.into();
         let key = (kind, target.clone());
-        if let Some(s) = self.slots.get(&key) {
+        if let Some(slot) = self.slots.get(&key) {
             return Err(RegisterError::Duplicate {
                 kind,
                 target,
-                existing_owner: s.owner,
+                existing_owner: slot.owner,
             });
         }
         let generation = self.next_generation;
@@ -112,7 +112,7 @@ impl Registry {
     pub fn owner_of(&self, kind: &RegistrationKind, target: &str) -> Option<ActivationId> {
         self.slots
             .get(&(*kind, target.to_string()))
-            .map(|s| s.owner)
+            .map(|slot| slot.owner)
     }
 
     pub fn len(&self) -> usize {
@@ -124,8 +124,8 @@ impl Registry {
     }
 
     pub fn keys_sorted(&self) -> Vec<(RegistrationKind, String)> {
-        let mut v: Vec<(RegistrationKind, String)> = self.slots.keys().cloned().collect();
-        v.sort();
-        v
+        let mut keys: Vec<(RegistrationKind, String)> = self.slots.keys().cloned().collect();
+        keys.sort();
+        keys
     }
 }

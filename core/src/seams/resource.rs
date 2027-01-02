@@ -20,39 +20,39 @@ struct Meta {
 }
 
 pub struct ResourceRegistry {
-    reg: RegistryRef,
+    registry: RegistryRef,
     meta: Rc<RefCell<HashMap<(RegistrationKind, String), Meta>>>,
     paused_owners: Rc<RefCell<HashSet<ActivationId>>>,
 }
 
 impl ResourceRegistry {
-    pub fn new(reg: RegistryRef) -> Self {
+    pub fn new(registry: RegistryRef) -> Self {
         Self {
-            reg,
+            registry,
             meta: Rc::new(RefCell::new(HashMap::new())),
             paused_owners: Rc::new(RefCell::new(HashSet::new())),
         }
     }
 
     pub fn with_paused_owners(
-        reg: RegistryRef,
-        paused: Rc<RefCell<HashSet<ActivationId>>>,
+        registry: RegistryRef,
+        paused_owners: Rc<RefCell<HashSet<ActivationId>>>,
     ) -> Self {
         Self {
-            reg,
+            registry,
             meta: Rc::new(RefCell::new(HashMap::new())),
-            paused_owners: paused,
+            paused_owners,
         }
     }
 
     fn claim(
         &self,
-        act: &mut PluginActivation,
+        activation: &mut PluginActivation,
         kind: RegistrationKind,
         target: &str,
         note: String,
     ) -> Result<(), RegisterError> {
-        let handle = act.register(&mut self.reg.borrow_mut(), kind, target)?;
+        let handle = activation.register(&mut self.registry.borrow_mut(), kind, target)?;
         self.meta
             .borrow_mut()
             .insert((kind, handle.target.clone()), Meta { note });
@@ -61,87 +61,89 @@ impl ResourceRegistry {
 
     pub fn register_service(
         &self,
-        act: &mut PluginActivation,
+        activation: &mut PluginActivation,
         target: &str,
         note: impl Into<String>,
     ) -> Result<(), RegisterError> {
-        self.claim(act, RegistrationKind::Service, target, note.into())
+        self.claim(activation, RegistrationKind::Service, target, note.into())
     }
 
     pub fn register_prompt(
         &self,
-        act: &mut PluginActivation,
+        activation: &mut PluginActivation,
         target: &str,
         note: impl Into<String>,
     ) -> Result<(), RegisterError> {
-        self.claim(act, RegistrationKind::Prompts, target, note.into())
+        self.claim(activation, RegistrationKind::Prompts, target, note.into())
     }
 
     pub fn register_parser(
         &self,
-        act: &mut PluginActivation,
+        activation: &mut PluginActivation,
         target: &str,
         note: impl Into<String>,
     ) -> Result<(), RegisterError> {
-        self.claim(act, RegistrationKind::Parser, target, note.into())
+        self.claim(activation, RegistrationKind::Parser, target, note.into())
     }
 
     pub fn register_event(
         &self,
-        act: &mut PluginActivation,
+        activation: &mut PluginActivation,
         target: &str,
         note: impl Into<String>,
     ) -> Result<(), RegisterError> {
-        self.claim(act, RegistrationKind::Event, target, note.into())
+        self.claim(activation, RegistrationKind::Event, target, note.into())
     }
 
     pub fn register_task(
         &self,
-        act: &mut PluginActivation,
+        activation: &mut PluginActivation,
         target: &str,
         note: impl Into<String>,
     ) -> Result<(), RegisterError> {
-        self.claim(act, RegistrationKind::Task, target, note.into())
+        self.claim(activation, RegistrationKind::Task, target, note.into())
     }
 
-    pub fn dispose(&self, act: &mut PluginActivation) -> usize {
-        act.dispose(&mut self.reg.borrow_mut())
+    pub fn dispose(&self, activation: &mut PluginActivation) -> usize {
+        activation.dispose(&mut self.registry.borrow_mut())
     }
 
     fn live(&self, kind: RegistrationKind) -> Vec<Registered> {
         let stale: Vec<(RegistrationKind, String)> = {
-            let reg = self.reg.borrow();
-            let meta = self.meta.borrow();
-            meta.keys()
-                .filter(|key| !reg.contains(&key.0, &key.1))
+            let registry = self.registry.borrow();
+            let metadata = self.meta.borrow();
+            metadata
+                .keys()
+                .filter(|key| !registry.contains(&key.0, &key.1))
                 .cloned()
                 .collect()
         };
         if !stale.is_empty() {
             self.meta.borrow_mut().retain(|key, _| !stale.contains(key));
         }
-        let mut v: Vec<Registered> = {
-            let reg = self.reg.borrow();
+        let mut entries: Vec<Registered> = {
+            let registry = self.registry.borrow();
             let paused = self.paused_owners.borrow();
-            let meta = self.meta.borrow();
-            meta.iter()
-                .filter_map(|(key, m)| {
-                    if key.0 != kind || !reg.contains(&key.0, &key.1) {
+            let metadata = self.meta.borrow();
+            metadata
+                .iter()
+                .filter_map(|(key, entry_meta)| {
+                    if key.0 != kind || !registry.contains(&key.0, &key.1) {
                         return None;
                     }
-                    let owner = reg.owner_of(&key.0, &key.1);
-                    if owner.map_or(false, |id| paused.contains(&id)) {
+                    let owner = registry.owner_of(&key.0, &key.1);
+                    if owner.is_some_and(|id| paused.contains(&id)) {
                         return None;
                     }
                     Some(Registered {
                         target: key.1.clone(),
-                        note: m.note.clone(),
+                        note: entry_meta.note.clone(),
                     })
                 })
                 .collect()
         };
-        v.sort_by(|a, b| a.target.cmp(&b.target));
-        v
+        entries.sort_by(|left, right| left.target.cmp(&right.target));
+        entries
     }
 
     pub fn services(&self) -> Vec<Registered> {
@@ -167,7 +169,7 @@ impl ResourceRegistry {
     pub fn provided_capabilities(&self) -> Vec<Capability> {
         self.services()
             .into_iter()
-            .map(|s| Capability(s.target))
+            .map(|service| Capability(service.target))
             .collect()
     }
 }

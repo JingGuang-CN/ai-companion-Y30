@@ -83,7 +83,7 @@ for (const json of [
 }
 
 async function fixture(t, handle) {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'y30-llm-'))
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'yoruprism-llm-'))
   const server = http.createServer(async (req, res) => {
     let raw = ''
     for await (const chunk of req) raw += chunk

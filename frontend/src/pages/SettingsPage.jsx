@@ -74,7 +74,7 @@ export default function SettingsPage() {
   const setModeHandler = (m) => {
     setMode(m);
     document.documentElement.setAttribute("data-theme", m);
-    try { localStorage.setItem("y30-theme", m); } catch {}
+    try { localStorage.setItem("yoruprism-theme", m); } catch {}
   };
 
   const applyAppearance = async (id) => {
@@ -265,7 +265,7 @@ export default function SettingsPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `y30-log-${new Date().toISOString().slice(0, 10)}.txt`;
+      a.download = `yoruprism-log-${new Date().toISOString().slice(0, 10)}.txt`;
       a.click();
       URL.revokeObjectURL(url);
       showToast("日志已导出");

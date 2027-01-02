@@ -4,9 +4,9 @@
 pub struct ActivationId(pub u64);
 
 impl ActivationId {
-    pub fn next(seq: &mut u64) -> Self {
-        let id = Self(*seq);
-        *seq += 1;
+    pub fn next(counter: &mut u64) -> Self {
+        let id = Self(*counter);
+        *counter += 1;
         id
     }
 }

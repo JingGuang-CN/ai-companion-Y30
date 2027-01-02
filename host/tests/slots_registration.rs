@@ -11,13 +11,13 @@ struct Client {
 
 impl Client {
     fn start(area: &str) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_y30-host"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_yoruprism-host"))
             .arg(area)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("spawn y30-host");
+            .expect("spawn yoruprism-host");
         let stdin = child.stdin.take().expect("stdin");
         let reader = BufReader::new(child.stdout.take().expect("stdout"));
         Self {
@@ -31,16 +31,16 @@ impl Client {
         writeln!(self.stdin, "{line}").expect("write request");
         self.stdin.flush().expect("flush");
         loop {
-            let mut out = String::new();
-            let n = self.reader.read_line(&mut out).expect("read response");
-            if n == 0 {
-                panic!("y30-host 提前退出，未收到 req {expect_req}");
+            let mut line = String::new();
+            let bytes_read = self.reader.read_line(&mut line).expect("read response");
+            if bytes_read == 0 {
+                panic!("yoruprism-host 提前退出，未收到 req {expect_req}");
             }
-            if out.trim().is_empty() {
+            if line.trim().is_empty() {
                 continue;
             }
-            if out.contains(&format!("\"request_id\":{expect_req}")) {
-                return out.trim().to_string();
+            if line.contains(&format!("\"request_id\":{expect_req}")) {
+                return line.trim().to_string();
             }
         }
     }
@@ -85,72 +85,87 @@ fn undeclared_slot_plugin() -> String {
 
 #[test]
 fn declared_custom_slot_is_registered_and_queryable() {
-    let tmp = format!("slots_declared_{}", std::process::id());
-    setup_plugin(&tmp, "slot-demo", &valid_custom_slot_plugin());
+    let temp_area = format!("slots_declared_{}", std::process::id());
+    setup_plugin(&temp_area, "slot-demo", &valid_custom_slot_plugin());
 
-    let mut c = Client::start(&tmp);
-    let _ = c.send(r#"{"request_id":1,"method":"initialize","params":{}}"#, 1);
+    let mut client = Client::start(&temp_area);
+    let _ = client.send(r#"{"request_id":1,"method":"initialize","params":{}}"#, 1);
 
-    let r = c.send(
+    let response = client.send(
         r#"{"request_id":2,"method":"core.ui.slots.list","params":{}}"#,
         2,
     );
-    eprintln!("slots.list: {r}");
-    assert!(r.contains("\"kind\":\"known\""), "应含 known 槽位: {r}");
+    eprintln!("slots.list: {response}");
     assert!(
-        r.contains("\"background\""),
-        "background 已知槽位应在列: {r}"
-    );
-    assert!(r.contains("\"float\""), "float 已知槽位应在列: {r}");
-    assert!(
-        r.contains("\"my-panel\""),
-        "自定义槽位 my-panel 应注册: {r}"
+        response.contains("\"kind\":\"known\""),
+        "应含 known 槽位: {response}"
     );
     assert!(
-        r.contains("\"kind\":\"custom\""),
-        "声明槽位的 kind 应为 custom: {r}"
+        response.contains("\"background\""),
+        "background 已知槽位应在列: {response}"
     );
     assert!(
-        r.contains("\"slot-demo\""),
-        "my-panel 的使用者应列 slot-demo: {r}"
+        response.contains("\"float\""),
+        "float 已知槽位应在列: {response}"
     );
-    assert!(!r.contains("mystery-zone"), "不应出现未声明的槽位: {r}");
+    assert!(
+        response.contains("\"my-panel\""),
+        "自定义槽位 my-panel 应注册: {response}"
+    );
+    assert!(
+        response.contains("\"kind\":\"custom\""),
+        "声明槽位的 kind 应为 custom: {response}"
+    );
+    assert!(
+        response.contains("\"slot-demo\""),
+        "my-panel 的使用者应列 slot-demo: {response}"
+    );
+    assert!(
+        !response.contains("mystery-zone"),
+        "不应出现未声明的槽位: {response}"
+    );
 
-    let r = c.send(
+    let response = client.send(
         r#"{"request_id":3,"method":"core.ui.menus.list","params":{}}"#,
         3,
     );
-    assert!(r.contains("\"viewer\""), "自定义槽位条目的菜单应可见: {r}");
     assert!(
-        r.contains("slot-demo"),
-        "菜单条目应带属主插件（plugin_id 字段）: {r}"
+        response.contains("\"viewer\""),
+        "自定义槽位条目的菜单应可见: {response}"
+    );
+    assert!(
+        response.contains("slot-demo"),
+        "菜单条目应带属主插件（plugin_id 字段）: {response}"
     );
 
-    let _ = fs::remove_dir_all(&tmp);
+    let _ = fs::remove_dir_all(&temp_area);
 }
 
 #[test]
 fn undeclared_slot_plugin_is_rejected_at_assembly() {
-    let tmp = format!("slots_bad_{}", std::process::id());
-    setup_plugin(&tmp, "bad-slot", &undeclared_slot_plugin());
+    let temp_area = format!("slots_bad_{}", std::process::id());
+    setup_plugin(&temp_area, "bad-slot", &undeclared_slot_plugin());
 
-    let mut c = Client::start(&tmp);
-    let _ = c.send(r#"{"request_id":1,"method":"initialize","params":{}}"#, 1);
+    let mut client = Client::start(&temp_area);
+    let _ = client.send(r#"{"request_id":1,"method":"initialize","params":{}}"#, 1);
 
-    let r = c.send(
+    let response = client.send(
         r#"{"request_id":2,"method":"core.ui.menus.list","params":{}}"#,
         2,
     );
     assert!(
-        !r.contains("\"ghost\""),
-        "未声明槽位的插件应被装配拒绝，菜单不应有它: {r}"
+        !response.contains("\"ghost\""),
+        "未声明槽位的插件应被装配拒绝，菜单不应有它: {response}"
     );
 
-    let r = c.send(
+    let response = client.send(
         r#"{"request_id":3,"method":"core.ui.slots.list","params":{}}"#,
         3,
     );
-    assert!(!r.contains("mystery-zone"), "未声明槽位不应出现在清单: {r}");
+    assert!(
+        !response.contains("mystery-zone"),
+        "未声明槽位不应出现在清单: {response}"
+    );
 
-    let _ = fs::remove_dir_all(&tmp);
+    let _ = fs::remove_dir_all(&temp_area);
 }

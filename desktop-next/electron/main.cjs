@@ -3,13 +3,13 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const root = path.join(__dirname, '..')
-if (process.env.Y30_SMOKE_DIR && process.env.Y30_SMOKE_PROFILE) {
-  const profile = path.resolve(process.env.Y30_SMOKE_PROFILE)
+if (process.env.YORUPRISM_SMOKE_DIR && process.env.YORUPRISM_SMOKE_PROFILE) {
+  const profile = path.resolve(process.env.YORUPRISM_SMOKE_PROFILE)
   fs.mkdirSync(profile, { recursive: true })
   app.setPath('userData', profile)
 }
 
- if (process.env.Y30_DISABLE_GPU === '1' || process.env.Y30_SMOKE_DIR || process.env.Y30_SMOKE_PNG) app.disableHardwareAcceleration()
+ if (process.env.YORUPRISM_DISABLE_GPU === '1' || process.env.YORUPRISM_SMOKE_DIR || process.env.YORUPRISM_SMOKE_PNG) app.disableHardwareAcceleration()
  app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 
 let win = null
@@ -34,7 +34,7 @@ function broadcast(channel, payload) {
 }
 
 async function boot() {
-  const dataDir = process.env.Y30_DATA_DIR ? path.resolve(process.env.Y30_DATA_DIR) : path.join(root, '.data')
+  const dataDir = process.env.YORUPRISM_DATA_DIR ? path.resolve(process.env.YORUPRISM_DATA_DIR) : path.join(root, '.data')
   const { createHost } = await import('../runtime/host.mjs')
 
   host = await createHost({
@@ -71,14 +71,14 @@ async function boot() {
     return { ok: true }
   })
 
-   const offscreen = !!(process.env.Y30_SMOKE_DIR || process.env.Y30_SMOKE_PNG)
+   const offscreen = !!(process.env.YORUPRISM_SMOKE_DIR || process.env.YORUPRISM_SMOKE_PNG)
 
   win = new BrowserWindow({
     width: 1120,
     height: 740,
     minWidth: 860,
     minHeight: 560,
-    title: 'Y30 Desktop Next',
+    title: 'YoruPrism Desktop Next',
     show: !offscreen,
     autoHideMenuBar: true,
     backgroundColor: resolveWindowBg(dataDir),
@@ -101,7 +101,7 @@ async function boot() {
     }
   })
 
-   const shot = process.env.Y30_SMOKE_PNG
+   const shot = process.env.YORUPRISM_SMOKE_PNG
   const devUrl = process.env.VITE_DEV_SERVER_URL
   console.log('[shell] 窗口已创建 1120x740，加载 ' + (devUrl || 'dist/index.html'))
   if (devUrl) {
@@ -119,7 +119,7 @@ async function boot() {
     app.quit()
   }
 
-   if (process.env.Y30_SMOKE_DIR) {
+   if (process.env.YORUPRISM_SMOKE_DIR) {
     try {
       await require('../scripts/ui-scenario.cjs').run(win, rendererIssues)
       await host.dispose()
@@ -128,7 +128,7 @@ async function boot() {
       console.error('[ui-smoke]', err?.stack || err)
       try {
         const image = await win.webContents.capturePage()
-        fs.writeFileSync(path.join(process.env.Y30_SMOKE_DIR, 'failure.png'), image.toPNG())
+        fs.writeFileSync(path.join(process.env.YORUPRISM_SMOKE_DIR, 'failure.png'), image.toPNG())
       } catch {}
       await host.dispose()
       app.exit(1)

@@ -1,5 +1,7 @@
 use std::collections::HashSet;
-use y30_core::seams::coordinator::{Capability, DependencyCoordinator, PluginSpec, ResolveError};
+use yoruprism_core::seams::coordinator::{
+    Capability, DependencyCoordinator, PluginSpec, ResolveError,
+};
 
 fn spec(id: &str, provides: Vec<&str>, requires: Vec<&str>) -> PluginSpec {
     PluginSpec {
@@ -30,7 +32,7 @@ fn topo_order_provider_before_consumer() {
 
 #[test]
 fn topo_order_cycle_detection() {
-    let _specs = vec![
+    let _specs = [
         spec("A", vec![], vec!["cap_b"]),
         spec("B", vec!["cap_b"], vec!["cap_a"]),
     ];

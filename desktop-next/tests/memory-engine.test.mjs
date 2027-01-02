@@ -9,7 +9,7 @@ const now = 1800000000000
 const query = new Float32Array([1, 0, 0, 0])
 
 function fixture(t, size = 2000) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'y30-memory-test-'))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoruprism-memory-test-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const engine = new MemoryEngine({ file: path.join(dir, 'memories.json'), embedder: { embed: async () => query } })
   engine.items = Array.from({ length: size }, (_, index) => {
