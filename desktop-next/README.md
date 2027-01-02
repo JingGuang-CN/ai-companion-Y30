@@ -40,9 +40,11 @@ The Markdown renderer uses unified and remark-gfm to construct Vue elements. Raw
 
 Model keys and local settings belong to `.data/` or `Y30_DATA_DIR`. Vector retrieval requires local ONNX weights; voice synthesis requires configured Python, character models, and reference audio. Use `Y30_DISABLE_GPU=1` when software rendering is required.
 
+Model connections support Chat Completions and Responses with a saved API format. See [model API setup](../docs/guides/model-api.md) for endpoint rules and [protocol reference](../docs/reference/model-api.md) for tool-loop behavior.
+
 ## Checks
 
-`npm test` runs unit, renderer, and runtime contracts; `npm run test:unit` runs retrieval unit tests. `npm run check:renderer` checks locale keys, Markdown handling, and vendored source integrity. `npm run format:check` checks maintained renderer formatting. `npm run smoke:ui` exercises Electron after a build, using separate temporary data and a fake voice worker. `npm run bench` measures candidate selection.
+`npm test` runs unit, renderer, and runtime contracts; `npm run test:unit` runs retrieval and model API unit tests. `npm run check:renderer` checks locale keys, Markdown handling, and vendored source integrity. `npm run format:check` checks maintained renderer formatting. `npm run smoke:ui` exercises Electron after a build, using separate temporary data and a fake voice worker. `npm run bench` measures candidate selection.
 
 Memory engine contracts use explicit test vectors. Runtime contracts report real-model scenarios as skipped when weights are absent and verify unavailable-model behavior. Real semantic quality and model latency require the corresponding resources.
 

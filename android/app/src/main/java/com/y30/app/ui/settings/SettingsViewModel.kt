@@ -102,6 +102,8 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         putIfOverride("base_url", s.baseUrl)
         putIfOverride("api_key", s.apiKey)
         putIfOverride("model", s.model)
+        putIfOverride("api_format", s.apiFormat.id)
+        putIfOverride("vision_api_format", s.visionApiFormat.id)
         putIfOverride("enabled", if (s.enabled) "1" else "0")
         putIfOverride("vision_base_url", s.visionBaseUrl)
         putIfOverride("vision_api_key", s.visionApiKey)

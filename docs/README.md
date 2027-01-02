@@ -8,12 +8,14 @@ Guides describe setup and usage; references describe interfaces and configuratio
 
 ## Guides
 
+- [Model API setup](guides/model-api.md) — Chat Completions and Responses settings for desktop and Android; available in both languages.
 - [Development](guides/development.md) — build commands, runtime configuration, model resources, and validation; available in both languages.
 - [Conversation profiles](guides/conversation-profiles.zh-CN.md) — Android profile configuration and workflow.
 - [Legacy AI Chat quick start](guides/legacy-ai-chat-quickstart.md) — setup for the Rust host plugin.
 
 ## Reference
 
+- [Model API protocols](reference/model-api.md) — configuration fields, wire mappings, streaming, and failures; available in both languages.
 - [Built-in prompts](reference/builtin-prompts.zh-CN.md)
 - [Electron desktop runtime](reference/desktop-runtime.zh-CN.md)
 - [Legacy AI Chat plugin](reference/legacy-ai-chat-plugin.md)

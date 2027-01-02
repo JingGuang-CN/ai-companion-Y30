@@ -2,8 +2,8 @@ package com.y30.app.domain.heartbeat
 
 import android.content.Context
 import com.y30.app.data.BuiltinPrompts
+import com.y30.app.net.ApiProtocol
 import com.y30.app.net.ApiConfig
-import com.y30.app.net.LlmChatMessage
 import com.y30.app.net.LlmUsage
 import com.y30.app.ui.components.DebugLevel
 import com.y30.app.ui.components.DebugLogger
@@ -14,7 +14,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -81,7 +80,7 @@ object F3 {
 
             try {
                 conn.outputStream.use {
-                    it.write(Json.encodeToString(JsonObject.serializer(), body).toByteArray(Charsets.UTF_8))
+                    it.write(Json.encodeToString(JsonObject.serializer(), ApiProtocol.request(body, s.apiFormat)).toByteArray(Charsets.UTF_8))
                 }
                 val code = conn.responseCode
                 if (code !in 200..299) {
@@ -93,10 +92,7 @@ object F3 {
                 val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
                 runCatching { LlmUsage.from(root) }
                     .getOrNull()?.let { com.y30.app.net.UsageStats.record(context, "F3", "", it) }
-                val content = root?.get("choices")
-                    ?.jsonArray
-                    ?.firstOrNull()?.jsonObject
-                    ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
+                val content = root?.let { ApiProtocol.parse(it, s.apiFormat).content }
                     ?: return@withContext Verdict(null, null, "空响应", ok = false)
                 val v = parse(content)
                 if (v.restDay != null) {
