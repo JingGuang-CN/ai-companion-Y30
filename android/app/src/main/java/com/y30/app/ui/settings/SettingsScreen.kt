@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.Api
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -111,6 +112,7 @@ private val modules = listOf(
         "开发者开盒 / 日志叠加层 / 心跳审计"
     ),
 
+    Module("usage", "调试与诊断", Icons.Rounded.DataUsage, "Token 仪表盘", "上下文占用 / 缓存命中率 / 用途与对话分账"),
     // ⑥ 本机数据与说明
     Module("storage", "数据与关于", Icons.Rounded.Storage, "存储", "图片缓存与占用"),
     Module("about", "数据与关于", Icons.Rounded.Info, "关于", "版本与说明")
@@ -132,6 +134,7 @@ fun SettingsScreen(modifier: Modifier = Modifier, vm: SettingsViewModel = viewMo
         "profile" -> ConversationProfileDetail(onBack = { opened = null })
         "notif" -> MessageAssistantDetail(onBack = { opened = null })
         "debug" -> DebugDetail(onBack = { opened = null })
+        "usage" -> UsageDetail(onBack = { opened = null })
         "memory" -> MemoryDetail(onBack = { opened = null }, vm)
         "tts" -> TtsDetail(onBack = { opened = null }, vm)
         "storage" -> StorageDetail(onBack = { opened = null })

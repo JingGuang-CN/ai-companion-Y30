@@ -8,7 +8,7 @@ contextBridge.exposeInMainWorld('y30', {
   uiAction: (payload) => ipcRenderer.invoke('ui:action', payload),
   setMode: (mode) => ipcRenderer.invoke('ui:mode', mode),
   appearance: (method, args) => ipcRenderer.invoke('appearance', method, args),
-  pickBackground: () => ipcRenderer.invoke('theme:pick-background'),
+  pickBackground: (locale) => ipcRenderer.invoke('theme:pick-background', locale),
   llmUpdate: (patch) => ipcRenderer.invoke('llm:update', patch),
   llmTest: () => ipcRenderer.invoke('llm:test'),
   openExternal: (url) => ipcRenderer.invoke('shell:open-external', url),

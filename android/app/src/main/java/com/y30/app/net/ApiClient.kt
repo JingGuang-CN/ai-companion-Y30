@@ -39,7 +39,9 @@ data class ApiSettings(
     val visionBaseUrl: String = "",
     val visionApiKey: String = "",
     val visionModel: String = "",
-    val visionEnabled: Boolean = false
+    val visionEnabled: Boolean = false,
+    /** 主模型多模态（图片直通）：开 = 图片直接内联进主请求，关 = 走视觉模型描述代理。 */
+    val multimodalEnabled: Boolean = false
 ) {
     /** 是否足以发起一次真实请求。 */
     fun usable(): Boolean = enabled && baseUrl.isNotBlank() && apiKey.isNotBlank() && model.isNotBlank()
@@ -47,6 +49,9 @@ data class ApiSettings(
     /** 图片识别是否配置完整（开关打开且地址/Key/模型名都填了）。 */
     fun visionUsable(): Boolean =
         visionEnabled && visionBaseUrl.isNotBlank() && visionApiKey.isNotBlank() && visionModel.isNotBlank()
+
+    /** 图片直通是否生效：多模态开关打开且主配置可用。 */
+    fun mainMultimodal(): Boolean = multimodalEnabled && usable()
 }
 
 /**
@@ -74,6 +79,9 @@ object ApiConfig {
             visionModel = ProfileOverrides.api(context, "vision_model", p.getString("vision_model", "") ?: ""),
             visionEnabled = ProfileOverrides.apiBool(
                 context, "vision_enabled", p.getBoolean("vision_enabled", false)
+            ),
+            multimodalEnabled = ProfileOverrides.apiBool(
+                context, "main_multimodal", p.getBoolean("main_multimodal", false)
             )
         )
     }
@@ -88,6 +96,7 @@ object ApiConfig {
             .putString("vision_api_key", s.visionApiKey.trim())
             .putString("vision_model", s.visionModel.trim())
             .putBoolean("vision_enabled", s.visionEnabled)
+            .putBoolean("main_multimodal", s.multimodalEnabled)
             .apply()
         apply(context)
     }
@@ -128,7 +137,10 @@ private data class RoundResult(
     // 思考内容原文：思考模式的模型（如 DeepSeek 思考模式）要求把它在后续轮次**原样回传**，
     // 否则带 tool_calls 的那条 assistant 消息会因缺字段被服务端拒绝（HTTP 400）。
     // 它只回传给模型、不进对话正文、不展示给用户。
-    val thought: String = ""
+    val thought: String = "",
+    // 服务端返回的 token 计量（usage 对象）；流式时来自最后一个 chunk，
+    // 部分/全部失败或服务端不回 usage 时为 null。仪表盘按它记账。
+    val usage: LlmUsage? = null
 )
 
 /**
@@ -204,7 +216,8 @@ class OpenAiCompatLlmClient(
 
     override suspend fun chatWithThought(
         history: List<LlmChatMessage>,
-        control: GenerationHandle?
+        control: GenerationHandle?,
+        cid: String
     ): LlmReply = withContext(Dispatchers.IO) {
         if (endpoint.isBlank()) return@withContext LlmReply("（接口地址无效：请在设置里填写完整的接口地址）")
         // 可变消息序列：system + 历史 + 工具调用/回填，随轮次逐步追加
@@ -235,12 +248,28 @@ class OpenAiCompatLlmClient(
         }
         for (i in from until history.size) {
             val m = history[i]
-            msgs.add(buildJsonObject {
+            // 图片直通：带图消息序列化成 content 数组（文本 + image_url 列表）；
+            // 纯文本消息保持原样——一字不变，前缀缓存才不会白白失效。
+            msgs.add(if (m.images.isEmpty()) buildJsonObject {
                 put("role", m.role)
                 put("content", m.content)
                 // 带 tools 时，历史里每条 assistant 消息都必须带 reasoning_content，否则 400。
                 // 真实推理内容没有留存（只存了 role+content），故补占位串 —— 理由见 REASONING_PLACEHOLDER。
                 if (toolRunner != null && m.role == "assistant") put("reasoning_content", REASONING_PLACEHOLDER)
+            } else buildJsonObject {
+                put("role", m.role)
+                put("content", buildJsonArray {
+                    add(buildJsonObject {
+                        put("type", "text")
+                        put("text", m.content)
+                    })
+                    m.images.forEach { url ->
+                        add(buildJsonObject {
+                            put("type", "image_url")
+                            put("image_url", buildJsonObject { put("url", url) })
+                        })
+                    }
+                })
             })
         }
 
@@ -319,6 +348,17 @@ class OpenAiCompatLlmClient(
                     (if (r.toolCalls != null) "，AI 要求调用工具" else "，AI 直接作答")
             )
 
+            // Token 记账：每轮请求独立一次（工具循环会产生多轮，逐轮都算真实消耗）。
+            r.usage?.let { u ->
+                UsageStats.record(appContext, "MAIN", cid, u)
+                DebugLogger.log(
+                    DebugLevel.CALC, "Api",
+                    "第 ${round} 轮计量：上下文 ${u.promptTokens} tok" +
+                        "（缓存命中 ${u.cacheHitTokens} / 未命中 ${u.cacheMissTokens}）" +
+                        "，输出 ${u.completionTokens} tok"
+                )
+            }
+
             val toolCalls = r.toolCalls
             if (toolRunner != null && toolCalls != null && toolCalls.isNotEmpty()) {
                 // 停止后绝不执行工具：这是旧版「停了还在跑命令」的第二个漏口。
@@ -344,8 +384,37 @@ class OpenAiCompatLlmClient(
                     msgs.add(buildJsonObject {
                         put("role", "tool")
                         put("tool_call_id", callId)
-                        put("content", toolRunner.execute(fnName, fnArgs))
+                        put("content", toolRunner.execute(fnName, fnArgs, cid))
                     })
+                    // 图片直通：view_image 调取的原图以 user 消息附在工具结果之后。
+                    // OpenAI 兼容协议的 tool 结果只支持纯文本，图片塞 tool role 是各家参差的
+                    // 灰色地带；追加 user 消息是合法排列，多模态端点都认。图片在请求尾部，
+                    // 不碰前缀，缓存不受影响。
+                    if (fnName == com.y30.app.tools.ToolRunner.VIEW_IMAGE) {
+                        val no = runCatching {
+                            Json.parseToJsonElement(fnArgs).jsonObject["no"]
+                                ?.jsonPrimitive?.contentOrNull?.trim()?.toIntOrNull()
+                        }.getOrNull() ?: 0
+                        val path = toolRunner.imagePathByNo(no)
+                        val b64 = path?.let { com.y30.app.data.ImageStore.toJpegBase64(it) }
+                        if (b64 != null) {
+                            msgs.add(buildJsonObject {
+                                put("role", "user")
+                                put("content", buildJsonArray {
+                                    add(buildJsonObject {
+                                        put("type", "text")
+                                        put("text", "[已调取图 #$no 原图，可直接看图作答]")
+                                    })
+                                    add(buildJsonObject {
+                                        put("type", "image_url")
+                                        put("image_url", buildJsonObject {
+                                            put("url", "data:image/jpeg;base64,$b64")
+                                        })
+                                    })
+                                })
+                            })
+                        }
+                    }
                 }
                 // 工具结果已回填，不 return，让 while 再要一轮（新一轮重新计时，不累计）
             } else {
@@ -379,6 +448,10 @@ class OpenAiCompatLlmClient(
         val payload = if (stream) buildJsonObject {
             body.forEach { (k, v) -> put(k, v) }
             put("stream", true)
+            // usage 附在最后一个 chunk（该 chunk 无 choices）；中转不认这个字段时可关。
+            if (Y30Params.bool(appContext, Y30Params.STREAM_USAGE)) {
+                put("stream_options", buildJsonObject { put("include_usage", true) })
+            }
         } else body
 
         val conn: HttpURLConnection = try {
@@ -431,9 +504,10 @@ class OpenAiCompatLlmClient(
         if (control?.isCancelled == true) return RoundResult(200, aborted = true, waitedSec = secs(started))
         Log.d("Y30Api", "POST $endpoint -> 200 | resp=${raw.take(400)}")
         val (content, toolCalls, thought) = parseMessage(raw)
+        val usage = runCatching { LlmUsage.from(Json.parseToJsonElement(raw).jsonObject) }.getOrNull()
         return RoundResult(200, content = content, toolCalls = toolCalls,
             waitedSec = secs(started), chunks = 1,
-            thoughtChars = thought.length, thought = thought)
+            thoughtChars = thought.length, thought = thought, usage = usage)
     }
 
     /**
@@ -452,6 +526,8 @@ class OpenAiCompatLlmClient(
         var chunks = 0
         var thoughtChars = 0
         var sawSse = false
+        // usage 计量：标准流式下附在最后一个 chunk（该 chunk 没有 choices，旧实现会跳过它）
+        var usage: LlmUsage? = null
         // 暂停期间**继续读** socket（不读会被 readTimeout 误判为「AI 未响应」），
         // 但把 data: 行缓存起来、暂不解析；恢复后按原顺序回放，不丢字、不提前执行工具。
         val backlog = java.util.ArrayDeque<String>()
@@ -474,12 +550,14 @@ class OpenAiCompatLlmClient(
             val payload = t.removePrefix("data:").trim()
             if (payload == "[DONE]") return false
             chunks++
-            val d = try {
-                Json.parseToJsonElement(payload).jsonObject["choices"]
-                    ?.jsonArray?.firstOrNull()?.jsonObject
+            val root = try {
+                Json.parseToJsonElement(payload).jsonObject
             } catch (_: Exception) {
                 null
             } ?: return true
+            // usage chunk（无 choices，只有 usage 对象）——先记账再取 choices
+            runCatching { LlmUsage.from(root)?.let { usage = it } }
+            val d = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: return true
             // 标准流式：delta；少数服务端回 message，一并兼容
             val piece = d["delta"]?.jsonObject ?: d["message"]?.jsonObject
             piece?.let { p ->
@@ -528,9 +606,10 @@ class OpenAiCompatLlmClient(
         // 服务端忽略了 stream：整段 JSON 当一次性响应处理
         if (!sawSse && oneShot.isNotBlank()) {
             val (c2, tc2, th2) = parseMessage(oneShot.toString())
+            val u2 = runCatching { LlmUsage.from(Json.parseToJsonElement(oneShot.toString()).jsonObject) }.getOrNull()
             return RoundResult(200, content = c2, toolCalls = tc2,
                 waitedSec = secs(started), chunks = chunks,
-                thoughtChars = th2.length, thought = th2)
+                thoughtChars = th2.length, thought = th2, usage = u2)
         }
 
         val toolCalls: JsonArray? = if (ids.isEmpty() && names.isEmpty() && args.isEmpty()) null else buildJsonArray {
@@ -547,7 +626,7 @@ class OpenAiCompatLlmClient(
         }
         return RoundResult(200, content = content.toString(), toolCalls = toolCalls,
             waitedSec = secs(started), chunks = chunks, thoughtChars = thoughtChars,
-            thought = thought.toString())
+            thought = thought.toString(), usage = usage)
     }
 
     /** 解析非流式响应体，取出 [文本回复, tool_calls, 思考内容原文]。 */
@@ -679,6 +758,8 @@ object VisionClient {
                     )
                 }
                 val raw = conn.inputStream.bufferedReader().use { it.readText() }
+                runCatching { LlmUsage.from(Json.parseToJsonElement(raw).jsonObject) }
+                    .getOrNull()?.let { UsageStats.record(context, "VISION", "", it) }
                 val text = extractText(raw)
                 if (text.isBlank()) Result.failure(IllegalStateException("图片识别返回空内容"))
                 else Result.success(text)

@@ -11,21 +11,30 @@
     "start": "electron .",
     "smoke": "node scripts/smoke.mjs",
     "smoke:ui": "node scripts/ui-smoke.mjs",
-    "test": "npm run test:unit && npm run smoke",
+    "test": "npm run test:unit && npm run check:renderer && npm run smoke",
     "test:unit": "node --test tests/*.test.mjs",
-    "bench": "node scripts/benchmark.mjs"
+    "bench": "node scripts/benchmark.mjs",
+    "check:renderer": "node --test scripts/renderer.test.mjs",
+    "format": "prettier --write src vite.config.js index.html scripts/ui-scenario.cjs scripts/renderer.test.mjs",
+    "format:check": "prettier --check src vite.config.js index.html scripts/ui-scenario.cjs scripts/renderer.test.mjs"
   },
   "dependencies": {
     "cordis": "^4.0.0-rc.15",
     "onnxruntime-node": "^1.31.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1"
+    "remark-gfm": "^4.0.1",
+    "remark-parse": "^11.0.0",
+    "remark-rehype": "^11.1.2",
+    "unified": "^11.0.5",
+    "vue": "^3.5.32",
+    "winuionweb": "file:vendor/winui-on-web"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-vue": "^6.0.6",
     "electron": "^45.8.2",
+    "prettier": "^3.10.3",
     "vite": "^8.4.4"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

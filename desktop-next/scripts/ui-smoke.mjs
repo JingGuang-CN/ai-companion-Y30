@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+    import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import zlib from 'node:zlib'
 import fs from 'node:fs'
@@ -13,7 +13,7 @@ const tmp = path.join(root, '.tmp')
 fs.mkdirSync(shots, { recursive: true })
 fs.mkdirSync(tmp, { recursive: true })
 
-const CRC_TABLE = (() => {
+ const CRC_TABLE = (() => {
   const t = new Int32Array(256)
   for (let n = 0; n < 256; n++) {
     let c = n
@@ -69,7 +69,7 @@ function makeGradientPng(file, w = 1280, h = 720) {
 const bgPath = path.join(tmp, 'bg-sample-gradient.png')
 makeGradientPng(bgPath)
 
-const dataDir = fs.mkdtempSync(path.join(tmp, 'ui-smoke-data-'))
+ const dataDir = fs.mkdtempSync(path.join(tmp, 'ui-smoke-data-'))
 const fakeWorkerDir = fs.mkdtempSync(path.join(tmp, 'ui-smoke-fakeworker-'))
 
 const env = {
@@ -77,7 +77,8 @@ const env = {
   Y30_SMOKE_DIR: shots,
   Y30_SMOKE_BG: bgPath,
   Y30_DATA_DIR: dataDir,
-  Y30_TTS_PYTHON: process.execPath,
+  Y30_SMOKE_PROFILE: path.join(dataDir, 'electron-profile'),
+   Y30_TTS_PYTHON: process.execPath,
   Y30_TTS_WORKER: path.join(root, 'scripts', 'fake-genie-worker.cjs'),
   Y30_FAKE_WORKER_DIR: fakeWorkerDir,
   TMP: tmp,
@@ -87,7 +88,7 @@ const env = {
 delete env.ELECTRON_RUN_AS_NODE
 delete env.Y30_SMOKE_PNG
 
-const code = await new Promise((resolve) => {
+ const code = await new Promise((resolve) => {
   const child = spawn(electronPath, ['.', '--disable-gpu', '--disable-gpu-compositing', '--no-sandbox', '--in-process-gpu'], {
     cwd: root,
     env,

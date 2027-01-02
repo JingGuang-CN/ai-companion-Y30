@@ -81,7 +81,7 @@ object PlainLlm {
             })
         }
 
-        val sent = request(s.baseUrl.trim(), s.apiKey, body, tag)
+        val sent = request(s.baseUrl.trim(), s.apiKey, body, tag, app)
         if (sent.text != null) return@withContext sent.text
         // 少数 OpenAI 兼容服务不认识 thinking 字段会直接 400；去掉该字段再试一次。
         // 只在明确指向 thinking 的错误上重试，其它错误（401/429/5xx）如实返回。
@@ -90,7 +90,7 @@ object PlainLlm {
                 body.forEach { (k, v) -> if (k != "thinking") put(k, v) }
             }
             DebugLogger.log(DebugLevel.WARN, tag, "接口不支持 thinking 字段，去掉后重试一次")
-            return@withContext request(s.baseUrl.trim(), s.apiKey, retry, tag).text
+            return@withContext request(s.baseUrl.trim(), s.apiKey, retry, tag, app).text
         }
         null
     }
@@ -98,7 +98,7 @@ object PlainLlm {
     /** 单次请求结果：[text] 为空表示失败；[thinkingRejected] 表示可去掉 thinking 再试。 */
     private data class Result(val text: String? = null, val thinkingRejected: Boolean = false)
 
-    private fun request(endpoint: String, apiKey: String, body: JsonObject, tag: String): Result {
+    private fun request(endpoint: String, apiKey: String, body: JsonObject, tag: String, app: Context): Result {
         val conn = try {
             (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -126,10 +126,11 @@ object PlainLlm {
                 return Result(thinkingRejected = thinkingRejected)
             }
             val text = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-            val msg = runCatching {
-                json.parseToJsonElement(text).jsonObject["choices"]
-                    ?.jsonArray?.firstOrNull()?.jsonObject?.get("message")?.jsonObject
-            }.getOrNull()
+            val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+            // Token 记账：按用途 tag 归集（GATE / L3 / MEMSUM / SCRIPT …）
+            runCatching { LlmUsage.from(root) }.getOrNull()?.let { UsageStats.record(app, tag, "", it) }
+            val msg = root?.get("choices")
+                ?.jsonArray?.firstOrNull()?.jsonObject?.get("message")?.jsonObject
             val content = msg?.get("content")?.jsonPrimitive?.contentOrNull
                 // 个别 thinking 模型关不掉时正文会落在 reasoning_content，正文为空则兜底取它
                 ?: msg?.get("reasoning_content")?.jsonPrimitive?.contentOrNull

@@ -8,15 +8,21 @@ import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -26,19 +32,28 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.y30.app.data.ImageStore
+import com.y30.app.data.Y30Database
+import com.y30.app.data.refs
 import com.y30.app.tools.ShizukuBridge
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 由 SettingsScreen.kt 拆分而来（设置归位）。页面级函数请保持 internal，供路由调用。 */
 
@@ -369,6 +384,26 @@ internal fun StorageDetail(onBack: () -> Unit) {
     var imageCount by remember { mutableStateOf(ImageStore.imageCount(context)) }
     var confirmClear by remember { mutableStateOf(false) }
     var clearedMsg by remember { mutableStateOf<String?>(null) }
+    // 图片清单：每张图带它库里存的概括（直通 <cap> / 视觉首看描述）。loadTick++ 触发重读。
+    var loadTick by remember { mutableIntStateOf(0) }
+    var rows by remember { mutableStateOf<List<StorageImageRow>?>(null) }
+    val db = remember { Y30Database.get(context) }
+    LaunchedEffect(loadTick) {
+        rows = withContext(Dispatchers.IO) {
+            runCatching {
+                val msgs = db.messageDao().getAll()
+                val titles = msgs.map { it.conversationId }.distinct().associateWith { cid ->
+                    runCatching { db.conversationDao().getById(cid)?.title }.getOrNull().orEmpty()
+                }
+                // 后发的消息在后，倒序遍历让最新的图排在最上面
+                msgs.asReversed().flatMap { m ->
+                    val t = titles[m.conversationId].orEmpty()
+                    m.refs().filter { it.no > 0 }
+                        .map { StorageImageRow(it.no, it.path, it.caption, t) }
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
 
     Column(detailContainer(Modifier)) {
         DetailHeader("存储", onBack)
@@ -383,6 +418,18 @@ internal fun StorageDetail(onBack: () -> Unit) {
                 TextButton(onClick = { confirmClear = true }) {
                     Text("清空图片缓存", color = MaterialTheme.colorScheme.error)
                 }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("图片与图注", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(8.dp))
+        when {
+            rows == null -> Text("读取中…", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            rows!!.isEmpty() -> Text("还没有已编号的图片。", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                rows!!.forEach { StorageImageRowView(it) }
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -406,11 +453,57 @@ internal fun StorageDetail(onBack: () -> Unit) {
                 TextButton(onClick = {
                     ImageStore.clearImages(context)
                     imageCount = ImageStore.imageCount(context)
+                    loadTick++
                     confirmClear = false
                     clearedMsg = "已清理聊天图片缓存。"
                 }) { Text("清空") }
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } }
         )
+    }
+}
+
+/** 存储页清单里的一张图：编号、路径、库里存的概括、所在对话标题。 */
+private data class StorageImageRow(val no: Int, val path: String, val caption: String, val convTitle: String)
+
+@Composable
+private fun StorageImageRowView(row: StorageImageRow) {
+    val scheme = MaterialTheme.colorScheme
+    val cxt = LocalContext.current
+    val bmp by produceState<android.graphics.Bitmap?>(null, row.path) {
+        value = runCatching { ImageStore.loadThumb(cxt, row.path) }.getOrNull()
+    }
+    Surface(shape = RoundedCornerShape(16.dp), color = scheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp!!.asImageBitmap(),
+                    contentDescription = "图片缩略图",
+                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                // 缩略图缺失（被上限淘汰/清空）：占位灰块，行仍在——图注记录还在库里
+                Box(Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(scheme.surfaceContainerHighest))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "#${row.no}" + if (row.convTitle.isNotBlank()) " · ${row.convTitle}" else "",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
+                if (row.caption.isNotBlank()) {
+                    Text(row.caption, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text("（无图注）", style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant.copy(alpha = 0.6f))
+                }
+            }
+        }
     }
 }
