@@ -1,21 +1,7 @@
 package com.y30.app.data
 
-/**
- * 内置提示词目录 —— **默认正文的唯一事实来源**。
- *
- * 改造前这些文案分散在 ChatViewModel / ToolRunner / ProactiveGate / F3 / CharacterJudge /
- * MemorySummarizer / VisionClient / ApiClient / CharacterBehavior 等文件里写死。
- * 现在逐字搬到这里，各处运行时代码只保留 key，用户可在「设置 → 提示词 → 内置提示词」改写。
- *
- * 约定：
- * - 正文里的 `$xxx` 一律改写成 `{{xxx}}` 占位符，由注入点通过 [BuiltinPrompts.render] 填值，
- *   这样用户看到的是稳定的可编辑文本，不会被 Kotlin 插值语法绑住；
- * - 拼接型文字（例如 `buildString { append(...) }`）合并成一条完整正文，避免用户面对一堆碎片；
- * - 纯数据包装（如「用户：xxx」）也列为可编辑条目，因为它同样会进模型请求。
- */
 object BuiltinPromptCatalog {
 
-    /** 工具 schema 的 description / 参数说明批量登记：一条工具 = 一条描述 + N 条参数说明。 */
     private fun tool(
         name: String,
         label: String,
@@ -230,7 +216,6 @@ object BuiltinPromptCatalog {
     ).flatten()
 
     private val coreEntries: List<BuiltinPromptEntry> = listOf(
-        // ==================== 主聊天 / 通话 / 视觉 ====================
         BuiltinPromptEntry(
             key = "chat.voice_hint", group = "主聊天", title = "语音能力与输出约束",
             note = "每轮聊天 system 的第一段，无条件注入；说明 <tts> 语音标记与禁止输出思考过程。",
@@ -320,7 +305,6 @@ object BuiltinPromptCatalog {
 """.trimIndent()
         ),
 
-        // ==================== 工具层 ====================
         BuiltinPromptEntry(
             key = "tool.system_prefix", group = "工具层", title = "工具 system · 开头",
             note = "ApiConfig 可用时，作为请求中最前面那条 system 的开头；与「工具总说明」拼成一条。",
@@ -360,7 +344,6 @@ AI 联动
 """.trimIndent()
         ),
 
-        // ==================== 判定类：模型门 / F3 / L3 ====================
         BuiltinPromptEntry(
             key = "gate.system", group = "判定类", title = "模型门 system（第二道门）",
             note = "心跳概率门抽中后调用一次，判断是否真的该主动开口；默认答否，防止 LLM 谄媚。",
@@ -534,7 +517,6 @@ AI：{{ai}}"""
             defaultText = """{{name}}({{label}})"""
         ),
 
-        // ==================== 记忆 ====================
         BuiltinPromptEntry(
             key = "memory.summarize", group = "记忆", title = "记忆提炼（每 N 轮）",
             note = "记忆开关开启、每积累若干轮对话后，把一段对话提炼成若干条长期记忆。",
@@ -574,7 +556,6 @@ importance 建议：住址/常居地等稳定事实 0.85~0.95，长期偏好 0.7
 """.trimIndent()
         ),
 
-        // ==================== 其它 ====================
         BuiltinPromptEntry(
             key = "api.reasoning_placeholder", group = "其它", title = "思考内容占位串",
             note = "带工具调用时，历史 assistant 消息必须带 reasoning_content；真实思考未留存，用固定串占位以稳定 KV 缓存。",
@@ -582,7 +563,6 @@ importance 建议：住址/常居地等稳定事实 0.85~0.95，长期偏好 0.7
         )
     )
 
-    /** 目录顺序 = 设置页顺序：主聊天 → 工具层 → 判定类 → 情绪模拟 → 记忆 → 其它。 */
     val ALL: List<BuiltinPromptEntry> = buildList {
         addAll(coreEntries.filter { it.group == "主聊天" })
         addAll(coreEntries.filter { it.group == "工具层" })

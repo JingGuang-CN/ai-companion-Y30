@@ -20,9 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** 由 SettingsScreen.kt 拆分而来（设置归位）。页面级函数请保持 internal，供路由调用。 */
 
-// ============ 详情页共用顶栏 ============
 
 @Composable
 internal fun DetailHeader(title: String, onBack: () -> Unit) {

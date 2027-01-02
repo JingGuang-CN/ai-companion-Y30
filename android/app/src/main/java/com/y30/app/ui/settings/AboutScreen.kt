@@ -28,14 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.y30.app.BuildConfig
 
-/**
- * 「关于」页：把 Y30 到底是什么、能做什么、边界在哪、数据去了哪，一次说清楚。
- *
- * 写作原则（与整个项目一致）：
- * - 只写**真的实现过**的能力（对着代码逐条核对，不写"未来会"）；
- * - 能力旁边同时写**它的前提与限制**——只写"能做什么"不写"什么时候做不到"就是吹牛；
- * - 明确列出数据流向与权限，让用户知道自己的东西去了哪。
- */
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
     BackHandler { onBack() }
@@ -59,7 +51,6 @@ fun AboutScreen(onBack: () -> Unit) {
         IntroCard()
         Spacer(Modifier.height(16.dp))
 
-        // —— 一、它是什么 ——
         SectionTitle("一、这是什么")
         BodyCard {
             Paragraph(
@@ -74,7 +65,6 @@ fun AboutScreen(onBack: () -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
 
-        // —— 二、具体能力 ——
         SectionTitle("二、具体能做什么")
 
         CapabilityCard(
@@ -134,7 +124,6 @@ fun AboutScreen(onBack: () -> Unit) {
         )
         Spacer(Modifier.height(16.dp))
 
-        // —— 三、它不会做什么 ——
         SectionTitle("三、它不会做的事")
         BodyCard {
             Bullet("不会偷偷联网上传你的数据", "所有对话、记忆、日记都存在本机数据库里。除了你配置的模型接口，" +
@@ -146,7 +135,6 @@ fun AboutScreen(onBack: () -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
 
-        // —— 四、权限 ——
         SectionTitle("四、需要的权限与原因")
         BodyCard {
             PermLine("无障碍", "读屏幕、代点击。核心能力，不授权则无法操作手机。")
@@ -158,7 +146,6 @@ fun AboutScreen(onBack: () -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
 
-        // —— 五、已知边界 ——
         SectionTitle("五、已知边界（如实说明）")
         BodyCard {
             Bullet("强制停止应用需要 root", "未 root 设备上系统会拒绝，这不是 bug。")
@@ -169,7 +156,6 @@ fun AboutScreen(onBack: () -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
 
-        // —— 六、技术信息 ——
         SectionTitle("六、技术信息")
         BodyCard {
             TechLine("界面", "Jetpack Compose + Material 3")
@@ -190,7 +176,6 @@ fun AboutScreen(onBack: () -> Unit) {
     }
 }
 
-// ---------------- 内部组件 ----------------
 
 @Composable
 private fun IntroCard() {
@@ -241,7 +226,6 @@ private fun Paragraph(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium)
 }
 
-/** 小标题 + 说明的组合条目。 */
 @Composable
 private fun Bullet(title: String, desc: String) {
     Row(Modifier.fillMaxWidth()) {

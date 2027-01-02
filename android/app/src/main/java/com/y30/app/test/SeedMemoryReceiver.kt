@@ -13,32 +13,15 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import java.io.File
 
-/**
- * 向量记忆的批量填充入口（测试/导入用）。
- *
- * 两条数据源，按优先级：
- * 1. **外部导入文件**（优先）：`{外部私有目录}/y30-import/memories.json`
- *    由 `adb push` 放进 `/sdcard/Android/data/com.y30.app/files/y30-import/memories.json`，
- *    格式 `[{"content":"...","type":0,"importance":0.9}, ...]`。
- *    这是「把离线提炼好的真实记忆灌进手机」的正式通道，见 scripts/y30_memory/。
- * 2. 内置种子 [SeedMemories]：外部文件不存在时的压力测试数据。
- *
- * 触发：`adb shell am broadcast -a com.y30.app.SEED_MEMORY`
- *
- * 说明：不用 goAsync（其 10s 限制撑不住批量嵌入），onReceive 立即起后台协程，
- * 完成后在「日志管理」里记一条汇总。
- */
 class SeedMemoryReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION = "com.y30.app.SEED_MEMORY"
 
-        /** 外部导入文件相对外部私有目录的路径。 */
         const val IMPORT_REL = "y30-import/memories.json"
 
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        /** 读取外部导入文件；不存在或解析失败返回 null。 */
         fun readImportFile(ctx: Context): List<Triple<String, Int, Float>>? {
             val f = File(ctx.getExternalFilesDir(null), IMPORT_REL)
             if (!f.exists()) return null

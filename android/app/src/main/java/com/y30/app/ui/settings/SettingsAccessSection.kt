@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import com.y30.app.net.ApiSettings
 import com.y30.app.net.Llm
 
-/** 由 SettingsScreen.kt 拆分而来（设置归位）。页面级函数请保持 internal，供路由调用。 */
 
 @Composable
 internal fun ApiDetail(onBack: () -> Unit, vm: SettingsViewModel) {
@@ -54,7 +53,6 @@ internal fun ApiDetail(onBack: () -> Unit, vm: SettingsViewModel) {
     var model by remember { mutableStateOf(saved.model) }
     var enabled by rememberSaveable { mutableStateOf(saved.enabled) }
     var showKey by rememberSaveable { mutableStateOf(false) }
-    // 图片识别模型：与主聊天模型分开的独立一组字段
     var vBase by remember { mutableStateOf(saved.visionBaseUrl) }
     var vKey by remember { mutableStateOf(saved.visionApiKey) }
     var vModel by remember { mutableStateOf(saved.visionModel) }
@@ -65,7 +63,6 @@ internal fun ApiDetail(onBack: () -> Unit, vm: SettingsViewModel) {
 
     val configured = Llm.current().isConfigured
 
-    // 两处按钮都保存「整份配置」，不会互相覆盖掉对方刚填的内容
     fun persist() = vm.saveApi(
         ApiSettings(base, key, model, enabled, vBase, vKey, vModel, vEnabled, mEnabled)
     )
@@ -137,7 +134,6 @@ internal fun ApiDetail(onBack: () -> Unit, vm: SettingsViewModel) {
         }
         Spacer(Modifier.height(16.dp))
 
-        // —— 图片识别模型（与主模型独立）——
         Text("图片识别模型", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
@@ -224,7 +220,6 @@ internal fun ApiDetail(onBack: () -> Unit, vm: SettingsViewModel) {
         }
         Spacer(Modifier.height(16.dp))
 
-        // —— 各用途模型（预留，留空 = 跟随主聊天模型）——
         Text("各用途模型（可选）", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
@@ -292,8 +287,6 @@ internal fun TtsDetail(onBack: () -> Unit, vm: SettingsViewModel) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        // 「单轮语音输出概率」是发送策略而非合成参数，已移到「参数调整 → 发消息行为」。
-        // Kuki(Genie 服务端) 可选音源
         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

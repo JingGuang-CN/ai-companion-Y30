@@ -16,7 +16,6 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         ndk {
-            // 仅保留移动端 ABI，精简包体
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
@@ -24,6 +23,7 @@ android {
     sourceSets {
         getByName("main").apply {
             assets.srcDirs("src/main/assets")
+            java.srcDir("../shared/vmem/src/main/kotlin")
         }
     }
 
@@ -34,7 +34,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // 内部工具包，release 暂用 debug 签名避免 keystore 门槛
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -52,7 +51,6 @@ android {
         aidl = true
     }
 
-    // onnx 模型在 assets 中，禁止压缩以便运行时直接 mmap
     androidResources {
         noCompress += "onnx"
     }
@@ -62,7 +60,6 @@ android {
             useLegacyPackaging = true
         }
         resources.excludes += "META-INF/**"
-        // onnxruntime-android 与 TTS 无关：本包无 sherpa，无需冲突处理
     }
 }
 
@@ -81,10 +78,8 @@ dependencies {
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
 
-    // tokenizer.json（BERT 词表）的 JSON 解析
     implementation(libs.kotlinx.serialization.json)
 
-    // 本地向量化推理引擎
     implementation(libs.onnxruntime.android)
 
     debugImplementation(libs.compose.ui.tooling)

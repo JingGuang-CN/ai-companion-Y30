@@ -62,13 +62,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
-/**
- * 聊天 ViewModel。
- *
- * - 消息流直接订阅 Room（真实持久化，重启仍在）。
- * - 所有协程都在 [viewModelScope] 中，随 ViewModel 销毁自动取消，避免内存泄漏。
- * - AI 回复通过对 [Llm.current] 的调用产生；本期为未配置占位实现。
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -79,9 +72,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private val memStore = MemoryStore(app)
 
-    // ── 多对话状态 ───────────────────────────────────────────────
-    // currentId 持久化在 SharedPreferences：冷启动回到上次那个对话，
-    // 常驻心跳服务与电话引擎也读同一个 key，保证主动消息落在用户正在看的会话里。
     private val _currentId = MutableStateFlow(ConversationPrefs.currentId(app))
     val currentId: StateFlow<String> = _currentId.asStateFlow()
 
@@ -92,12 +82,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         list.find { it.id == id }?.title ?: "主对话"
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "主对话")
 
-    /** 切换会话即换数据源：每个对话只看到自己的时间线。 */
     val messages: StateFlow<List<Message>> = _currentId
         .flatMapLatest { cid -> dao.observeByConversation(cid) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    // 按会话各自记账：A 对话还在等回复时，切到 B 仍可正常发消息（真正互不打搅）。
     private val _sendingIds = MutableStateFlow<Set<String>>(emptySet())
     val isSending: StateFlow<Boolean> = combine(_sendingIds, _currentId) { set, id -> set.contains(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
@@ -108,18 +96,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
     private suspend fun touch(cid: String) = convDao.touch(cid, System.currentTimeMillis())
 
-    // ── 待发送图片（多选暂存）─────────────────────────────────────
-    // 旧版选中即发：用户没机会补文字，也没机会多选。现在选中后只把图复制进私有目录暂存，
-    // 输入框里的草稿原样保留；点发送时才连同文字一起成为一条消息。
     private val _stagedImages = MutableStateFlow<List<String>>(emptyList())
     val stagedImages: StateFlow<List<String>> = _stagedImages.asStateFlow()
 
-    /** 仍被消息引用（或正在待发区）的图片，淘汰旧图时不能碰。只能在 IO 线程调用。 */
     private fun protectedImagePaths(): Set<String> = runCatching {
         (dao.getAllSync().flatMap { it.allImagePaths() } + _stagedImages.value).toSet()
     }.getOrDefault(_stagedImages.value.toSet())
 
-    /** 选择结果先落盘：Photo Picker 给的 URI 读取权限可能随 Activity 销毁而失效，不能一直捏在手里。 */
     fun stageImages(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
@@ -131,14 +114,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 从待发区移除一张（文件一并回收）。 */
     fun removeStagedImage(path: String) {
         if (path !in _stagedImages.value) return
         _stagedImages.value = _stagedImages.value - path
         viewModelScope.launch(Dispatchers.IO) { ImageStore.deleteImage(path) }
     }
 
-    /** 切对话 / 页面销毁时丢弃暂存，避免把 A 对话的图带到 B，或留下孤儿文件。 */
     private fun clearStaged() {
         val old = _stagedImages.value
         _stagedImages.value = emptyList()
@@ -151,10 +132,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         super.onCleared()
     }
 
-    // ── 生成中的停止 / 暂停 ────────────────────────────────────────
-    // 旧版 viewModelScope.launch 不保存 Job，且 HttpURLConnection 的 readLine() 是阻塞读，
-    // 协程取消信号进不去 —— 这就是「按了停止 AI 还在继续」的根因。
-    // 现在每轮生成都持有 Job + GenerationHandle：停止直接 disconnect 读流。
     private data class ActiveGeneration(val job: Job, val control: GenerationHandle)
     private val activeGenerations = java.util.concurrent.ConcurrentHashMap<String, ActiveGeneration>()
 
@@ -162,7 +139,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     val isPaused: StateFlow<Boolean> = combine(_pausedIds, _currentId) { set, id -> set.contains(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    /** 启动一轮受控生成，并按 cid 记账（切到别的对话不影响本轮停止/暂停）。 */
     private fun startGeneration(cid: String, body: suspend (GenerationHandle) -> Unit) {
         val control = GenerationHandle()
         val job = viewModelScope.launch { body(control) }
@@ -171,12 +147,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             if (activeGenerations[cid]?.job === job) {
                 activeGenerations.remove(cid)
                 _pausedIds.value = _pausedIds.value - cid
-                markSending(cid, false)   // 兜底：异常/取消路径也必须解锁输入
+                markSending(cid, false)
             }
         }
     }
 
-    /** 停止：断开当前连接 + 取消协程。已生成但未落库的半截内容一律丢弃。 */
     fun stopGenerating() {
         val cid = currentId.value
         val g = activeGenerations[cid] ?: return
@@ -187,7 +162,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         markSending(cid, false)
     }
 
-    /** 暂停：冻结后续解析与工具轮次，socket 仍持续排空以免误判超时。 */
     fun pauseGenerating() {
         val cid = currentId.value
         activeGenerations[cid]?.control?.pause() ?: return
@@ -195,7 +169,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         DebugLogger.log(DebugLevel.INFO, "CHAT", "用户暂停生成 · 会话$cid")
     }
 
-    /** 继续：把暂停期间缓存的数据按顺序补回。 */
     fun resumeGenerating() {
         val cid = currentId.value
         activeGenerations[cid]?.control?.resume() ?: return
@@ -205,26 +178,18 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private val engine = HeartbeatEngine(getApplication())
 
-    /** 角色黑盒状态引擎（单例持有，L3 通道与 K/M 折算都走它）。 */
     private val character = CharacterHolder.get(getApplication())
 
     init {
-        // 心跳循环已迁到常驻前台服务（domain/heartbeat/HeartbeatRunner），
-        // 不再挂在界面 ViewModel 上 —— 否则退后台/界面被回收时循环停转，主动消息与通知都会断。
-        character.openBox = character.openBoxPref // 开盒态从持久化恢复
-        // 用进程级作用域初始化（内部幂等）：引擎是应用级单例，不该让「读库恢复 26 变量」
-        // 这一步随 ViewModel 被回收而取消 —— 取消后 initialized 已置位，状态会永久停在默认值。
+        character.openBox = character.openBoxPref
         CharacterHolder.ensureInitialized(getApplication())
         viewModelScope.launch {
-            // 兜底：异常升级/外部改库导致主对话缺失时补回来；当前 id 指向已删会话则回主对话。
             if (convDao.getById(ConversationPrefs.DEFAULT_ID) == null) {
                 runCatching {
                     convDao.insert(Conversation(id = ConversationPrefs.DEFAULT_ID, title = "主对话"))
                 }
             }
             if (convDao.getById(_currentId.value) == null) selectConversation(ConversationPrefs.DEFAULT_ID)
-            // 通知点开的对话（P3：心跳会给任意对话发消息）。
-            // 冷启动时 Activity 先于 ViewModel 创建，所以先取一次 pending，再订阅运行中的请求。
             ConversationRouter.consumePending().takeIf { it.isNotBlank() }?.let { cid ->
                 if (convDao.getById(cid) != null) selectConversation(cid)
             }
@@ -234,25 +199,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ── 抽屉里的会话操作 ──────────────────────────────────────────
     fun selectConversation(id: String) {
         if (id == _currentId.value) return
-        clearStaged()   // 待发的图属于旧对话，切走就丢掉
+        clearStaged()
         val from = _currentId.value
-        // 先结算旧对话（SHA-256 + 数值落档）再切 id、载入新对话的独立数值。
-        // 顺序不能反：否则新对话的数值会被记到旧对话头上。
         ConversationScope.onSwitch(getApplication(), from, id)
         _currentId.value = id
         ConversationPrefs.setCurrentId(getApplication(), id)
     }
 
-    /**
-     * 新建对话。
-     *
-     * v2：**创建即写满档案**（默认「普通对话」预设）。这是「每个对话都有自己的参数记录」
-     * 唯一能保证的地方 —— 旧实现只往 Room 插一行标题，档案要等你手动进档案页点保存才出现，
-     * 于是所有新对话都在悄悄继承全局，改来改去互相牵连。
-     */
     fun newConversation(preset: String = ProfileV2.PRESET_COMPANION) = viewModelScope.launch {
         val now = System.currentTimeMillis()
         val id = ConversationPrefs.newId()
@@ -260,8 +215,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             Conversation(id = id, title = ConversationPrefs.NEW_TITLE, createdAt = now, updatedAt = now)
         )
         selectConversation(id)
-        // 必须在切完 current_id 之后再写：预设里的参数快照取自全局层，
-        // 但情感/记忆/心跳开关的读写都按当前对话走，顺序反了会写到旧对话上。
         ProfileV2.applyPreset(getApplication(), id, preset)
     }
 
@@ -271,7 +224,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { convDao.rename(id, t, System.currentTimeMillis()) }
     }
 
-    /** 主对话不可删除（只能清空），因为历史消息与心跳/通话都挂在它上面。 */
     fun deleteConversation(id: String) {
         if (id == ConversationPrefs.DEFAULT_ID) return
         viewModelScope.launch {
@@ -279,15 +231,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             dao.clearByConversation(id)
             convDao.deleteById(id)
             if (_currentId.value == id) selectConversation(ConversationPrefs.DEFAULT_ID)
-            // onSwitch 可能刚为这个已删对话重建了档案，最后清掉孤儿记录
             ConversationProfile.delete(getApplication(), id)
         }
     }
 
-    /**
-     * 只清空指定对话的聊天记录（含图片/语音文件），**保留对话本身和它的档案设置**。
-     * 侧边栏 ⋮ → 「清空聊天记录」走这里；主对话不能删，所以清空只能走这条路。
-     */
     fun clearConversation(id: String) {
         viewModelScope.launch {
             dropMessages(id)
@@ -296,18 +243,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 只清空当前对话，其它会话不受影响。 */
     fun clearCurrentConversation() = clearConversation(_currentId.value)
 
     private suspend fun dropMessages(cid: String) {
         dao.getByConversation(cid).forEach {
-            // 一条消息可能挂多张图：逐张回收，不能只删旧版的首图字段。
             it.allImagePaths().forEach { p -> ImageStore.deleteImage(p) }
             it.audioPath?.let { p -> AudioStore.deleteAudio(p) }
         }
     }
 
-    /** 新对话的第一条消息自动取个标题，省得抽屉里全是「新对话」。 */
     private suspend fun maybeAutoTitle(cid: String, text: String) {
         val c = convDao.getById(cid) ?: return
         if (c.title != ConversationPrefs.NEW_TITLE) return
@@ -316,29 +260,22 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (title.isNotBlank()) convDao.rename(cid, title, System.currentTimeMillis())
     }
 
-    /**
-     * 统一发送入口：文字与图片可以任意组合（0~N 张图 + 0/1 段文字），整合成**一条**消息、
-     * 只触发**一次** AI 回复。两者都空则不发。
-     */
     fun sendDraft(raw: String) {
         val text = raw.trim()
         val cid = currentId.value
         val paths = _stagedImages.value
         if ((text.isEmpty() && paths.isEmpty()) || isBusy(cid)) return
-        _stagedImages.value = emptyList()   // 先摘掉，防连点重复发送
+        _stagedImages.value = emptyList()
         engine.onUserMessage(cid, if (paths.isEmpty()) "用户发文字" else "用户发图文")
         DebugLogger.log(DebugLevel.INFO, "CHAT", "用户发送(${text.length}字 / ${paths.size}图) · 会话$cid")
         startGeneration(cid) { control ->
             character.onUserInput()
-            // cid 在发出这一刻固定：中途切到别的对话，回复仍写回原会话，绝不串台。
             sendMessage(paths, text, cid, control)
         }
     }
 
-    /** 兼容纯文字调用点。 */
     fun sendText(raw: String) = sendDraft(raw)
 
-    /** 兼容单图直发调用点：复制后走同一条发送链。 */
     fun sendImage(uri: Uri) {
         val cid = currentId.value
         if (isBusy(cid)) return
@@ -358,13 +295,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         cid: String,
         control: GenerationHandle
     ) {
-        // 1) 发号：编号按对话持久递增，删图不回收，AI 引用的「图 #N」永远指向同一张
         val all = dao.getByConversation(cid)
         val firstNo = ImageSeq.next(getApplication(), cid, paths.size, ImageSeq.currentMax(all))
         var refs = paths.mapIndexed { i, p -> ImageRef(firstNo + i, p) }
 
-        // 2) 立刻落库让时间线先出现。text 只放用户自己打的字；
-        //    图片的编号/路径/速览/复查结论都进 imageRefs，不再霸占 text。
         val id = dao.insert(
             Message(
                 role = "user",
@@ -376,14 +310,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         )
         touch(cid)
         maybeAutoTitle(cid, text.ifBlank { "图片消息" })
-        // F3 只用这一条消息独立判断日型；纯图片没有文字可判，直接跳过。
         if (text.isNotBlank()) maybeRunF3(text)
 
-        // 3) 首看速览：视觉模型通道。直通模式（主模型多模态）下跳过——
-        //    模型当场看图作答，图注由 <cap> 解析回填（见 respond），不再烧视觉额度。
         if (refs.isNotEmpty() && !ApiConfig.load(getApplication()).mainMultimodal()) {
             if (ApiConfig.load(getApplication()).visionUsable()) {
-                // 3 张一批并发：9 张图串行会等太久，一次全发又容易打满连接。
                 for (batch in refs.chunked(3)) {
                     val answers = coroutineScope {
                         batch.map { r ->
@@ -404,7 +334,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             )
                         }
                     }
-                    // 逐批落盘：中途进程被杀，已完成的速览不会全丢。
                     dao.updateImageRefs(id, ImageRefs.encode(refs))
                 }
             } else {
@@ -417,17 +346,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         respond(cid, control)
     }
 
-    /**
-     * F3 日型判定（每轮独立、上下文仅本轮，≤2048 token）。
-     *
-     * 为什么放在这里：F3 判断的是「用户刚说的话里有没有提到放假/调休」，与 AI 怎么回无关；
-     * 先判完再让主模型回复，日型当天立刻生效，心跳随后就能用上。
-     * 失败一律静默（F3 是增强，不是必需），不写任何日型覆盖。
-     */
     private suspend fun maybeRunF3(userText: String) {
         val app = getApplication<Application>()
         if (!com.y30.app.domain.heartbeat.F3Prefs.enabled(app)) return
-        // F3 唯一用途是给心跳判日型；本对话关了主动消息（codex 预设），每轮再花一次 API 纯浪费。
         if (!ProfileV2.proactive(app, ConversationPrefs.currentId(app))) return
         if (userText.isBlank()) return
         try {
@@ -446,8 +367,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 剥离模型自产的"推理/思考"包裹标签：<thinking>/<reasoning>/<思考>/<天p> 等成对闭合标签。
-     * 体系只定义 <tts> 一个标签；其它一律视为模型思考过程，剔除避免渗入展示/语音。不区分大小写。 */
     private fun stripReasoning(s: String): String {
         var r = s
         for (t in REASONING_TAGS) {
@@ -456,11 +375,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         return r.trim()
     }
 
-    /**
-     * 取出正文里被包裹标签包住的思考内容（某些模型/中转不返回 reasoning_content，
-     * 直接把思考写在 `<think>…</think>` 里）。旧实现 stripReasoning 把这些剥掉就丢了，
-     * 现在改存进 thought，聊天页仍能「展开思考」。
-     */
     private fun inlineReasoning(s: String): String {
         val parts = ArrayList<String>()
         for (t in REASONING_TAGS) {
@@ -482,21 +396,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /**
-     * 让模型基于最近若干条对话生成本轮回复并落库（条数可在 设置 → 参数调整 修改，默认 20）。
-     * 调用点已就绪：未来把真实 LlmClient 注入 Llm.set() 后这里无需改动。
-     *
-     * 记忆：每轮把高相关记忆(Sim≥0.55)注入最近一条用户消息；回复里的 %W^...^W% 意图刻录写入记忆。
-     */
     private suspend fun respond(cid: String, control: GenerationHandle? = null) {
-        // 只取当前会话的历史（旧→新）；别的对话不会渗进来。
-        // 图片消息发给模型的是「用户原话 + 每张图的编号/速览/复查结论」，不是旧版那种
-        // 把识别简介写死在 text 里、用户自己打的字反而被覆盖的形态。
         val allMessages = dao.getByConversation(cid)
-        // 图片直通：多模态开关开启时，带图用户消息按活跃窗口决定「内联原图」还是「撤场占位」。
-        // 逐张判定（同一条消息可能一部分内联、一部分已撤）；窗口规则见 ImageWindow（3 轮）。
-        // 注意：TokenScheduler 的 token 估算按文本算，不含图片本体——发图当轮的上下文
-        // 实际占用会比估算大一截，仪表盘的 prompt_tokens 是准确值。
         val multimodal = ApiConfig.load(getApplication()).mainMultimodal()
         val userTotal = allMessages.count { it.isUser }
         val lastUserId = allMessages.lastOrNull { it.isUser }?.id

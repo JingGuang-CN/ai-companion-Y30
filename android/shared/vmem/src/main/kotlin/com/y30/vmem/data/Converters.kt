@@ -4,7 +4,6 @@ import androidx.room.TypeConverter
 import java.nio.ByteBuffer
 import java.nio.FloatBuffer
 
-/** FloatArray(512) ↔ Blob 的 Room 转换器。 */
 class Converters {
 
     @TypeConverter

@@ -6,10 +6,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// 用户指定：标题、按钮文字、标签页使用 M3 Expressive 的 emphasized 字体样式（更粗字重）。
-// 首选字体为 Roboto Serif；由于 GitHub / Google Fonts 被墙暂时拉不到字体文件，
-// 目前先用系统衬线（Noto Serif）占位。拿到 Roboto Serif 的 ttf 后，
-// 放入 res/font 并改回 FontFamily(R.font.xxx) 即可即时切换（视觉与加粗逻辑不变）。
 val RobotoSerif = FontFamily.Serif
 
 val Y30Typography = Typography(

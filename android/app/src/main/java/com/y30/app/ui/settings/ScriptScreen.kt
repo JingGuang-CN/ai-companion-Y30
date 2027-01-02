@@ -44,12 +44,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * 常驻脚本管理页。
- *
- * 这里只做「查看 / 启停 / 删除 / 日志」，不提供脚本编辑器 —— 脚本内容由 AI
- * 在对话里自己写（write_script），用户想改逻辑也直接跟 AI 说，让它 update_script。
- */
 @Composable
 fun ScriptDetail(onBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -125,7 +119,6 @@ fun ScriptDetail(onBack: () -> Unit) {
                     onToggle = { on ->
                         scope.launch(Dispatchers.IO) {
                             dao.setEnabled(s.id, on, System.currentTimeMillis())
-                            // 重新启用 = 从头再跑：清掉已触发标记与私有 KV。
                             if (on) {
                                 dao.resetTrigger(s.id, System.currentTimeMillis())
                                 dao.stateClear("${s.id}:%")

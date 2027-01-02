@@ -1,1 +1,1 @@
-# 保留 — 本期 release 不开启混淆，规则留空
+# Release minification is disabled; no additional rules are required.

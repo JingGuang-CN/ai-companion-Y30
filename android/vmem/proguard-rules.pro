@@ -1,1 +1,1 @@
-# vmem 内部工具包，未开启混淆；保留默认即可
+# Release minification is disabled; no additional rules are required.

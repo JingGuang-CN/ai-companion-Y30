@@ -14,12 +14,6 @@ import io.noties.markwon.ext.strikethrough.StrikethroughPlugin
 import io.noties.markwon.ext.tables.TablePlugin
 import io.noties.markwon.ext.tables.TableTheme
 
-/**
- * 用 Markwon 渲染 AI 生成的 Markdown（标题 / 加粗 / 代码块 / 表格，表格带边框与表头底色）。
- *
- * 采用官方主流 Markdown 引擎，经 AndroidView 承接；每次 text 变化时重渲染。
- * 注意：气泡宽度有限，超宽表格会整体换行或截断（不横向滚动）。
- */
 @Composable
 fun MarkdownText(text: String, color: Color, fontSize: TextUnit) {
     val context = LocalContext.current

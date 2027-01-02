@@ -13,10 +13,6 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.y30.app.service.Y30AccessibilityService
 
-/**
- * 高权限桥接的授权状态查询。仅用于在「设置 → 辅助·权限」页如实展示，
- * 不做授权动作——三类能力都需用户在系统内手动授予，应用无权自行开启。
- */
 object Perms {
 
     fun accessibilityEnabled(context: Context): Boolean {
@@ -37,21 +33,17 @@ object Perms {
 
     fun allFilesGranted(context: Context): Boolean = Environment.isExternalStorageManager()
 
-    /** 麦克风（运行时权限，Android 6+）。 */
     fun hasRecordAudio(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
 
-    /** 通知是否已开启。Android 13+ 需运行时申请 POST_NOTIFICATIONS；低版本由系统默认授予。 */
     fun notificationsEnabled(context: Context): Boolean =
         context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
 
-    /** 是否已加入电池优化白名单（心跳续命前提）。 */
     fun ignoringBatteryOptimizations(context: Context): Boolean =
         context.getSystemService(PowerManager::class.java)
             .isIgnoringBatteryOptimizations(context.packageName)
 
-    /** 是否检测到 root（su 可用）。只测一次并缓存，避免每次弹窗/开销。 */
     private var rootChecked = false
     private var rootHas = false
     @Synchronized
@@ -67,11 +59,9 @@ object Perms {
         return rootHas
     }
 
-    /** 通用运行时权限是否已授予。 */
     fun hasPermission(context: Context, permission: String): Boolean =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
-    /** 使用情况访问权限（可统计/读取应用使用记录）。Android 9+ 需在系统页手动开启。 */
     fun usageAccessGranted(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < 29) return true
         return runCatching {
@@ -84,15 +74,10 @@ object Perms {
         }.getOrDefault(false)
     }
 
-    /** 修改系统设置（WRITE_SETTINGS，需在系统页手动开启）。 */
     fun writeSettingsGranted(context: Context): Boolean = runCatching {
         Settings.System.canWrite(context)
     }.getOrDefault(false)
 
-    /**
-     * 通知使用权（"谁来找我了"的消息监听前提）。
-     * 用 NotificationManager.isNotificationListenerAccessGranted 查询——系统唯一可靠的判断方式。
-     */
     fun notifListenerGranted(context: Context): Boolean = runCatching {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.isNotificationListenerAccessGranted(
@@ -100,10 +85,6 @@ object Perms {
         )
     }.getOrDefault(false)
 
-    /**
-     * 待申请的"普通权限"（数据类，AI 可读取）清单，剔除已授予者。
-     * 存储类按 API 分流：Android 13+ 用媒体分桶，低版本用 READ/WRITE_EXTERNAL_STORAGE。
-     */
     fun requestableDangerous(context: Context): List<String> {
         val list = linkedSetOf(
             Manifest.permission.READ_CONTACTS,
@@ -128,10 +109,8 @@ object Perms {
         return list.filter { !hasPermission(context, it) }
     }
 
-    /** 尚未授予的"普通权限"数量（用于一键申请展示）。 */
     fun dangerousMissing(context: Context): Int = requestableDangerous(context).size
 
-    /** 权限常量 → 中文短标签（权限页逐项展示用）。 */
     fun labelOf(permission: String): String = when (permission) {
         Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS -> "通讯录"
         Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR -> "日历"

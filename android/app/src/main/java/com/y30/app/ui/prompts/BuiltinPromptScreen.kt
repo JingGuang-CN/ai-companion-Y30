@@ -31,15 +31,8 @@ import androidx.compose.ui.unit.dp
 import com.y30.app.data.BuiltinPromptEntry
 import com.y30.app.data.BuiltinPrompts
 
-/**
- * 「设置 → 提示词 → 内置提示词」列表。
- *
- * 与「自撰提示词」并列的一页：把改造前写死在 Kotlin 里的全部提示词摊开，
- * 每条都可以改写正文、单独关闭、恢复默认；保存后下一条消息立即生效，不需要重启 App。
- */
 @Composable
 fun BuiltinPromptList() {
-    // SharedPreferences 不是 Flow，改完用这个计数器驱动界面重读一次。
     var revision by remember { mutableStateOf(0) }
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<BuiltinPromptEntry?>(null) }

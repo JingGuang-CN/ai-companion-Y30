@@ -30,24 +30,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * 工具的装载与执行器。
- * - 持有全部 [Y30Tool]，向模型层提供 function schema 与系统提示词片段；
- * - [execute] 解析模型下发的调用并执行，把“输入/输出”入库（供「调用审查」页查看）。
- *
- * 工具分三大类：
- * 1. 终端/安卓命令（shell）：未 root 时以应用身份运行；检测到 `su` 会尝试提权。
- * 2. 读取屏幕（read_screen）：依赖无障碍服务，返回当前窗口可读文本。
- * 3. UI 操作（ui_action）：依赖无障碍服务，代为点击/输入/返回/滑动。
- *
- * 安全边界：本机未 root 时命令以应用自身身份运行；无障碍类能力需用户在系统内显式开启、
- * 并可随时关闭。执行过程统一设超时与输出上限，避免失控。
- */
 class ToolRunner(private val context: Context) {
 
     private val dao = Y30Database.get(context).toolCallDao()
 
-    /** 日记写入通道：AI 调用 write_diary 时把内容存进「日记」页（用户可查看/编辑/删除）。 */
     private val diaryDao = Y30Database.get(context).diaryDao()
 
     companion object {
@@ -55,23 +41,17 @@ class ToolRunner(private val context: Context) {
         const val ANDROID_NAME = "run_android"
         const val READ_SCREEN_NAME = "read_screen"
         const val UI_ACTION_NAME = "ui_action"
-        // 数据工具：AI 读取用户已授权的本地数据
         const val GET_CONTACTS = "get_contacts"
         const val GET_CALENDAR = "get_calendar"
         const val GET_SMS = "get_sms"
         const val GET_CALL_LOG = "get_call_log"
         const val GET_APPS = "get_apps"
-        // 联网工具：AI 查询实时天气
         const val GET_WEATHER = "get_weather"
-        // 写入工具：AI 写日记
         const val WRITE_DIARY = "write_diary"
-        // 应用控制：查表启动（对齐 Operit 的"程序查表"，而不是让模型猜 am start 命令）
         const val SEARCH_APPS = "search_apps"
         const val LAUNCH_APP = "launch_app"
         const val STOP_APP = "stop_app"
-        // 禁用/冻结与恢复应用：复用 launch_app 的查表，执行走 Shizuku 的 pm disable-user / pm enable
         const val DISABLE_APP = "disable_app"
-        // 以 shell(uid 2000) 身份执行任意命令：Shizuku 通道（不做命令过滤）
         const val SHIZUKU_SHELL = "shizuku_shell"
         const val WRITE_SCRIPT = "write_script"
         const val READ_SCRIPT = "read_script"
@@ -83,14 +63,11 @@ class ToolRunner(private val context: Context) {
         const val STOP_ALL_SCRIPTS = "stop_all_scripts"
         const val WAIT_FOR_APP = "wait_for_app"
         const val FOREGROUND_APP = "foreground_app"
-        // 文件工具：显式文件 API，避免 shell 注入与误删
         const val READ_FILE = "read_file"
         const val WRITE_FILE = "write_file"
         const val DELETE_FILE = "delete_file"
-        // 「谁来找我了」：通知监听捕获的他人消息
         const val READ_NOTIFICATIONS = "read_notifications"
         const val SEARCH_NOTIFICATIONS = "search_notifications"
-        // 图片：按编号查索引 / 带主 AI 自写的识别指令重看原图
         const val LIST_IMAGES = "list_images"
         const val INSPECT_IMAGE = "inspect_image"
         const val VIEW_IMAGE = "view_image"
@@ -99,11 +76,9 @@ class ToolRunner(private val context: Context) {
         @Volatile private var hasSu = false
     }
 
-    /** 单条命令执行超时（毫秒）：来自「设置 → 参数调整」，默认 15 秒。 */
     private fun cmdTimeoutMs(): Long =
         Y30Params.int(context, Y30Params.CMD_TIMEOUT_SEC) * 1000L
 
-    /** 单次工具输出上限（字符）：来自「设置 → 参数调整」，默认 8000 字。 */
     private fun maxOut(): Int =
         Y30Params.int(context, Y30Params.TOOL_OUTPUT_CHARS)
 
@@ -148,7 +123,6 @@ class ToolRunner(private val context: Context) {
             ),
             required = listOf("action")
         ),
-        // —— 数据工具：读用户已授权数据。未授权会返回提示，不报错 ——
         Y30Tool(
             name = GET_CONTACTS,
             displayName = "读取通讯录",
@@ -179,14 +153,12 @@ class ToolRunner(private val context: Context) {
             description = "读取用户最近的通话记录（对方、类型、时长）。需要用户已授权「通话记录」权限。",
             params = emptyList()
         ),
-        // —— 联网工具：查实时天气。
         Y30Tool(
             name = GET_WEATHER,
             displayName = "查询天气",
             description = "查询某个城市（需传城市中文名，如「北京」）的实时天气与温度。不需要任何权限，走联网天气服务。",
             params = listOf("city" to "城市中文名，例如：北京、广州、上海。必填。")
         ),
-        // —— 写入工具：写日记（唯一会“留下东西”的工具，用户可在「日记」页看到并修改）——
         Y30Tool(
             name = WRITE_DIARY,
             displayName = "写日记",
@@ -199,7 +171,6 @@ class ToolRunner(private val context: Context) {
             ),
             required = listOf("title", "content")
         ),
-        // —— 应用控制：口语名 → 包名的查表启动。用户说“打开微信”时优先用这些，不要手拼 am start ——
         Y30Tool(
             name = SEARCH_APPS,
             displayName = "搜索应用",
@@ -273,7 +244,6 @@ class ToolRunner(private val context: Context) {
             description = "查询当前屏幕最前面是哪个应用（包名 + 应用名），用于判断操作进行到哪一步。",
             params = emptyList()
         ),
-        // —— 文件工具：显式读写删，避免 shell 注入与误删 ——
         Y30Tool(
             name = READ_FILE,
             displayName = "读取文件",
@@ -304,7 +274,6 @@ class ToolRunner(private val context: Context) {
             params = listOf("path" to "要删除的文件/目录路径，例如：/sdcard/Download/old.txt"),
             required = listOf("path")
         ),
-        // —— 「谁来找我了」：数据库里别人发来的消息（通知监听捕获） ——
         Y30Tool(
             name = READ_NOTIFICATIONS,
             displayName = "查看谁找我了",
@@ -425,11 +394,6 @@ class ToolRunner(private val context: Context) {
         )
     )
 
-    /**
-     * 对模型暴露的工具集。
-     * 图片直通（主模型多模态）开启时：inspect_image（借道视觉模型复查）换成 view_image
-     * （直接调取原图内联），两套机制按开关二选一，不同时注册让模型犯选择困难。
-     */
     val tools: List<Y30Tool> get() {
         return if (com.y30.app.net.ApiConfig.load(context).mainMultimodal()) {
             tools0.filter { it.name != INSPECT_IMAGE } + listOf(viewImageTool())
@@ -438,7 +402,6 @@ class ToolRunner(private val context: Context) {
         }
     }
 
-    /** view_image 工具定义：只在直通模式注册。 */
     private fun viewImageTool() = Y30Tool(
         name = VIEW_IMAGE,
         displayName = "调取图片",
@@ -448,7 +411,6 @@ class ToolRunner(private val context: Context) {
         params = listOf("no" to "图片编号（整数，来自图片索引，如 7）")
     )
 
-    /** 按编号找原图路径（不做调取记账，仅供请求层内联图片用）；找不到返回 null。 */
     suspend fun imagePathByNo(no: Int): String? {
         if (no <= 0) return null
         val cid = ConversationPrefs.currentId(context)
@@ -458,35 +420,18 @@ class ToolRunner(private val context: Context) {
         return ref.path.takeIf { java.io.File(it).exists() }
     }
 
-    /**
-     * 供模型层注入 system prompt 的会话系统消息，含当前日期。文案可在「设置 → 提示词 → 内置提示词 → 工具层」改写。
-     *
-     * 注意：这里只给「日期」（天粒度），**不给到分钟**。
-     * 这条 system 位于请求最前面，DeepSeek/OpenAI 的上下文缓存按「前缀字节」匹配：
-     * 以前传 `yyyy-MM-dd HH:mm`，每分钟前缀就变一次，导致整条 system + 工具 schema + 全部历史
-     * 每轮都未命中缓存（未命中缓存 token 异常放大）。改成天粒度后，同一天内前缀稳定；
-     * 精确的「当前时间」由调用方追加在最后一条 user 消息末尾（尾部变动不影响前缀缓存）。
-     */
     fun buildSystemMessage(): String {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
         return BuiltinPrompts.render("tool.system_prefix", "now" to today) +
             BuiltinPrompts.text("tool.system_hint") +
-            // 只注入「能力字典」，不注入任何示例脚本：脚本内容由模型自己写。
             BuiltinPrompts.text("script.api_reference")
     }
 
-    /** 所有工具的 OpenAI function schema 列表。 */
     fun functionSchemas(): List<kotlinx.serialization.json.JsonObject> = tools.map { it.functionSchema() }
 
-    /**
-     * 执行一次工具调用。无论成功失败都会记录到 tool_calls，便于「调用审查」页审计。
-     * [cid] 供图片工具定位对话（直通模式的调取记账按对话隔离）；缺省回落当前对话。
-     */
     suspend fun execute(toolName: String, argumentsJson: String, cid: String = ""): String {
         val tool = tools.find { it.name == toolName }
         val input = argumentsJson.take(maxOut())
-        // 按对话的应用内权限白名单（不是 Android 系统授权状态）：未设置 = 全部放行。
-        // 白名单是「工具名」粒度，脚本另有 enabled_ids 名单，两者互相独立。
         if (!ProfileOverrides.permAllowed(context, toolName)) {
             return "（当前对话未授权调用工具：$toolName）"
         }
@@ -497,7 +442,6 @@ class ToolRunner(private val context: Context) {
                     if (cmd.isBlank()) "（没有收到命令参数）" else runCommand(cmd)
                 }
                 READ_SCREEN_NAME -> {
-                    // detail 缺省 = 结构化快照（带坐标/控件类型/前台包名）
                     val detail = arg(argumentsJson, "detail").lowercase()
                     if (detail == "false" || detail == "0") UiBridge.snapshot() else UiBridge.snapshotDetailed()
                 }
@@ -554,30 +498,16 @@ class ToolRunner(private val context: Context) {
         }
     }
 
-    // ==================== 图片：按编号索引 + 主 AI 自主定向复查 ====================
     //
-    // 设计要点（对应用户提出的两条顾虑）：
-    // 1. 不为找一张图把全部原图塞进上下文 —— 这里查的全是「编号 + 100 字速览」的文字记录，
-    //    只有 AI 明确指名某张图、并写好识别指令后，才把那一张原图发给视觉模型；
-    // 2. 速览覆盖不了用户真实意图 —— 识别指令由**主 AI 自己写**（question 参数），
-    //    视觉模型围绕它做定向观察，结论回写到图片档案，后续轮次直接复用，无需重看。
     //
-    // 归属用 currentId：主聊天场景它就是本轮对话；心跳等后台生成极少调用看图工具，
-    // 真要严格隔离需要把 cid 从 LlmClient 一路透传，收益不抵改动面，这里如实标注。
     private fun messageDao() = Y30Database.get(context).messageDao()
 
-    /**
-     * 直通模式：调取一张原图。本方法只负责「标记重新活跃 + 返回说明文字」，
-     * 原图本体由请求层（ApiClient）附在工具结果之后的 user 消息里——
-     * tool role 按协议只支持纯文本，图片走 user 消息是所有多模态端点都认的排列。
-     */
     private suspend fun viewImage(json: String, cid: String): String {
         val no = arg(json, "no").trim().toIntOrNull()
             ?: return "（缺少图片编号：先从图片索引里认出编号再调用，不要猜）"
         val ref = imageGroups(cid).flatMap { it.second }.firstOrNull { it.no == no }
             ?: return "#$no：没有这个编号的图片（可用 list_images 查全部编号）"
         if (!java.io.File(ref.path).exists()) return "#$no：原图文件已不存在，无法调取"
-        // 调取即重新活跃：记录当前用户消息总数，接下来 ACTIVE_ROUNDS 轮该图保持内联
         val cid2 = cid.ifBlank { ConversationPrefs.currentId(context) }
         val userCount = messageDao().getByConversation(cid2).count { it.isUser }
         ImageWindow.markRecalled(context, cid2, no, userCount)
@@ -592,7 +522,6 @@ class ToolRunner(private val context: Context) {
         }
     }
 
-    /** 翻图片索引：只返回文字，不读原图、不花识别额度。 */
     private suspend fun listImages(json: String): String {
         val all = imageGroups().flatMap { it.second }.filter { it.no > 0 }.asReversed()
         if (all.isEmpty()) return "（本对话还没有带编号的图片）"
@@ -613,10 +542,6 @@ class ToolRunner(private val context: Context) {
             }
     }
 
-    /**
-     * 带主 AI 自写的识别指令重看指定编号的原图。
-     * 一次最多 3 张（用于对比），结果逐张标注编号，并回写复查结论。
-     */
     private suspend fun inspectImage(json: String): String {
         val question = argRaw(json, "question").trim()
         if (question.isBlank()) {
@@ -651,7 +576,6 @@ class ToolRunner(private val context: Context) {
                 continue
             }
             results.add("#$no：$answer")
-            // 结论绑定回图片档案：下一轮从 llmText / 索引就能读到，不必再发一次原图。
             runCatching {
                 val owner = groups.firstOrNull { (_, rs) -> rs.any { it.no == no } }?.first
                 if (owner != null) {
@@ -663,8 +587,6 @@ class ToolRunner(private val context: Context) {
         return "复查指令：$question\n" + results.joinToString("\n")
     }
 
-    // ---------- 参数解析 ----------
-    // ==================== AI 自写常驻脚本：只做存取与启停，不预置任何业务逻辑 ====================
 
     private fun scriptDao() = Y30Database.get(context).scriptDao()
 
@@ -677,7 +599,6 @@ class ToolRunner(private val context: Context) {
     private suspend fun writeScript(json: String): String {
         val name = arg(json, "name")
         if (name.isBlank()) return "（缺少脚本名）"
-        // 源码必须用 argRaw：arg() 会 trim，会破坏脚本首尾的换行与缩进。
         val code = argRaw(json, "code")
         if (code.isBlank()) return "（code 不能为空：请写完整 JavaScript 源码）"
         val allow = argRaw(json, "allow_packages").trim()
@@ -691,7 +612,6 @@ class ToolRunner(private val context: Context) {
             ScriptEntity(
                 name = name, code = code, enabled = false,
                 allowPackages = allow, createdAt = now, updatedAt = now,
-                // 默认一次性：跑满 1 次自动停派发，需要循环运行的脚本由用户在脚本页改成「不限」。
                 maxRuns = 1
             )
         )
@@ -723,7 +643,6 @@ class ToolRunner(private val context: Context) {
         val now = System.currentTimeMillis()
         sdao.updateCode(id, arg(json, "name").ifBlank { s.name }, newCode, now)
         sdao.updateAllowPackages(id, newAllow, now)
-        // 改了源码 = 新一版脚本，旧的「已触发」标记不该让它一启用就哑火。
         sdao.resetTrigger(id, now)
         sdao.insertLog(ScriptLogEntity(scriptId = id, level = "INFO", message = "AI 修改了脚本（触发状态已重置）"))
         ScriptRuntime.markDirty()
@@ -738,7 +657,6 @@ class ToolRunner(private val context: Context) {
         val sdao = scriptDao()
         if (sdao.getById(id) == null) return "（找不到脚本 id=$id）"
         sdao.setEnabled(id, on, System.currentTimeMillis())
-        // 重新启用视为「从头再跑一遍」：清掉已触发标记与私有 KV，用户不必再单独点重置。
         if (on) {
             sdao.resetTrigger(id, System.currentTimeMillis())
             sdao.stateClear("$id:%")
@@ -762,7 +680,6 @@ class ToolRunner(private val context: Context) {
     }
 
     private suspend fun listScripts(): String {
-        // 只列出当前对话允许的脚本，避免 AI 看到一个却调不动
         val all = scriptDao().getAll()
             .filter { ProfileOverrides.scriptEnabled(context, it.id) }
         if (all.isEmpty()) return "（当前对话没有可用脚本）"
@@ -790,29 +707,18 @@ class ToolRunner(private val context: Context) {
         ""
     }
 
-    /** 解析 [json] 为 JsonObject，供 UI 动作读取可选字段；失败返回空对象。 */
     private fun jsonObjectOrEmpty(json: String): kotlinx.serialization.json.JsonObject = try {
         Json.parseToJsonElement(json).jsonObject
     } catch (_: Exception) {
         kotlinx.serialization.json.buildJsonObject { }
     }
 
-    /**
-     * 原样取字符串参数：**不 trim**、不截断首尾空白。
-     * 写入类工具（write_file / write_diary 的正文）必须用它——[arg] 的 trim 会把
-     * 正文第一行的缩进和末尾换行吃掉，写出"看起来一样其实不一样"的文件。
-     */
     private fun argRaw(json: String, key: String): String = try {
         Json.parseToJsonElement(json).jsonObject[key]?.jsonPrimitive?.contentOrNull ?: ""
     } catch (_: Exception) {
         ""
     }
 
-    // ---------- 应用控制 ----------
-    /**
-     * 把参数解析成唯一应用：package 优先，其次 name（别名/包名/模糊）。
-     * [includeDisabled] = true 时连被禁用的应用一起查（disable_app 的恢复分支用）。
-     */
     private fun resolveApp(
         name: String,
         pkg: String,
@@ -837,7 +743,6 @@ class ToolRunner(private val context: Context) {
         if (fuzzy.isEmpty()) {
             return null to "（没找到与「$q」匹配的应用。可用 search_apps 查看已安装应用）"
         }
-        // 只有前缀命中的唯一候选可以直接用；仅"包含"命中的一律不瞎猜
         val rank1 = all.filter { AppControl.matchRank(it, q) == 1 }
         if (rank1.size == 1) return rank1[0] to ""
         return null to "（「$q」没有精确匹配，候选如下，请指定 package 或用完整名字：\n" +
@@ -869,7 +774,6 @@ class ToolRunner(private val context: Context) {
         if (entry == null) return err
         val r = AppControl.launch(context, entry)
         if (!r.ok) return "（${r.message}）"
-        // 启动请求发出后确认是否真的到前台：这是"打开成功"的唯一证据，不靠模型猜
         val waitSec = Y30Params.int(context, Y30Params.APP_WAIT_SEC).toLong()
         val ok = AppControl.waitForeground(context, entry.pkg, waitSec * 1000L)
         val fg = AppControl.foregroundPackage(context)
@@ -889,10 +793,6 @@ class ToolRunner(private val context: Context) {
         return if (r.ok) r.message else "（${r.message}）"
     }
 
-    /**
-     * 禁用 / 恢复应用。与 launch_app 一样先查表解析包名，绝不把模型给的名字直接拼进命令。
-     * 恢复分支必须走 listAll：被禁用的应用不会出现在 AppControl.list()（它按 enabled 过滤）。
-     */
     private fun disableApp(argumentsJson: String): String {
         val rawAction = arg(argumentsJson, "action").lowercase()
         val enable = rawAction in listOf("enable", "启用", "恢复", "unfreeze")
@@ -912,15 +812,6 @@ class ToolRunner(private val context: Context) {
         return if (r.ok) "$head：${r.message}" else "（$head：${r.message}）"
     }
 
-    /**
-     * 以 shell（uid 2000）身份执行一条命令，走 Shizuku 通道。
-     *
-     * 命令原样交给 /system/bin/sh：不做白名单、不做参数拦截、不做语法过滤（闸门已移除）。
-     * 判定只有一步：先确认 Shizuku 可用，不可用就照实返回原因。
-     *
-     * 与 [runCommand] 的分工：那条以应用自身身份跑（有 root 才提权），这条借 Shizuku 拿 shell，
-     * 区别只此一条。两条都设超时、都截断输出，互不影响。
-     */
     private fun shizukuShell(argumentsJson: String): String {
         val cmd = arg(argumentsJson, "command").trim()
         if (cmd.isBlank()) return "（没有收到命令参数）"
@@ -952,11 +843,6 @@ class ToolRunner(private val context: Context) {
         return "当前前台：${AppControl.labelOf(context, pkg)}（$pkg）"
     }
 
-    // ---------- 写日记 ----------
-    /**
-     * 把 AI 写好的日记落库，用户可在「日记」页看到、编辑、删除。
-     * 标题与正文都空 → 拒绝写入并如实回报（绝不写一条空日记假装成功）。
-     */
     private suspend fun writeDiary(argumentsJson: String): String {
         val title = arg(argumentsJson, "title")
         val content = arg(argumentsJson, "content")
@@ -970,7 +856,6 @@ class ToolRunner(private val context: Context) {
         }
     }
 
-    // ---------- 无障碍 UI 操作分发 ----------
     private fun doUiAction(argumentsJson: String): String {
         val svc = Y30AccessibilityService.instance
             ?: return "（无障碍未开启：请先到系统「设置 → 无障碍」开启 Y30 后，再让 AI 操作屏幕）"
@@ -993,11 +878,6 @@ class ToolRunner(private val context: Context) {
         }
     }
 
-    // ---------- shell 执行（含 su 提权） ----------
-    /**
-     * 检测设备是否可用 `su`（即是否 root）。只检测一次并缓存。
-     * 未 root 时命令以应用身份运行——这是“较高权限”的真实边界。
-     */
     fun suAvailable(): Boolean {
         if (!suChecked) {
             suChecked = true
@@ -1008,15 +888,11 @@ class ToolRunner(private val context: Context) {
         return hasSu
     }
 
-    /**
-     * 在 `/system/bin/sh` 下执行单条命令，合并 stdout/stderr，设超时与输出上限。
-     * 检测到 `su` 时用 `su -c '<cmd>'` 提升到 root 权限；否则以应用自身身份运行。
-     */
     private fun runCommand(cmd: String): String {
         val shell = if (suAvailable()) "su -c '" + cmd.replace("'", "'\\''") + "'" else cmd
         val pb = ProcessBuilder("/system/bin/sh", "-c", shell)
         pb.redirectErrorStream(true)
-        runCatching { pb.directory(File("/sdcard")) } // 设不了就忽略
+        runCatching { pb.directory(File("/sdcard")) }
         val proc = try {
             pb.start()
         } catch (e: Exception) {

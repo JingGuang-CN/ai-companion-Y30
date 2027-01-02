@@ -10,21 +10,7 @@ import java.nio.LongBuffer
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-/**
- * 文本向量化（bge-small-zh-v1.5，512 维）。
- *
- * 模型 IO（已在 PC 端用 onnxruntime 实测确认）：
- *   inputs : input_ids / attention_mask / token_type_ids（皆为 int64，[batch, seq]）
- *   output : last_hidden_state（float，[batch, seq, 512]）
- *
- * onnxruntime-android 1.24.3 实测 API 约束：
- *   - createSession 仅支持 String 路径 / byte[] / ByteBuffer（无 InputStream 重载）→ 先把模型拷到缓存文件。
- *   - OnnxTensor.createTensor 无 `(env, long[], long[])` 重载 → 用 LongBuffer.wrap(ids)。
- *   - OrtSession.Result 实现 Iterable<Entry<String,OnnxValue>> → 用 iterator() 取首个输出。
- *
- * 推理后自行 mean-pool（对全 seq 平均，单句无 padding，attention 全 1）再 L2 归一化，
- * 得到可做余弦相似度的 512 维向量。加载失败/空文本一律返回 null，绝不抛给调用方。
- */
+/** Loads local BGE weights; mean-pools and L2-normalizes output. Failures return null. */
 class Embedder(private val appCtx: Context) {
 
     private val env: OrtEnvironment = OrtEnvironment.getEnvironment()
@@ -34,7 +20,6 @@ class Embedder(private val appCtx: Context) {
     @Volatile private var loaded = false
     private val lock = ReentrantLock()
 
-    /** 加载 tokenizer + ONNX 模型，仅一次；返回是否就绪。 */
     fun ensureLoaded(): Boolean {
         if (loaded) return true
         lock.withLock {
@@ -65,14 +50,12 @@ class Embedder(private val appCtx: Context) {
         }
     }
 
-    /** 模型落地为缓存文件（assets 无 mmap，createSession 需路径）。 */
     private fun modelFile(): File {
         val dir = File(appCtx.cacheDir, "vmem")
         if (!dir.exists()) dir.mkdirs()
         return File(dir, "bge-small-zh-v1.5.onnx")
     }
 
-    /** 返回 512 维 L2 归一化向量；失败或空文本返回 null。 */
     fun embed(text: String): FloatArray? {
         if (!ensureLoaded()) return null
         val t = text.trim()
@@ -84,7 +67,7 @@ class Embedder(private val appCtx: Context) {
             val n = ids.size
             val idsBuf = LongBuffer.wrap(LongArray(n) { ids[it].toLong() })
             val maskBuf = LongBuffer.wrap(LongArray(n) { 1L })
-            val typeBuf = LongBuffer.wrap(LongArray(n) { 0L }) // 单句 token_type 全 0
+            val typeBuf = LongBuffer.wrap(LongArray(n) { 0L })
             val shape = longArrayOf(1L, n.toLong())
 
             OnnxTensor.createTensor(env, idsBuf, shape).use { tIds ->
@@ -112,7 +95,6 @@ class Embedder(private val appCtx: Context) {
         }
     }
 
-    /** 对 [seq, dim] 行向量取平均后 L2 归一化；异常返回 null。 */
     private fun meanPoolL2(rows: Array<FloatArray>): FloatArray? {
         if (rows.isEmpty()) return null
         val dim = rows[0].size

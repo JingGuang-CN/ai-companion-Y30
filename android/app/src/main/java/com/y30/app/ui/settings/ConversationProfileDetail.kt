@@ -52,25 +52,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * 「对话档案」设置页：按对话管理情感注入、提示词白名单、数值快照、
- * SHA-256 退出校验与各作用域的配置覆盖。
- *
- * 所有数据都在 [ConversationProfile]（SharedPreferences + JSON），不碰 Room，
- * 因此本页的任何操作都不会触发数据库迁移。
- */
 @Composable
 fun ConversationProfileDetail(onBack: () -> Unit) {
     BackHandler { onBack() }
     val context = LocalContext.current
     var version by remember { mutableStateOf(0) }
     val cid = ConversationPrefs.currentId(context)
-    // version 变化时重读档案，保证改完立刻反映到 UI
     val p = remember(cid, version) { ConversationProfile.get(context, cid) }
 
     var showPrompts by remember { mutableStateOf(false) }
     var showLog by remember { mutableStateOf(false) }
-    // 高级项默认收起：首屏只呈现用户真正需要决策的几项。
     var advancedOpen by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var expandedSections by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -92,7 +83,6 @@ fun ConversationProfileDetail(onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // ── 常用设置：只暴露用户真正需要决策的开关 ──────────────
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -169,7 +159,6 @@ fun ConversationProfileDetail(onBack: () -> Unit) {
             }
         }
 
-        // ── 高级设置入口（默认收起）─────────────────────────────
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -200,10 +189,8 @@ fun ConversationProfileDetail(onBack: () -> Unit) {
             }
         }
 
-        // ── 以下全部是高级项，默认不渲染 ────────────────────────
         if (advancedOpen) {
 
-        // ── 8 段明细（改的是本对话，不碰全局）───────────────────
         ProfileSectionsCard(
             cid = cid,
             cfg = p.cfg,
@@ -218,7 +205,6 @@ fun ConversationProfileDetail(onBack: () -> Unit) {
             }
         )
 
-        // ── 情感注入与提示词白名单 ──────────────────────────────
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -236,7 +222,6 @@ fun ConversationProfileDetail(onBack: () -> Unit) {
                         )
                     }
                     Switch(checked = ProfileV2.inject(context, cid), onCheckedChange = { on ->
-                        // v2 的读取点是 ProfileV2.inject（cfg 优先），只写 v1 字段会变成空操作
                         ProfileV2.putCustom(context, cid, ProfileV2.C_INJECT, if (on) "1" else "0")
                         ConversationProfile.setInject(context, cid, on)
                         version++
@@ -285,7 +270,6 @@ fun ConversationProfileDetail(onBack: () -> Unit) {
             }
         }
 
-        // ── 本对话独立的情感数值 ────────────────────────────────
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -307,7 +291,6 @@ fun ConversationProfileDetail(onBack: () -> Unit) {
             }
         }
 
-        // ── 退出结算与 SHA-256 ──────────────────────────────────
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -362,7 +345,6 @@ fun ConversationProfileDetail(onBack: () -> Unit) {
             }
         }
 
-        // ── 通用配置覆盖 ────────────────────────────────────────
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -428,7 +410,7 @@ fun ConversationProfileDetail(onBack: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        } // end 高级设置
+        }
     }
 
     confirmPreset?.let { preset ->
@@ -454,7 +436,6 @@ fun ConversationProfileDetail(onBack: () -> Unit) {
     }
 }
 
-// ── 8 段档案明细 ──────────────────────────────────────────────
 
 private data class ProfileSectionSpec(
     val title: String,
@@ -502,10 +483,6 @@ private val PROFILE_SECTIONS = listOf(
     ProfileSectionSpec("⑧ 存储", "图片保留上限", { it.startsWith("storage.") })
 )
 
-/**
- * 8 段明细。开关只写本对话（[ProfileV2.putCustom]），展开是原始键值，
- * 便于核对「这个值到底是从档案来的还是回落全局的」。
- */
 @Composable
 private fun ProfileSectionsCard(
     cid: String,
@@ -588,7 +565,6 @@ private fun ProfileSectionsCard(
     }
 }
 
-/** 布尔类键显示成「开/关」，数值参数原样显示（参数里的 "1" 不是开关）。 */
 private fun displayValue(path: String, raw: String): String {
     val boolPath = path.startsWith("character.") || path.startsWith("heartbeat.") ||
         path.startsWith("notify.") || path.startsWith("prompts.") ||
@@ -601,7 +577,6 @@ private fun displayValue(path: String, raw: String): String {
     }
 }
 
-/** 常用项统一外观：一行标题 + 一句中文说明 + 开关，不出现任何点分键或技术术语。 */
 @Composable
 private fun SimpleSwitch(
     title: String,
@@ -629,7 +604,6 @@ private fun presetLabel(preset: String): String = when (preset) {
     else -> "未套用预设（全部跟随全局）"
 }
 
-/** 把当前生效的各域设置固化成本对话覆盖。脚本/权限名单是用户手填的，不在这里动。 */
 private fun saveCurrentAsOverrides(c: Context, cid: String) {
     for (spec in Y30Params.all) {
         val v = Y30Params.value(c, spec)
@@ -669,7 +643,6 @@ private fun saveCurrentAsOverrides(c: Context, cid: String) {
     )
 }
 
-/** domain 为 null 时清除全部覆盖。 */
 private fun clearOverrides(c: Context, cid: String, domain: String?) {
     val p = ConversationProfile.get(c, cid)
     val next: Map<String, String> = if (domain == null) emptyMap()

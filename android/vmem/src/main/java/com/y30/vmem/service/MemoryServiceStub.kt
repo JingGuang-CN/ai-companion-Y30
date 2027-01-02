@@ -12,10 +12,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
-/**
- * 向量记忆的跨进程实现。主包 Y30 通过 AIDL 绑定本服务，完成
- * embedding + 存储 + 三态衰减 + 检索。副包只做"机器活"，定性交给主包的 AI。
- */
 class MemoryServiceStub(
     private val app: android.content.Context
 ) : IMemoryService.Stub() {
@@ -37,7 +33,6 @@ class MemoryServiceStub(
 
     override fun search(query: String, topK: Int): MutableList<MemoryHit> {
         return runBlocking(Dispatchers.IO) {
-            // 检索本身已推进三态；这里再补一次强相关唤醒
             engine.awakenIfStronglyRelevant(query)
             engine.search(query, topK).map { it.toHit() }.toMutableList()
         }
@@ -57,7 +52,6 @@ class MemoryServiceStub(
         return runBlocking(Dispatchers.IO) { engine.clear() }
     }
 
-    /** 服务启动后后台预加载模型，降首次延迟。 */
     fun preload() {
         scope.launch {
             engine.ensureWarm()

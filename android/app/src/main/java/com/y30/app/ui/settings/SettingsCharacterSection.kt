@@ -51,7 +51,6 @@ import com.y30.app.domain.character.CharacterHolder
 import com.y30.vmem.MemoryHit
 import kotlinx.coroutines.launch
 
-/** 由 SettingsScreen.kt 拆分而来（设置归位）。页面级函数请保持 internal，供路由调用。 */
 
 @Composable
 internal fun PromptDetail(onBack: () -> Unit) {
@@ -63,7 +62,6 @@ internal fun PromptDetail(onBack: () -> Unit) {
     var editing by remember { mutableStateOf<Prompt?>(null) }
     var creating by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Prompt?>(null) }
-    // 0 = 用户自撰提示词（原有功能）；1 = 内置提示词（可改写/关闭/恢复默认）
     var tab by remember { mutableStateOf(0) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -124,7 +122,6 @@ internal fun PromptDetail(onBack: () -> Unit) {
         }
     }
 
-    // 新建 / 编辑共用编辑器
     val target = editing ?: if (creating) Prompt(id = 0L) else null
     if (tab == 0 && target != null) {
         PromptEditorDialog(
@@ -151,7 +148,6 @@ internal fun PromptDetail(onBack: () -> Unit) {
     }
 }
 
-/** 情感变量页：全局总闸与生理开关。按对话的注入开关已收进「对话档案」，此处不再重复。 */
 @Composable
 internal fun CharacterDetail(onBack: () -> Unit) {
     BackHandler { onBack() }
@@ -163,7 +159,6 @@ internal fun CharacterDetail(onBack: () -> Unit) {
     var behavior by remember { mutableStateOf(engine.behaviorEnabled) }
     var hungerHidden by remember { mutableStateOf(engine.hungerHidden) }
 
-    // 进程级作用域初始化：页面秒退也不会把「读库恢复状态」这一步取消掉（详见 CharacterHolder）
     LaunchedEffect(Unit) { CharacterHolder.ensureInitialized(context) }
 
     Column(detailContainer(Modifier)) {
@@ -207,8 +202,6 @@ internal fun CharacterDetail(onBack: () -> Unit) {
                     }
                     Switch(checked = behavior, onCheckedChange = { v -> behavior = v; engine.behaviorEnabled = v })
                 }
-                // 「情感注入（按对话）」唯一入口在「对话档案」页，本页不再重复放开关；
-                // 「开发者开盒查看」+ 26 变量只读已移到「调试与诊断」页。
                 Text("上轮生效标签：${engine.activeLabel.label}　|　当前已折算给心跳：K=%.2f M=%+.2f"
                     .format(
                         HeartbeatPrefs.k(context, com.y30.app.data.ConversationPrefs.currentId(context)),

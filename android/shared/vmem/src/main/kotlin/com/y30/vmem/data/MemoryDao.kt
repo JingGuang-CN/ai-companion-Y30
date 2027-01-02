@@ -15,10 +15,12 @@ interface MemoryDao {
     @Update
     suspend fun update(e: MemoryEntity)
 
+    @Update
+    suspend fun updateAll(entries: List<MemoryEntity>)
+
     @Delete
     suspend fun delete(e: MemoryEntity)
 
-    /** 全量取出（内存里做余弦检索；个人级数据量小，足够）。 */
     @Query("SELECT * FROM memories")
     suspend fun all(): List<MemoryEntity>
 
@@ -34,7 +36,6 @@ interface MemoryDao {
     @Query("DELETE FROM memories")
     suspend fun clearAll()
 
-    // —— 按来源批量操作（用于"一键清理通知来源的记忆"）——
 
     @Query("SELECT COUNT(*) FROM memories WHERE source = :source")
     suspend fun countBySource(source: Int): Int
@@ -42,7 +43,6 @@ interface MemoryDao {
     @Query("DELETE FROM memories WHERE source = :source")
     suspend fun deleteBySource(source: Int): Int
 
-    // —— 回收：OVER 状态且久未触碰的记忆物理删除 ——
 
     @Query("SELECT COUNT(*) FROM memories WHERE state = :state")
     suspend fun countByState(state: Int): Int

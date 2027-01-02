@@ -12,7 +12,6 @@ room = "2.6.1"
 kotlinxSerializationJson = "1.7.3"
 markwon = "4.6.2"
 onnxruntime = "1.24.3"
-# Shizuku 官方 SDK（参照 Operit 的接入方式：只拿来借 shell 身份，不引入其 APK）
 shizuku = "13.1.5"
 
 [libraries]
@@ -31,15 +30,12 @@ room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 
-# AI 消息 Markdown 渲染（含表格）
 markwon-core = { group = "io.noties.markwon", name = "core", version.ref = "markwon" }
 markwon-ext-tables = { group = "io.noties.markwon", name = "ext-tables", version.ref = "markwon" }
 markwon-ext-strikethrough = { group = "io.noties.markwon", name = "ext-strikethrough", version.ref = "markwon" }
 
-# 本地向量化（副包 vmem 用于 embedding 推理）
 onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
 
-# Shizuku 官方 SDK：api 提供 Shizuku / IShizukuService，provider 提供版本兼容的附着能力
 shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
 shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
 

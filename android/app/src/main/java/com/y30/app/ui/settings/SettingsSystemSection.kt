@@ -55,14 +55,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 由 SettingsScreen.kt 拆分而来（设置归位）。页面级函数请保持 internal，供路由调用。 */
 
-/**
- * 权限行。granted 三态：
- * - true  → 已开启；
- * - false → 可检测且未开启，给「去授权」；
- * - null  → 系统不提供查询接口（如 ROM 的「自启动」厂商开关），如实显示"需系统确认"，不猜、不假装绿灯。
- */
 internal data class PermRowSpec(
     val label: String,
     val desc: String,
@@ -70,21 +63,13 @@ internal data class PermRowSpec(
     val onOpen: () -> Unit
 )
 
-/**
- * 权限页。
- *
- * 「高权限桥接」（Root / Shizuku）与普通授权行分两组渲染：Root 是三态检测、
- * Shizuku 是主动探测 + 授权请求，交互形态与 [PermRowSpec] 的「点一下去系统设置」不同。
- */
 @Composable
 internal fun PermDetail(onBack: () -> Unit) {
     BackHandler { onBack() }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var tick by remember { mutableStateOf(0) }
-    // Shizuku 状态：惰性探测，避免每次进设置页都做 binder 往返
     var shizukuState by remember { mutableStateOf("未检测（点右侧按钮）") }
-    // 从系统授权页返回（ON_RESUME）时刷新状态
     DisposableEffect(lifecycleOwner) {
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) tick++ }
         lifecycleOwner.lifecycle.addObserver(obs)
@@ -105,18 +90,15 @@ internal fun PermDetail(onBack: () -> Unit) {
         context.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
     } }
 
-    // 运行时权限：系统弹窗返回后刷新状态
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
 
-    // 数据类"普通权限"（联系人/日历/短信/摄像头/通话/存储），每项独立弹授权框
     val contactLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val calendarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val callLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val mediaLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
-    // 一键申请全部未授予的普通权限
     val allLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { tick++ }
@@ -166,7 +148,6 @@ internal fun PermDetail(onBack: () -> Unit) {
         PermRowSpec(
             "电池优化白名单", "加入后心跳可在后台长期存活，减少被系统休眠点亮。不会削弱你的使用。", battery
         ) {
-            // 首选弹"忽略电池优化"授权页；个别 ROM 不支持时退回全局电池设置页
             val ok = runCatching {
                 context.startActivity(
                     Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$pkg"))
@@ -191,7 +172,6 @@ internal fun PermDetail(onBack: () -> Unit) {
             runCatching {
                 context.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
             }.onFailure {
-                // 个别 ROM 不认这个 action，退回它的 App 通知详情页
                 runCatching {
                     context.startActivity(
                         Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -223,7 +203,6 @@ internal fun PermDetail(onBack: () -> Unit) {
             null
         ) { appDetailIntent() }
     )
-    // 「高权限桥接」不进 rows：Root 是三态检测、Shizuku 是主动探测+授权，交互形态与普通授权行不同。
 
     Column(detailContainer(Modifier)) {
         DetailHeader("辅助·权限", onBack)
@@ -231,8 +210,6 @@ internal fun PermDetail(onBack: () -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             rows.forEach { PermRow(it) }
 
-            // —— 高权限桥接：Root 检测 + Shizuku 授权 ——
-            // 两者都是「让 AI 拿到 shell 身份」的通道，原本 Shizuku 误放在情感变量页，现归位到此。
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -266,7 +243,6 @@ internal fun PermDetail(onBack: () -> Unit) {
                         }
                         TextButton(onClick = {
                             val st = ShizukuBridge.probe(context)
-                            // 已装但未授权 → 发一次授权请求（Shizuku 会弹通知）
                             shizukuState = if (st is ShizukuBridge.State.Unauthorized) {
                                 val r = ShizukuBridge.requestPermission(context)
                                 r + "\n当前：" + ShizukuBridge.probe(context).describe()
@@ -291,11 +267,8 @@ internal fun PermDetail(onBack: () -> Unit) {
             }
         }
 
-        // 「谁来找我了」的三个功能开关已归位到独立的「消息助手」页，
-        // 本页只保留授权状态（上面的「通知使用权」行），避免功能开关与系统授权混在一起。
         Spacer(Modifier.height(12.dp))
 
-        // —— 数据类"普通权限"（授权后 AI 可读取）——
         Text(
             "数据权限（AI 可读取）",
             style = MaterialTheme.typography.titleMedium,

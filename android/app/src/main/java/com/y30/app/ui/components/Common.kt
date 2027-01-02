@@ -26,10 +26,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * 共用的全圆角搜索栏：高 56dp，背景 surfaceContainerHigh，
- * 前置搜索图标、后置 mic 图标。
- */
 @Composable
 fun SearchInput(
     value: String,

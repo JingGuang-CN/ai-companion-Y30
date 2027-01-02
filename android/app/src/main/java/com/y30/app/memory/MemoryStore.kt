@@ -9,12 +9,6 @@ import com.y30.vmem.service.MemoryEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * 主包侧的记忆门面（进程内直连，不再跨包 AIDL）。
- *
- * 向量记忆已内联进主包：Room(vmem.db) + bge-small-zh embedding + MemoryEngine 全在本进程。
- * 所有方法在 IO 线程执行，异常一律捕获降级返回，绝不抛给 UI。
- */
 class MemoryStore(private val ctx: Context) {
 
     private val engine by lazy {
@@ -22,13 +16,6 @@ class MemoryStore(private val ctx: Context) {
         MemoryEngine(db.memoryDao(), Embedder(ctx.applicationContext))
     }
 
-    /**
-     * 触发数据库打开（含 v1→v2 迁移）。
-     *
-     * 为什么要显式做：Room 的迁移**只在第一次真正读写时**执行。用户升级后如果一直不聊天、
-     * 记忆库就一直停在旧版本，任何依赖新列（source/hitCount）的功能都会晚一步才生效。
-     * 启动时先碰一下，让迁移和 schema 校验在可控时机完成，出问题也能立刻在日志里看到。
-     */
     suspend fun ensureReady(): Boolean =
         withContext(Dispatchers.IO) {
             runCatching { engine.countBySource(com.y30.vmem.data.MemorySource.CHAT); true }
@@ -48,10 +35,6 @@ class MemoryStore(private val ctx: Context) {
                 .getOrElse { emptyList() }
         }
 
-    /**
-     * 确认这些记忆真的被采用（进了提示词）。调用方应在**拼完提示词之后**调用。
-     * 这是"权重会随使用变化"的入口——不调用它，imp 就永远不会涨。
-     */
     suspend fun confirmHits(ids: List<Long>) =
         withContext(Dispatchers.IO) {
             runCatching { engine.confirmHit(ids) }
@@ -77,13 +60,11 @@ class MemoryStore(private val ctx: Context) {
             runCatching { engine.delete(id) }.getOrDefault(false)
         }
 
-    /** 手动改权重（记忆页滑块）。 */
     suspend fun setImportance(id: Long, imp: Float): Boolean =
         withContext(Dispatchers.IO) {
             runCatching { engine.setImportance(id, imp) }.getOrDefault(false)
         }
 
-    /** 清掉某个来源的全部记忆（如"通知来源"）。返回删除条数。 */
     suspend fun clearBySource(source: Int): Int =
         withContext(Dispatchers.IO) {
             runCatching { engine.clearBySource(source) }.getOrDefault(0)
@@ -94,7 +75,6 @@ class MemoryStore(private val ctx: Context) {
             runCatching { engine.countBySource(source) }.getOrDefault(0)
         }
 
-    /** 周期维护：推进三态 + 冷却衰减 + 回收过期 OVER。由常驻服务定时调用。 */
     suspend fun maintain(): MemoryEngine.MaintenanceResult? =
         withContext(Dispatchers.IO) {
             runCatching { engine.maintain() }.getOrNull()

@@ -31,18 +31,6 @@ import org.mozilla.javascript.Undefined
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-/**
- * AI 自写脚本的 Rhino 运行时。
- *
- * 这里**只负责执行**，不预设任何业务逻辑：脚本内容完全由模型通过 write_script 写入。
- * 给脚本的能力面见 [injectApi]，是一份白名单字典，不含 shell / 文件 / 网络 / Java 反射。
- *
- * 沙箱四道：
- * 1. 每个脚本独立 [SandboxFactory]，optimizationLevel=-1（Android 不能生成 JVM bytecode）；
- * 2. ClassShutter 全部拒绝 + 删掉 Packages 等 Java 桥，脚本碰不到任何 Java 类；
- * 3. 指令观察器：单次回调 3 秒、每 1 万条指令检查一次，死循环会被中断；
- * 4. ui.* 每次调用前校验前台包名在脚本声明的白名单里，且脚本级锁保证不重入。
- */
 object ScriptRuntime {
 
     private const val CALLBACK_MS = 3_000L
@@ -61,7 +49,6 @@ object ScriptRuntime {
         ScriptEvent.NOTIFICATION, ScriptEvent.SCREEN, ScriptEvent.TICK
     )
 
-    /** 运行中的脚本数，供常驻通知与设置页显示（不猜、不缓存假值）。 */
     @Volatile
     var activeCount: Int = 0
         private set
@@ -78,7 +65,6 @@ object ScriptRuntime {
         markDirty()
     }
 
-    /** 任何脚本变更（增删改启停）只打标记，由常驻循环统一重载，避免并发编译。 */
     fun markDirty() {
         dirty = true
     }
@@ -87,7 +73,6 @@ object ScriptRuntime {
         loaded.values.any { it.handlers.containsKey(kind) }
     }
 
-    /** 常驻循环每拍调一次：标记变了就按数据库重新加载。 */
     fun reloadIfDirty() {
         if (!dirty) return
         dirty = false
@@ -98,8 +83,6 @@ object ScriptRuntime {
             synchronized(stateLock) {
                 val ids = enabled.map { it.id }.toSet()
                 loaded.keys.filterNot { it in ids }.forEach { loaded.remove(it) }
-                // 任何脚本变更（启停 / 改码 / 重置）都让内存里的「已跑满」标记复位，
-                // 真正的上限仍以数据库 runCount/maxRuns/fired 为准（见 invoke）。
                 loaded.values.forEach { it.exhausted = false }
             }
             enabled.forEach { e ->
@@ -114,7 +97,6 @@ object ScriptRuntime {
                         )
                     }
                 }.onFailure { t ->
-                    // 新源码编译失败时，旧实例必须一起摘掉，否则会继续跑老逻辑（DB 里已停用）
                     synchronized(stateLock) { loaded.remove(e.id) }
                     val why = readable(t).take(MAX_TEXT)
                     runBlocking {
@@ -133,7 +115,6 @@ object ScriptRuntime {
         }
     }
 
-    /** 事件分发：每个脚本的回调在独立协程里跑，彼此不阻塞、一个崩了不影响其它。 */
     fun dispatch(scope: CoroutineScope, event: ScriptEvent) {
         val targets = synchronized(stateLock) {
             loaded.values.filterNot { it.exhausted }.mapNotNull { L ->
@@ -148,7 +129,6 @@ object ScriptRuntime {
         }
     }
 
-    /** every(sec, fn) 定时器：由常驻循环驱动，脚本自己不用起线程。 */
     fun onTick(scope: CoroutineScope, now: Long) {
         val due = synchronized(stateLock) {
             loaded.values.filterNot { it.exhausted }.flatMap { L ->
@@ -164,14 +144,12 @@ object ScriptRuntime {
         }
     }
 
-    /** 一键全停：停数据库里的所有脚本、清空已加载实例、释放唤醒锁。 */
     fun stopAll() {
         val a = app ?: return
         runBlocking {
             runCatching {
                 val dao = Y30Database.get(a).scriptDao()
                 dao.stopAll()
-                // 旧版只停用不清计数/私有状态，重新启用后脚本会带着旧状态继续跑。
                 dao.resetAllTriggers(System.currentTimeMillis())
                 dao.clearAllState()
             }
@@ -184,9 +162,6 @@ object ScriptRuntime {
     }
 
     private fun invoke(L: LoadedScript, fn: Function, event: ScriptEvent, @Suppress("UNUSED_PARAMETER") unused: Any?) {
-        // 按对话的脚本启用名单 + 应用内权限白名单，未设置时都默认放行。
-        // 判定放在 invoke 而不是 reloadIfDirty：切换对话不会触发脚本重载，
-        // 必须在「真正要执行」的这一刻按当前 cid 决定，否则切了对话旧脚本还在跑。
         val a0 = app
         if (a0 != null) {
             if (!ProfileOverrides.scriptEnabled(a0, L.entity.id)) return
@@ -195,9 +170,6 @@ object ScriptRuntime {
         L.lock.withLock {
             val a = app ?: return@withLock
             val dao = Y30Database.get(a).scriptDao()
-            // 触发上限检查放在脚本锁内：同一脚本的多个并发回调不会一起越过上限。
-            // 旧实现只有 markRun() 累加、没有任何 fired/maxRuns 判断，
-            // 于是 1 秒一拍的 TICK 会把同一个脚本无限次派发出去。
             val fresh = runBlocking { dao.getById(L.entity.id) } ?: return@withLock
             if (fresh.maxRuns > 0 && (fresh.fired || fresh.runCount >= fresh.maxRuns)) {
                 L.exhausted = true
@@ -239,7 +211,6 @@ object ScriptRuntime {
         }
     }
 
-    /** 运行异常：记日志 + 自动停用，坏脚本不会每拍刷屏或反复卡死循环。 */
     private fun fail(L: LoadedScript, t: Throwable) {
         val why = readable(t).take(MAX_TEXT)
         val a = app ?: return
@@ -279,7 +250,6 @@ object ScriptRuntime {
         }
     }
 
-    /** 白名单：空串 = 完全不允许任何界面操作。 */
     private fun parseAllow(raw: String): Set<String> =
         raw.split(',', ';', '\n').map { it.trim() }.filter { it.isNotBlank() }.toSet()
 
@@ -318,15 +288,12 @@ object ScriptRuntime {
         val handlers: MutableMap<String, MutableList<Function>> = LinkedHashMap(),
         val timers: MutableList<JsTimer> = mutableListOf(),
         val lock: ReentrantLock = ReentrantLock(),
-        /** 已达触发上限：内存短路，避免每拍还起一个协程去查库。重置触发状态后由 reloadIfDirty 清掉。 */
         @Volatile var exhausted: Boolean = false
     ) {
         val code: String get() = entity.code
         var lastWarnAt = 0L
     }
 
-    // ==================== 注入给脚本的白名单 API ====================
-    // 这里只放「能力字典」：函数签名与约束。任何业务示例脚本都由模型自己写，不在代码里预置。
 
     private fun fn(body: (Array<Any>) -> Any?): BaseFunction =
         object : BaseFunction() {
@@ -367,7 +334,6 @@ object ScriptRuntime {
         )
     }
 
-    /** ui.* 的软拒绝：只返回原因，不抛异常，避免用户切到别的应用就把脚本停掉。 */
     private fun uiAllowed(L: LoadedScript): Boolean {
         val pkg = UiBridge.foregroundPackage() ?: ""
         if (L.allow.isEmpty() || pkg !in L.allow) return false
@@ -385,7 +351,6 @@ object ScriptRuntime {
     }
 
     private fun injectApi(a: Context, scope: ScriptableObject, L: LoadedScript) {
-        // —— 触发器 ——
         put(scope, "on", fn { args ->
             val kind = argStr(args, 0)
             val f = args.getOrNull(1) as? Function
@@ -402,14 +367,12 @@ object ScriptRuntime {
             Undefined.instance
         })
 
-        // —— 感知 ——
         put(scope, "screen", jsObj(
             "text" to fn { UiBridge.snapshot() },
             "detail" to fn { UiBridge.snapshotDetailed() },
             "pkg" to fn { UiBridge.foregroundPackage() ?: "" }
         ))
 
-        // —— 界面操作（白名单 + 前台校验）——
         val ui = jsObj(
             "tap" to fn { args ->
                 if (!uiAllowed(L)) return@fn uiDenied(L)
@@ -442,7 +405,6 @@ object ScriptRuntime {
         )
         put(scope, "ui", ui)
 
-        // —— 脚本私有 KV ——
         put(scope, "state", jsObj(
             "get" to fn { args ->
                 val key = "${L.entity.id}:${argStr(args, 0)}"
@@ -456,7 +418,6 @@ object ScriptRuntime {
                 }
                 Undefined.instance
             },
-            // 脚本自己也能重置：清掉本脚本的全部私有 KV + 触发计数，从干净状态重跑。
             "reset" to fn {
                 runBlocking {
                     runCatching {
@@ -470,7 +431,6 @@ object ScriptRuntime {
             }
         ))
 
-        // —— 与 AI 双向联动 ——
         put(scope, "ai", jsObj(
             "say" to fn { args ->
                 val text = argStr(args, 0).trim()
@@ -493,7 +453,6 @@ object ScriptRuntime {
                 runCatching {
                     runBlocking {
                         withTimeout(ASK_TIMEOUT_MS) {
-                            // 轻量通道：脚本的 ai.ask 是短问答，不该带 30 个工具 schema / 聊天 system
                             com.y30.app.net.PlainLlm.chat(
                                 a,
                                 listOf(LlmChatMessage("user", prompt.take(4000))),
@@ -508,7 +467,6 @@ object ScriptRuntime {
             }
         ))
 
-        // —— 输出 / 设备 ——
         put(scope, "notify", fn { args ->
             val title = argStr(args, 0).ifBlank { "Y30 脚本提醒" }
             val text = argStr(args, 1)

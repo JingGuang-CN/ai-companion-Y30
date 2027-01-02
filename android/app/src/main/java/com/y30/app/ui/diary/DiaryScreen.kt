@@ -85,7 +85,6 @@ fun DiaryScreen(modifier: Modifier = Modifier, vm: DiaryViewModel = viewModel())
     var pendingDelete by remember { mutableStateOf<Diary?>(null) }
     val context = LocalContext.current
 
-    // —— 语音搜索：同一个本地流式语音识别，离线、不上传 ——
     val sttStatus by com.y30.app.stt.Stt.status.collectAsState()
     val sttPartial by com.y30.app.stt.Stt.partial.collectAsState()
     var sttBase by remember { mutableStateOf("") }
@@ -225,7 +224,6 @@ private fun DiaryEditor(diary: Diary, onBack: () -> Unit, onDelete: () -> Unit) 
     var content by rememberSaveable(diary.id) { mutableStateOf(diary.content) }
     val vm = viewModel<DiaryViewModel>()
 
-    // 自动保存：停止输入约 600ms 后写库
     LaunchedEffect(title, tags, content) {
         kotlinx.coroutines.delay(600)
         vm.update(diary.id, title, content, tags)

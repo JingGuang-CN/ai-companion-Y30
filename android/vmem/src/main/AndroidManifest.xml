@@ -7,14 +7,13 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Y30Vmem">
 
-        <!-- 记忆查看/调试页：不向桌面暴露入口（纯附属服务包，隐藏应用）。
-             保留 activity 便于 adb 显式启动调试，但无 MAIN/LAUNCHER 过滤器 → 不出现在启动器。 -->
+        <!-- No launcher intent: keep this activity available only for explicit debugging. -->
         <activity
             android:name=".ui.MemoryListActivity"
             android:exported="false"
             android:theme="@style/Theme.Y30Vmem" />
 
-        <!-- 跨进程服务：主包 Y30 通过 AIDL 绑定 -->
+        <!-- The companion application binds this process through AIDL. -->
         <service
             android:name=".service.MemoryService"
             android:exported="true"

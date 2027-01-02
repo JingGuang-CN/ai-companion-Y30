@@ -3,7 +3,6 @@ package com.y30.vmem
 import android.os.Parcel
 import android.os.Parcelable
 
-/** 跨进程记忆条目（与 IMemoryService.aidl 的 parcelable MemoryHit 对应）。 */
 data class MemoryHit(
     val id: Long,
     val content: String,
@@ -12,9 +11,7 @@ data class MemoryHit(
     val state: Int,
     val kp: Float,
     val createdAt: Long,
-    /** 来源（[com.y30.vmem.data.MemorySource]）。UI 据此刻区分"通知带来的"与"聊出来的"。 */
     val source: Int = 0,
-    /** 被有效采用的累计次数（证明这条记忆真的被用过）。 */
     val hitCount: Int = 0
 ) : Parcelable {
 

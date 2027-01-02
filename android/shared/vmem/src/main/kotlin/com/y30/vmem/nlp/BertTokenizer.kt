@@ -4,13 +4,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-/**
- * BERT 中文分词（正交移植自桌面端 embedder.py / K70 core/embedding.rs）。
- *
- * 流程：clean_text（控制字符清理、中文逐字空格化、小写）→ basic_tokenize
- * （空白/标点切分）→ 贪心最长匹配 WordPiece（## 前缀）→ [CLS]...[SEP]，
- * 截断到 [MAX_LEN]。attention 全 1（ORT 动态形状，不做 padding）。
- */
 class BertTokenizer(vocab: Map<String, Int>) {
 
     val vocab: Map<String, Int> = vocab
@@ -19,17 +12,8 @@ class BertTokenizer(vocab: Map<String, Int>) {
     private val sepId = vocab["[SEP]"] ?: ERROR_ID
 
     companion object {
-        /**
-         * 单条文本最多保留多少个 token。
-         *
-         * 原来是 128：中文逐字切分后 128 个 token 只够约 60~70 个汉字，稍长一点的记忆/对话轮次
-         * 会被直接截断，后半段信息连向量都没进入——这是 RAG 召回率偏低的一个隐性原因。
-         * bge-small-zh-v1.5 支持到 512，这里给到 256：覆盖绝大多数记忆条目与单轮对话，
-         * 同时把单次推理的计算量控制在可接受范围（注意力是 seq² 增长）。
-         */
         const val MAX_LEN = 256
 
-        // 安全兜底：词表异常时用 -1 标记，避免静默写坏
         const val ERROR_ID = -1
 
         fun fromJson(json: String): BertTokenizer {
@@ -119,11 +103,10 @@ class BertTokenizer(vocab: Map<String, Int>) {
         return sub
     }
 
-    /** 返回 token id 序列（以 [CLS] 开头、[SEP] 结尾，attention 全 1，无 padding）。 */
     fun tokenize(text: String): IntArray {
         val ids = ArrayList<Int>()
         ids.add(clsId)
-        val cap = MAX_LEN - 1 // 预留 [SEP]
+        val cap = MAX_LEN - 1
         outer@ for (word in basicTokenize(text)) {
             for (piece in wordpiece(word)) {
                 ids.add(vocab[piece] ?: unkId)

@@ -11,16 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-/**
- * 语音识别自检探针（仅测试用）。
- *
- * 通过 `adb shell am broadcast -n com.y30.app/.test.SttProbeReceiver -a com.y30.app.STT_PROBE --es wav <路径>`
- * 触发：把指定 WAV（16kHz/单声道/16bit）直接喂进与麦克风路径**完全相同**的识别器，
- * 把识别结果打进「日志管理」。
- *
- * 用途：不便说话时（例如远程 adb 调试）也能证明"模型 + 配置能不能出字"，
- * 从而把故障范围收敛到"采集侧"或"识别侧"其中之一，而不是靠猜。
- */
 class SttProbeReceiver : BroadcastReceiver() {
 
     companion object {
