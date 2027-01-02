@@ -2,7 +2,7 @@
 name = "y30-shell"
 version = "0.1.1"
 edition = "2021"
-description = "Y30 Tauri desktop shell：spawn y30-host 子进程，转发 NDJSON-RPC"
+description = "Tauri desktop shell for the Y30 NDJSON-RPC host"
 license = "MIT"
 publish = false
 

@@ -1,8 +1,4 @@
-//! 未知内容锚点兜底宿主（前端内容扩展 · 锚点管线）。
 //!
-//! 插件声明的 `content.anchor` 若不在宿主预留孔位（known_anchors）内，不丢弃：
-//! 统一渲染进带 `data-content-anchor="<锚点名>"` 的通用容器，顺序保留。
-//! 与 OverlayHost 的"未知槽位兜底"同构 —— 宿主对插件自由声明的新区域开放。
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { rpcSoft } from "../core.js";
@@ -19,13 +15,12 @@ export default function ContentHostFallback() {
 
   const refresh = useCallback(async () => {
     const res = await rpcSoft("core.content.list", {}, null);
-    // 响应结构：{ content: { known_anchors: [...], entries: [...] } }
     const payload = res && res.content ? res.content : null;
     const entries = (payload && Array.isArray(payload.entries)) ? payload.entries : [];
     const known = (payload && Array.isArray(payload.known_anchors)) ? payload.known_anchors : [];
     const byAnchor = new Map();
     for (const e of entries) {
-      if (known.includes(e.anchor)) continue; // 已知锚点由各 ContentSlot 负责
+      if (known.includes(e.anchor)) continue;
       if (!byAnchor.has(e.anchor)) byAnchor.set(e.anchor, []);
       byAnchor.get(e.anchor).push(e);
     }

@@ -1,12 +1,5 @@
-// 设备采集端 —— Y30 真实媒体取流落地页。
 //
-// 职责：把《media.js》接进 UI，供用户/开发者在本地实测设备采集是否真实可用。
-// - 环境自检：是否安全上下文 / 是否具备媒体能力（如实显示，不假装）。
-// - 枚举设备：真正走 navigator.mediaDevices.enumerateDevices() 列出本机设备。
-// - 测麦克风：真实 getUserMedia 取流 + MediaRecorder 录音，返回真实产物尺寸/编码。
-// - 测摄像头：真实取流并渲染到 <video>，可开始/停止预览。
 //
-// 全部结果均来自真实采集，不伪造；失败时用 describeMediaError 如实报错。
 
 import React, { useState, useRef } from "react";
 import {
@@ -117,7 +110,7 @@ export default function DevicePage() {
         .device-page .d-note { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
       `}</style>
 
-      {/* 能力总检 */}
+      { }
       <div className="d-card">
         <h3>环境自检</h3>
         <p className="d-sub">设备采集走 WebView2 的 WebRTC，需安全上下文。这里如实显示本机是否具备采集能力。</p>
@@ -132,7 +125,7 @@ export default function DevicePage() {
         )}
       </div>
 
-      {/* 枚举设备 */}
+      { }
       <div className="d-card">
         <h3>① 枚举本机设备</h3>
         <p className="d-sub">调用 navigator.mediaDevices.enumerateDevices()，列出真实设备。标签在授权前会被系统隐藏。</p>
@@ -153,7 +146,7 @@ export default function DevicePage() {
         {micError && <div className="d-err">{micError}</div>}
       </div>
 
-      {/* 测麦克风 */}
+      { }
       <div className="d-card">
         <h3>② 测麦克风（真实录音 3 秒）</h3>
         <p className="d-sub">getUserMedia 取流 + MediaRecorder 录制，返回真实字节数与编码。首次会请求麦克风权限。</p>
@@ -179,7 +172,7 @@ export default function DevicePage() {
         {micError && <div className="d-err">{micError}</div>}
       </div>
 
-      {/* 测摄像头 */}
+      { }
       <div className="d-card">
         <h3>③ 测摄像头（真实预览）</h3>
         <p className="d-sub">getUserMedia 取 1280×720 视频流并渲染到本地 <span>video</span> 元素。首次会请求摄像头权限。</p>

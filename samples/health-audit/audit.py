@@ -1,18 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Y30 健康体检插件（python sidecar）。
-
-职责（真实执行，非套壳）：
-1. 通过宿主命令 host_call("core.log.list", ...) 读取宿主全程日志（app.ndjson）；
-2. 从日志里识别两种关键证据：
-   - 插件文件读取**成功**：出现在 host 扫描日志的「插件清单读取成功: <id> <- <路径>」；
-   - 路径/读取**错误**：缺失清单、读取失败、JSON 解析失败、缺 id 等（host 已写 WARN/ERROR）；
-3. 归纳成一份体检报告返回调用方：
-   { healthy, plugin_read_ok, path_or_read_errors, error_logs, warn_logs, summary }。
-
-用法：前端/宿主经 core.plugin.rpc 调 audit.run。
-"""
+"""Health-audit sidecar example using host RPC and session events."""
 
 import json
 import sys
@@ -22,7 +10,7 @@ _next_host_id = [1000]
 
 
 def host_call(method, params):
-    """同步调用宿主白名单能力：打印 {host:true} 命令，阻塞读 stdin 直到收到匹配 id 的响应。"""
+    """Send a host request and read stdin until its matching response arrives."""
     _next_host_id[0] += 1
     host_id = _next_host_id[0]
     print(json.dumps({
@@ -60,7 +48,7 @@ def send_response(req_id, result=None, error=None):
 
 
 def audit_run(req_id, params):
-    """读取宿主全程日志并产出体检报告。"""
+    """Read the host log and return a diagnostic report."""
     raw = host_call("core.log.list", {"limit": 10000})
     entries = raw.get("entries", []) if isinstance(raw, dict) else []
     if isinstance(raw, dict) and raw.get("error"):
@@ -81,11 +69,11 @@ def audit_run(req_id, params):
             msg = json.dumps(msg, ensure_ascii=False)
         key = "[%s/%s] %s" % (src, lvl, msg)
 
-        # 1) 插件文件读取成功
+
         if msg.startswith("插件清单读取成功"):
             read_ok.append(msg)
             continue
-        # 2) 路径/读取错误：扫描阶段 host 已写入的消息特征
+
         if ("读取" in msg and ("失败" in msg)) or ("缺少清单" in msg) \
                 or ("清单字段无效" in msg) or ("不是 JSON 对象" in msg) \
                 or ("清单缺少 id" in msg) or (src == "plugins" and lvl in ("WARN", "ERROR")):
@@ -96,7 +84,7 @@ def audit_run(req_id, params):
         elif lvl == "WARN":
             warn_logs.append(key)
 
-    # 去重（保持顺序）
+
     def _dedup(seq):
         seen = set()
         out = []
@@ -133,7 +121,7 @@ def audit_run(req_id, params):
 
 
 def on_session_start(req_id, params):
-    """宿主广播 core.session.start。仅作存在性确认，不强求参数。"""
+    """Handle the session-start event with a lightweight health check."""
     send_response(req_id, {"ok": True, "plugin": PLUGIN_ID})
 
 
@@ -147,7 +135,7 @@ def handle_request(req):
     elif method == "on_session_start":
         on_session_start(req_id, args)
     elif "result" in req:
-        pass  # 宿主命令写回（host_call 已消费的兜底）
+        pass
     else:
         send_response(req_id, error="未知方法: %s" % method)
 

@@ -1,26 +1,13 @@
-//! 网络服务：HTTP 请求（get/post/put/delete/patch）、文件上传、响应读取。
-//!
-//! 插件通过 `core.host.network.get/post/put/delete/patch/upload` 调用。
-//! 所有请求必须通过沙箱域名白名单校验。
-
 use std::collections::HashMap;
 
 use crate::json::{parse, Value};
 
-// ─── 沙箱 ───────────────────────────────────────────────────────────────────
-
-/// 网络沙箱：控制可访问的域名范围。
 #[derive(Debug, Clone, Default)]
 pub struct NetworkSandbox {
-    /// 允许访问的域名前缀列表（空列表 = 全部允许，但默认建议配置白名单）。
     allow_domains: Vec<String>,
-    /// 禁止访问的域名前缀列表。
     deny_domains: Vec<String>,
-    /// 最大响应体大小（字节），默认 50MB。
     max_body_bytes: usize,
-    /// 请求超时（秒），默认 30s。
     timeout_secs: u64,
-    /// 默认 User-Agent。
     user_agent: String,
 }
 
@@ -34,60 +21,50 @@ impl NetworkSandbox {
         }
     }
 
-    /// 添加允许访问的域名（支持子域名匹配）。
     pub fn allow_domain(mut self, domain: impl Into<String>) -> Self {
         self.allow_domains.push(domain.into());
         self
     }
 
-    /// 添加禁止访问的域名。
     pub fn deny_domain(mut self, domain: impl Into<String>) -> Self {
         self.deny_domains.push(domain.into());
         self
     }
 
-    /// 设置最大响应体大小（字节）。
     pub fn with_max_body(mut self, bytes: usize) -> Self {
         self.max_body_bytes = bytes;
         self
     }
 
-    /// 设置请求超时（秒）。
     pub fn with_timeout(mut self, secs: u64) -> Self {
         self.timeout_secs = secs;
         self
     }
 
-    /// 设置 User-Agent。
     pub fn with_user_agent(mut self, ua: impl Into<String>) -> Self {
         self.user_agent = ua.into();
         self
     }
 
-    /// 校验 URL 是否通过沙箱。
     pub fn check_url(&self, url: &str) -> Result<(), String> {
-        // 简单解析主机名（不依赖 url crate，避免额外依赖）
         let url = url.trim();
-        // 必须是有合法协议前缀的 URL
         if !url.starts_with("http://") && !url.starts_with("https://") {
-            return Err(format!("URL 格式无效（需 http:// 或 https:// 协议）: {url}"));
+            return Err(format!(
+                "URL 格式无效（需 http:// 或 https:// 协议）: {url}"
+            ));
         }
-        let host = extract_host(url)
-            .ok_or_else(|| format!("URL 格式无效: {url}"))?;
+        let host = extract_host(url).ok_or_else(|| format!("URL 格式无效: {url}"))?;
 
-        // 禁止内网地址
         if is_internal_host(&host) {
             return Err(format!("禁止访问内网地址: {host}"));
         }
 
-        // 检查禁止列表
         for deny in &self.deny_domains {
             if host.contains(deny) || host.ends_with(deny) {
                 return Err(format!("域名被禁止访问: {host} (匹配规则: {deny})"));
             }
         }
 
-        // 检查允许列表（非空时才校验）
         if !self.allow_domains.is_empty() {
             let allowed = self
                 .allow_domains
@@ -105,15 +82,12 @@ impl NetworkSandbox {
     }
 }
 
-/// 从 URL 字符串提取主机名。
 fn extract_host(url: &str) -> Option<String> {
-    // 去掉协议前缀
     let without_scheme = if let Some(pos) = url.find("://") {
         &url[pos + 3..]
     } else {
         url
     };
-    // 去掉路径
     let host_part = without_scheme
         .split('/')
         .next()?
@@ -129,7 +103,6 @@ fn extract_host(url: &str) -> Option<String> {
     Some(host_part.to_string())
 }
 
-/// 检查是否内网/回环地址。
 fn is_internal_host(host: &str) -> bool {
     matches!(host, "localhost" | "127.0.0.1" | "::1")
         || host.starts_with("10.")
@@ -141,9 +114,6 @@ fn is_internal_host(host: &str) -> bool {
         || host.starts_with("169.254.")
 }
 
-// ─── 公开接口 ────────────────────────────────────────────────────────────────
-
-/// 统一入口：根据 operation 分发到对应 HTTP 方法。
 pub fn invoke(sandbox: &NetworkSandbox, op: &str, params: &Value) -> Result<Value, String> {
     let url = params
         .get("url")
@@ -189,9 +159,7 @@ pub fn invoke(sandbox: &NetworkSandbox, op: &str, params: &Value) -> Result<Valu
                         Ok(v) => v,
                         Err(_) => Value::Str(s.to_string()),
                     },
-                    Err(_) => Value::Str(
-                        String::from_utf8_lossy(&bytes).to_string(),
-                    ),
+                    Err(_) => Value::Str(String::from_utf8_lossy(&bytes).to_string()),
                 }
             } else {
                 Value::Str(String::from_utf8_lossy(&bytes).to_string())
@@ -231,7 +199,16 @@ fn execute_get(
         req = req.header(k, v);
     }
     let resp = req.send().map_err(|e| format!("GET 请求失败: {e}"))?;
-    Ok((resp.status().as_u16(), resp.headers().get(reqwest::header::CONTENT_TYPE).map(|v| v.to_str().unwrap_or("").to_string()).unwrap_or_default(), resp.bytes().map_err(|e| format!("读取响应失败: {e}"))?.to_vec()))
+    Ok((
+        resp.status().as_u16(),
+        resp.headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .map(|v| v.to_str().unwrap_or("").to_string())
+            .unwrap_or_default(),
+        resp.bytes()
+            .map_err(|e| format!("读取响应失败: {e}"))?
+            .to_vec(),
+    ))
 }
 
 fn execute_post(
@@ -249,8 +226,8 @@ fn execute_post(
     let req = if !files.is_empty() {
         let mut multipart = reqwest::blocking::multipart::Form::new();
         for (name, (data, filename)) in files {
-            let part = reqwest::blocking::multipart::Part::bytes(data.clone())
-                .file_name(filename.clone());
+            let part =
+                reqwest::blocking::multipart::Part::bytes(data.clone()).file_name(filename.clone());
             multipart = multipart.part(name.clone(), part);
         }
         for (k, v) in form {
@@ -265,7 +242,16 @@ fn execute_post(
         req
     };
     let resp = req.send().map_err(|e| format!("POST 请求失败: {e}"))?;
-    Ok((resp.status().as_u16(), resp.headers().get(reqwest::header::CONTENT_TYPE).map(|v| v.to_str().unwrap_or("").to_string()).unwrap_or_default(), resp.bytes().map_err(|e| format!("读取响应失败: {e}"))?.to_vec()))
+    Ok((
+        resp.status().as_u16(),
+        resp.headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .map(|v| v.to_str().unwrap_or("").to_string())
+            .unwrap_or_default(),
+        resp.bytes()
+            .map_err(|e| format!("读取响应失败: {e}"))?
+            .to_vec(),
+    ))
 }
 
 fn execute_put(
@@ -288,7 +274,16 @@ fn execute_put(
         req
     };
     let resp = req.send().map_err(|e| format!("PUT 请求失败: {e}"))?;
-    Ok((resp.status().as_u16(), resp.headers().get(reqwest::header::CONTENT_TYPE).map(|v| v.to_str().unwrap_or("").to_string()).unwrap_or_default(), resp.bytes().map_err(|e| format!("读取响应失败: {e}"))?.to_vec()))
+    Ok((
+        resp.status().as_u16(),
+        resp.headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .map(|v| v.to_str().unwrap_or("").to_string())
+            .unwrap_or_default(),
+        resp.bytes()
+            .map_err(|e| format!("读取响应失败: {e}"))?
+            .to_vec(),
+    ))
 }
 
 fn execute_delete(
@@ -301,7 +296,16 @@ fn execute_delete(
         req = req.header(k, v);
     }
     let resp = req.send().map_err(|e| format!("DELETE 请求失败: {e}"))?;
-    Ok((resp.status().as_u16(), resp.headers().get(reqwest::header::CONTENT_TYPE).map(|v| v.to_str().unwrap_or("").to_string()).unwrap_or_default(), resp.bytes().map_err(|e| format!("读取响应失败: {e}"))?.to_vec()))
+    Ok((
+        resp.status().as_u16(),
+        resp.headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .map(|v| v.to_str().unwrap_or("").to_string())
+            .unwrap_or_default(),
+        resp.bytes()
+            .map_err(|e| format!("读取响应失败: {e}"))?
+            .to_vec(),
+    ))
 }
 
 fn execute_patch(
@@ -324,7 +328,16 @@ fn execute_patch(
         req
     };
     let resp = req.send().map_err(|e| format!("PATCH 请求失败: {e}"))?;
-    Ok((resp.status().as_u16(), resp.headers().get(reqwest::header::CONTENT_TYPE).map(|v| v.to_str().unwrap_or("").to_string()).unwrap_or_default(), resp.bytes().map_err(|e| format!("读取响应失败: {e}"))?.to_vec()))
+    Ok((
+        resp.status().as_u16(),
+        resp.headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .map(|v| v.to_str().unwrap_or("").to_string())
+            .unwrap_or_default(),
+        resp.bytes()
+            .map_err(|e| format!("读取响应失败: {e}"))?
+            .to_vec(),
+    ))
 }
 
 fn execute_upload(
@@ -336,8 +349,8 @@ fn execute_upload(
 ) -> Result<(u16, String, Vec<u8>), String> {
     let mut multipart = reqwest::blocking::multipart::Form::new();
     for (name, (data, filename)) in files {
-        let part = reqwest::blocking::multipart::Part::bytes(data.clone())
-            .file_name(filename.clone());
+        let part =
+            reqwest::blocking::multipart::Part::bytes(data.clone()).file_name(filename.clone());
         multipart = multipart.part(name.clone(), part);
     }
     for (k, v) in form {
@@ -347,8 +360,20 @@ fn execute_upload(
     for (k, v) in headers {
         req = req.header(k, v);
     }
-    let resp = req.multipart(multipart).send().map_err(|e| format!("上传失败: {e}"))?;
-    Ok((resp.status().as_u16(), resp.headers().get(reqwest::header::CONTENT_TYPE).map(|v| v.to_str().unwrap_or("").to_string()).unwrap_or_default(), resp.bytes().map_err(|e| format!("读取响应失败: {e}"))?.to_vec()))
+    let resp = req
+        .multipart(multipart)
+        .send()
+        .map_err(|e| format!("上传失败: {e}"))?;
+    Ok((
+        resp.status().as_u16(),
+        resp.headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .map(|v| v.to_str().unwrap_or("").to_string())
+            .unwrap_or_default(),
+        resp.bytes()
+            .map_err(|e| format!("读取响应失败: {e}"))?
+            .to_vec(),
+    ))
 }
 
 fn extract_string_map(params: &Value, key: &str) -> HashMap<String, String> {
@@ -370,7 +395,10 @@ fn extract_files_map(params: &Value, key: &str) -> HashMap<String, (Vec<u8>, Str
                     if parts.len() >= 2 {
                         let data = match &parts[0] {
                             Value::Str(s) => s.as_bytes().to_vec(),
-                            Value::Arr(inner) => inner.iter().filter_map(|b| b.as_u64().map(|n| n as u8)).collect(),
+                            Value::Arr(inner) => inner
+                                .iter()
+                                .filter_map(|b| b.as_u64().map(|n| n as u8))
+                                .collect(),
                             _ => Vec::new(),
                         };
                         let filename = match &parts[1] {
@@ -394,7 +422,9 @@ mod tests {
     #[test]
     fn sandbox_allows_public_domain() {
         let sb = NetworkSandbox::new();
-        assert!(sb.check_url("https://api.openai.com/v1/chat/completions").is_ok());
+        assert!(sb
+            .check_url("https://api.openai.com/v1/chat/completions")
+            .is_ok());
     }
 
     #[test]
@@ -427,8 +457,17 @@ mod tests {
 
     #[test]
     fn extract_host_works() {
-        assert_eq!(extract_host("https://api.example.com/v1"), Some("api.example.com".to_string()));
-        assert_eq!(extract_host("http://localhost:8080"), Some("localhost".to_string()));
-        assert_eq!(extract_host("https://github.com/user/repo?query=1"), Some("github.com".to_string()));
+        assert_eq!(
+            extract_host("https://api.example.com/v1"),
+            Some("api.example.com".to_string())
+        );
+        assert_eq!(
+            extract_host("http://localhost:8080"),
+            Some("localhost".to_string())
+        );
+        assert_eq!(
+            extract_host("https://github.com/user/repo?query=1"),
+            Some("github.com".to_string())
+        );
     }
 }

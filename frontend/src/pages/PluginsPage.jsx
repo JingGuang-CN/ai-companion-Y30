@@ -1,11 +1,5 @@
-//! 插件中心页 —— Y20 版式仿照 + Y30 backend 真实数据。
 //!
-//! 展示：
-//! - 插件清单（来自 backend core.plugins.list）
-//! - 安装/卸载操作（真实调用 backend）
-//! - 插件启停开关（真实调用 backend）
 //!
-//! 数据来源：backend 真实提供，不伪造。
 
 import React, { useState, useEffect, useRef } from "react";
 import { rpc, rpcSoft, isTauri } from "../core.js";
@@ -82,7 +76,6 @@ export default function PluginsPage() {
       if (mounted.current) {
         setPlugins(Array.isArray(res?.plugins) ? res.plugins : []);
       }
-      // 安装后同步 theme/hook/overlay 状态
       await reloadThemes();
       await syncHooks();
     } catch (e) {
@@ -94,7 +87,6 @@ export default function PluginsPage() {
     try {
       const res = await rpc("core.plugins.set_enabled", { id: p.id, enabled });
       if (Array.isArray(res?.plugins)) setPlugins(res.plugins);
-      // 启停会改变插件 renderer 源码状态，清空远程渲染器缓存，下次打开拉最新源码（热更新）
       clearRemoteRendererCache();
       showToast(`已${enabled ? "启用" : "停用"}「${p.name || p.id}」`);
       notifyPluginsChanged(null);
@@ -119,7 +111,6 @@ export default function PluginsPage() {
     }
   };
 
-  // 选择文件夹（仅桌面模式弹系统对话框；浏览器模式交给手动输入）
   const pickDir = async () => {
     if (!isTauri()) return;
     try {
@@ -127,7 +118,6 @@ export default function PluginsPage() {
       if (selected && !working) {
         const dir = Array.isArray(selected) ? selected[0] : selected;
         setInstallDir(dir);
-        // 选完直接安装，符合「点安装文件夹→弹窗→装」的预期
         await doInstall(dir);
       }
     } catch (e) {
@@ -136,7 +126,6 @@ export default function PluginsPage() {
     }
   };
 
-  // 执行真实安装
   const doInstall = async (dir) => {
     if (!dir || working) return;
     setWorking(true);
@@ -145,7 +134,6 @@ export default function PluginsPage() {
       await reloadPlugins();
       setInstallDir("");
       showToast(`已从目录安装插件: ${dir}`);
-      // 通知 App.jsx 刷新顶部菜单（宿主未向 Webview 派发此事件，需前端手动通知）
       notifyPluginsChanged(null);
     } catch (err) {
       showToast(`安装失败: ${err}`, 4000);
@@ -154,7 +142,6 @@ export default function PluginsPage() {
     }
   };
 
-  // 顶栏「安装文件夹」：总入口。桌面模式→弹选择框并直接安装；否则提示手动输入
   const handleInstallDir = async () => {
     if (working) return;
     if (isTauri()) {
@@ -209,7 +196,7 @@ export default function PluginsPage() {
           支持「多层膜」混搭：不同 UI 层次（色彩/按钮/对话框等）可独立选择不同主题。
         </div>
 
-        {/* 外观主题：UI 即插件（独立膜） */}
+        { }
         {themeState.themes.length > 1 && (
           <div className="section" style={{ marginTop: 16 }}>
             <h3>外观主题（独立膜）</h3>
@@ -261,7 +248,7 @@ export default function PluginsPage() {
           </div>
         )}
 
-        {/* 快速安装 */}
+        { }
         <div className="section" style={{ marginTop: 16 }}>
           <h3>快速安装</h3>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -342,7 +329,7 @@ export default function PluginsPage() {
                         {p.depends?.length > 0 && <span>· 依赖: {p.depends.join(", ")}</span>}
                       </div>
                     )}
-                    {/* 显示运行时信息 */}
+                    { }
                     {p.runtime && (
                       <div className="plugin-meta">
                         <span className="tag tag-runtime">运行时: {p.runtime.command || "未知"}</span>
@@ -351,7 +338,7 @@ export default function PluginsPage() {
                         )}
                       </div>
                     )}
-                    {/* 显示服务声明 */}
+                    { }
                     {p.provides?.length > 0 && (
                       <div className="plugin-meta">
                         <span className="tag tag-service">服务</span>
@@ -362,7 +349,7 @@ export default function PluginsPage() {
                         ))}
                       </div>
                     )}
-                    {/* 显示事件订阅 */}
+                    { }
                     {p.subscribes?.length > 0 && (
                       <div className="plugin-meta">
                         <span className="tag tag-event">事件</span>
@@ -373,7 +360,7 @@ export default function PluginsPage() {
                         ))}
                       </div>
                     )}
-                    {/* 显示解析规则 */}
+                    { }
                     {p.parses?.length > 0 && (
                       <div className="plugin-meta">
                         <span className="tag tag-parser">解析</span>
@@ -384,14 +371,14 @@ export default function PluginsPage() {
                         ))}
                       </div>
                     )}
-                    {/* 显示提示词 */}
+                    { }
                     {p.prompts?.length > 0 && (
                       <div className="plugin-meta">
                         <span className="tag tag-prompt">提示词</span>
                         <span>{p.prompts.length} 条</span>
                       </div>
                     )}
-                    {/* 显示 UI 配置 */}
+                    { }
                     {p.ui && (
                       <div className="plugin-meta">
                         <span className="tag tag-ui">UI</span>
@@ -403,7 +390,7 @@ export default function PluginsPage() {
                         )}
                       </div>
                     )}
-                    {/* 显示权限 */}
+                    { }
                     {p.permissions?.length > 0 && (
                       <div className="plugin-meta">
                         <span className="tag tag-perm">权限</span>
@@ -414,7 +401,7 @@ export default function PluginsPage() {
                         ))}
                       </div>
                     )}
-                    {/* 显示安装路径 */}
+                    { }
                     {p.path && (
                       <div className="plugin-meta">
                         <span className="plugin-path" title={p.path}>{p.path}</span>

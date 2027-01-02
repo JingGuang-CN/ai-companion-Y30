@@ -1,15 +1,5 @@
-//! Y30 宿主门面（仿 Y20 App.jsx）。
 //!
-//! 参考 Y20：侧边栏底部固定「插件管理 / 设置 / 关于 / 主题切换」四个核心入口，
-//! 顶部菜单区为空（未来可扩展插件 UI 条目）。
 //!
-//! 设计要点：
-//! - 核心菜单始终有效（设置 / 插件 / 关于），位置由侧边栏 bottom 区决定。
-//! - 主题切换走本地 localStorage（backend 无 core.theme）。
-//! - 设置页：日志查看 + 危险操作。
-//! - 插件页：展示插件管理 UI 骨架，提示 backend 待对接。
-//! - 关于页：展示应用信息 + 快捷键。
-//! - 任意模块可 `registerRenderer(name, component)` 注入新页面形态。
 
 import React, { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import Workspace from "./components/Workspace.jsx";
@@ -22,10 +12,8 @@ import { rpcSoft } from "./core.js";
 import { loadRemoteRenderer, isBuiltinRenderer, ensureBabel } from "./remoteRenderer.js";
 import "./App.css";
 
-// 图标表
 const icons = ICONS;
 
-// 从 localStorage 读取主题偏好，默认浅色
 function getInitialTheme() {
   try {
     const saved = localStorage.getItem("y30-theme");
@@ -34,12 +22,10 @@ function getInitialTheme() {
   return "light";
 }
 
-// 应用主题到 DOM
 function applyTheme(mode) {
   document.documentElement.setAttribute("data-theme", mode);
 }
 
-// 侧边栏底部固定按钮（从上到下：主题切换 / 设备采集 / 插件管理 / 设置 / 关于）
 const BOTTOM_ITEMS = [
   { id: "theme",    title: null,      icon: null,       action: "theme" },
   { id: "device",   title: "设备采集", icon: "device",   action: "nav" },
@@ -48,7 +34,6 @@ const BOTTOM_ITEMS = [
   { id: "about",    title: "关于",     icon: "about",    action: "nav" },
 ];
 
-// 菜单条目映射表（id → entry 对象）
 const MENU_ENTRIES = {
   device: { id: "device", title: "设备采集", renderer: "device" },
   plugins: { id: "plugins", title: "插件管理", renderer: "plugins" },
@@ -57,7 +42,6 @@ const MENU_ENTRIES = {
   "prompt-consolidator": { id: "prompt-consolidator", title: "提示词整合", renderer: "prompt-consolidator", icon: "settings" },
 };
 
-// 宿主内建的功能页（导入到顶部菜单，动态插件条目前展示；不依赖任何插件）。
 const FEATURE_ITEMS = [
   "prompt-consolidator",
 ];
@@ -69,17 +53,14 @@ export default function App() {
   const [pluginStateKey, setPluginStateKey] = React.useState(0);
   const workspaceRef = useRef(null);
 
-  // 应用浅色/深色模式
   React.useEffect(() => {
     applyTheme(theme);
     try { localStorage.setItem("y30-theme", theme); } catch {}
   }, [theme]);
 
-  // 初始化外观主题（"UI 即插件"）：拉取主题插件清单 + 恢复上次选择并应用
   React.useEffect(() => {
     initThemes();
     syncHooks();
-    // 插件安装/卸载后刷新主题清单 + hook
     const onPluginsChanged = async (event) => {
       const pluginId = event.detail?.plugin_id || null;
       await Promise.all([
@@ -97,10 +78,8 @@ export default function App() {
     setTheme(next);
   }, [theme]);
 
-  // 顶部菜单区：从后端动态加载插件注册的 UI 条目
   const [menu, setMenu] = useState([]);
   useEffect(() => {
-    // 应用启动即提前预热 Babel，首次进入插件页免下载等待
     ensureBabel().catch(() => {});
 
     const loadMenu = async () => {
@@ -108,7 +87,6 @@ export default function App() {
         const res = await rpcSoft("core.ui.menus.list", {}, null);
         const items = (res && Array.isArray(res.entries)) ? res.entries : [];
         setMenu(items);
-        // 预热：Babel 预热后立即预编译所有插件渲染器，进入页面时直接取缓存
         const pluginEntries = (items || []).filter(
           (it) => it && it.renderer && !isBuiltinRenderer(it.renderer)
         );
@@ -129,7 +107,6 @@ export default function App() {
     return () => window.removeEventListener("y30:plugins-changed", onPluginsChanged);
   }, []);
 
-  // 当前激活的菜单条目（优先从插件缓存，其次从内置映射）
   const rendererCache = useRef(new Map());
 
   const activeEntry = useMemo(() => {
@@ -147,7 +124,6 @@ export default function App() {
       };
       return entry;
     }
-    // 插件条目：从已加载的菜单里找 renderer 名
     const menuEntry = menu.find((m) => m.id === activeId);
     if (menuEntry && menuEntry.renderer) {
       return {
@@ -162,13 +138,11 @@ export default function App() {
 
   const handleOpenPage = useCallback((id) => {
     setActiveId(id);
-    // 若是插件注册的 renderer，通过后端获取完整配置并缓存
     if (!MENU_ENTRIES[id] && !rendererCache.current.has(id)) {
       rpcSoft("core.ui.renderer.invoke", { entry_id: id }, null)
         .then((res) => {
           if (res && res.renderer) {
             rendererCache.current.set(id, res.renderer);
-            // 触发重新计算 activeEntry
             setActiveId(id);
           }
         })
@@ -183,7 +157,7 @@ export default function App() {
   return (
     <>
       <div className="app-container">
-        {/* 抽屉收起时的浮动展开入口 */}
+        { }
         {sidebarCollapsed && (
           <button
             className="sidebar-float-toggle"
@@ -193,7 +167,7 @@ export default function App() {
             {icons.expand}
           </button>
         )}
-        {/* 遮罩层：点击关闭侧边栏 */}
+        { }
         {!sidebarCollapsed && (
           <div
             className="sidebar-backdrop visible"
@@ -210,9 +184,9 @@ export default function App() {
             {sidebarCollapsed ? icons.expand : icons.collapse}
           </button>
         </div>
-        {/* 宿主预留孔位：插件内容组件（前端内容扩展） */}
+        { }
         <ContentSlot name="sidebar.top" />
-        {/* 顶部菜单区：插件注册条目（动态，按 order 升序）+ 宿主内建功能页（静态，排在最后） */}
+        { }
         <div className="sidebar-menu">
           {menu.map((item) => (
             <button
@@ -240,7 +214,7 @@ export default function App() {
             );
           })}
         </div>
-        {/* 底部固定入口 */}
+        { }
         <div className="sidebar-bottom">
           {BOTTOM_ITEMS.map((item) => {
             const isActive = item.id === activeId;
@@ -272,7 +246,7 @@ export default function App() {
         </div>
       </nav>
       <main className="content-area">
-        {/* 宿主预留孔位：工作区头部 */}
+        { }
         <ContentSlot name="workspace.header" />
         <Workspace
           key={pluginStateKey}
@@ -284,7 +258,7 @@ export default function App() {
       </main>
       </div>
       <OverlayHost />
-      {/* 未知内容锚点兜底：插件自由声明的新区域，不丢弃 */}
+      { }
       <ContentHostFallback />
     </>
   );

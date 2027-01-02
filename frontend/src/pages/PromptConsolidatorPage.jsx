@@ -1,27 +1,17 @@
-// Y30 宿主内建 · 提示词整合（PromptStore 管理页面）。
 //
-// 定位：把 prompt-consolidator 插件的管理 UI 收进宿主内置前端，实现「提示词管理 UI 内置化」。
-// 逻辑照搬原插件 renderer.jsx：汇总宿主 PromptStore 全部提示词（用户自有 + 插件只读）、
-// 用户提示词增删改/启用停用、插件只读提示词恢复出厂、回收站撤销/清除。
 //
-// 与插件的差异：
-// - 数据与改动全部走宿主原生 core.prompts.* 端点，不依赖提示词插件存在；
-// - 视图偏好（标签页 / 是否显示只读）改为 localStorage 持久化，不再调用插件的 view.* 服务；
-// - 这是宿主 ES Module（Vite 打包），可用 import，非插件单文件协议。
 
 import React, { useState, useEffect } from "react";
 import { rpc } from "../core.js";
 
 const KIND_LABEL = { system: "系统提示词", role: "角色人设", user_template: "用户提示词" };
 
-// 统一解包 core.* 端点返回（含 status/ok|err 包装）。
 function unwrap(res, field) {
   if (!res) return null;
   if (res.status === "error") throw new Error(res.message || "宿主调用失败");
   return res[field] !== undefined ? res[field] : res;
 }
 
-// 视图偏好（localStorage 持久化，避免依赖插件 view.* 服务）。
 const LS_TAB = "y30:pc:active_tab";
 const LS_RO = "y30:pc:show_readonly";
 function readView() {
@@ -38,14 +28,13 @@ function writeView(patch) {
 }
 
 export default function PromptConsolidatorPage() {
-  const [all, setAll] = useState([]);       // 全部提示词（用户 + 插件）
+  const [all, setAll] = useState([]);
   const [backups, setBackups] = useState([]);
   const [activeTab, setActiveTab] = useState("all");
   const [showReadonly, setShowReadonly] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
-  // 新增/编辑表单
   const [draftOpen, setDraftOpen] = useState(false);
   const [draft, setDraft] = useState({ id: null, name: "", kind: "user_template", content: "", tags: "" });
   const [editingId, setEditingId] = useState(null);
@@ -92,14 +81,12 @@ export default function PromptConsolidatorPage() {
     return p.readonly ? "plugin" : p.kind;
   }
 
-  // 标签页过滤后的列表。
   function filtered() {
     if (activeTab === "all") return all;
     if (activeTab === "plugin") return pluginPrompts;
     return all.filter((p) => kindOf(p) === activeTab);
   }
 
-  // 标签上的数量角标。
   function countOf(tab) {
     if (tab === "all") return all.length;
     if (tab === "plugin") return pluginPrompts.length;
@@ -204,7 +191,7 @@ export default function PromptConsolidatorPage() {
       )}
       {msg && <div className="toast">✓ {msg}</div>}
 
-      {/* 工具栏 */}
+      { }
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12, flexWrap: "wrap" }}>
         <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text)" }}>提示词整合</span>
         <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
@@ -223,7 +210,7 @@ export default function PromptConsolidatorPage() {
         </button>
       </div>
 
-      {/* 标签页 */}
+      { }
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
         {tabMeta.map((t) => (
           <button key={t.id} className="btn btn-sm" onClick={() => setTab(t.id)}
@@ -233,7 +220,7 @@ export default function PromptConsolidatorPage() {
         ))}
       </div>
 
-      {/* 回收站面板 */}
+      { }
       {showBackups && (
         <div className="section" style={{ marginBottom: 14, border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: 12 }}>
           <h3 style={{ fontSize: 13, marginBottom: 8, color: "var(--text-secondary)" }}>回收站（撤销删除/覆盖）</h3>
@@ -256,7 +243,7 @@ export default function PromptConsolidatorPage() {
         </div>
       )}
 
-      {/* 新增/编辑表单 */}
+      { }
       {draftOpen && (
         <div className="section" style={{ marginBottom: 14, border: "1px solid var(--border-accent, var(--border))", borderRadius: "var(--radius-sm)", padding: 12 }}>
           <h3 style={{ fontSize: 13, marginBottom: 8, color: "var(--text-secondary)" }}>
@@ -289,7 +276,7 @@ export default function PromptConsolidatorPage() {
         </div>
       )}
 
-      {/* 提示词列表 */}
+      { }
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {filtered().length === 0 && (
           <div style={{ fontSize: 12, color: "var(--text-muted)", padding: 12 }}>该分类暂无提示词。</div>

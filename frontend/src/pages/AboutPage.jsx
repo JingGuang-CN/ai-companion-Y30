@@ -1,9 +1,4 @@
-//! 关于页 —— Y20 版式仿照。
 //!
-//! 展示：
-//! - 应用信息（名称/版本/框架/UI 风格）
-//! - 快捷键一览
-//! - 关于本应用
 
 export default function AboutPage() {
   const shortcuts = [

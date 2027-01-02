@@ -2,28 +2,22 @@
 name = "y30-host"
 version = "0.0.12"
 edition = "2021"
-description = "Y30 C 档 backend：持有 HostAssembly，经 NDJSON-RPC over stdio 接受插件命令并发起响应；含持久化/快照/回收站。零依赖、离线可编。"
+description = "Y30 plugin host with NDJSON-RPC, persistence, snapshots, and lifecycle management"
 publish = false
 
 [dependencies]
-# serde 用于插件 manifest 解析（Y20 兼容格式）。
 serde = { version = "1", features = ["derive"] }
 
-# 依赖 Y30 实验内核的**工作区副本**（纯 std、零依赖，离线可编）。
 y30-core = { path = "../core" }
 
-# host 层：文件系统操作、压缩（zip、tar、gzip）
-# aes-crypto feature 启用 AES-256 压缩包加密/解密
 zip = { version = "2", features = ["aes-crypto"] }
 tar = "0.4"
 flate2 = "1"
 
-# host 层：网络请求（blocking client，用于插件调用）
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "rustls-tls"] }
 url = "2"
 mlua = { version = "0.12.0", default-features = false, features = ["lua54", "vendored"] }
 
-# host 层：Windows 屏幕截屏（仅 Windows 平台）
 [target.'cfg(windows)'.dependencies]
 winapi = { version = "0.3", features = ["winuser", "wingdi", "windef"] }
 
