@@ -8,7 +8,7 @@
 
 ## 快速开始
 
-桌面重写版使用 Node.js 22.12+ 或 24 LTS、npm，以及依赖安装所需的网络。无需 API Key 即可使用离线演示；真实模型在应用的 API 设置页配置。
+桌面重写版使用 Node.js 22.12+ 或 24 LTS、npm，以及依赖安装所需的网络。无需 API Key 即可使用离线演示；真实模型在应用的 API 设置页配置。Electron 桌面端与 Android 均支持 Chat Completions、Responses，详见[模型 API 配置](docs/guides/model-api.zh-CN.md)。
 
 ```powershell
 npm ci --prefix desktop-next
