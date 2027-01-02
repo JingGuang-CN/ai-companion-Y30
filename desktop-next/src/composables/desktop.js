@@ -138,7 +138,6 @@ export function createDesktop() {
       if (reply?.voice?.audio && status.value?.tts?.autoPlay) await playAudio(reply.voice.audio)
     } catch (err) {
       error.value = errorText(err)
-      // 宿主可能已落盘用户消息；重新取历史，避免重试时前端出现重复记录。
       try {
         messages.value = await window.y30.history()
       } catch {}

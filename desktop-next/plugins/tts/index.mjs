@@ -1,11 +1,3 @@
-// tts（语音合成插件）：本机 Python 常驻 worker 直接跑 genie_tts（进程内调用，不走 HTTP）。
-// - 应用启动即预热：spawn python → import onnxruntime → import genie_tts（不 load_character），完成后推 python 状态
-// - 「启动TTS」：load_character + set_reference_audio（模型进入内存）；「关闭TTS」：卸载角色 + 清参考音频缓存 + gc（释放内存）
-// - 启动/关闭过渡中（starting / stopping）两次输入都忽略：不排队、不打断（服务层 guard + UI 按钮禁用）
-// - 引擎可扩展：.data/tts/settings.json 的 engines 列表（角色 / 语言 / 模型目录 / 参考音频），可新增、切换、删除
-// - 对话接入（agent-loop 软依赖）：voiceHint / forcedHint / wantsVoice / stripMarkup / pickSpokenPhrase / speak
-// - 音频：worker 写 WAV 到 .data/tts/tmp/worker-out.wav，Node 侧解析（audio.mjs）后落 .data/tts/audio/tts_*.wav 并缓存
-// - 持久化：{dataDir}/tts/settings.json
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -25,11 +17,10 @@ const TTS_TAG_RE = /<tts>\s*([\s\S]*?)\s*<\/tts>/gi
 const AUDIO_FILE_RE = /^tts_[a-z0-9_]+\.(wav|mp3|ogg|flac)$/i
 const MAX_AUDIO_FILES = 200
 const MAX_ENGINES = 12
-const LOAD_TIMEOUT_MS = 240000 // 首次 load_character（含 fp16→fp32 转换）可能很慢
+const LOAD_TIMEOUT_MS = 240000
 const UNLOAD_TIMEOUT_MS = 60000
-const TTS_TIMEOUT_MS = 240000 // 首次合成要提取参考音频特征（hubert）+ 推理
+const TTS_TIMEOUT_MS = 240000
 
-// 插件自带提示词（只读）：<tts> 语法与本插件 TTS_TAG_RE 绑定，所以由插件拥有；prompts 不在时走这里的内置兜底
 const VOICE_HINT = `## 语音消息能力
 
 你具备语音消息能力：当你觉得某句话很适合“开口说”而不是“打字”时，把这句话原样用 <tts>…</tts> 包起来即可（例如：<tts>好呀，我在呢</tts>）。App 会把 <tts> 里的内容合成成一条独立语音气泡发出，展示文本里不会出现这个标签，你也无需解释它本身。
@@ -80,7 +71,7 @@ function loadSettings(file, log) {
   const seen = new Set()
   for (const e of Array.isArray(raw.engines) ? raw.engines : []) {
     try {
-      const n = normalizeEngine(e) // 旧字段 url / format / sampleRate... 会被丢弃
+      const n = normalizeEngine(e)
       if (seen.has(n.id)) continue
       seen.add(n.id)
       engines.push(n)
@@ -112,12 +103,9 @@ export default {
 
     let settings = loadSettings(settingsFile, log)
     let disposed = false
-    /** cacheKey → fileName（朗读 / 试听复用同一条文本的合成结果） */
     const cache = new Map()
-    /** 当前 Python worker */
     let worker = null
     let prewarmPromise = null
-    /** 当前已加载进内存的模型：{ engineId, fp } */
     let loaded = null
 
     const runtime = {
@@ -151,7 +139,7 @@ export default {
         console.error('[tts] 写 settings.json 失败：', err)
       }
     }
-    saveSettings() // 启动时把旧存档（含 url / format 等旧字段）规整写回
+    saveSettings()
 
     let chain = Promise.resolve()
     const serialize = (task) => {
@@ -165,7 +153,6 @@ export default {
 
     const activeEngine = () => settings.engines.find((e) => e.id === settings.activeEngine) || settings.engines[0]
 
-    // ── 音频文件管理 ─────────────────────────────────────────────
     const listAudio = () => {
       let names = []
       try {
@@ -201,7 +188,6 @@ export default {
       return removed
     }
 
-    // ── Python worker 生命周期（预热 / 退出）──────────────────────
     function ensureWorker() {
       if (worker && worker.state === 'ready') return Promise.resolve(worker)
       if (prewarmPromise) return prewarmPromise
@@ -220,7 +206,6 @@ export default {
           let exe = ''
           let scriptPath = ''
           if (overrideWorker) {
-            // 测试 / 高级覆盖：用任意可执行文件跑同协议 worker（如 scripts/fake-genie-worker.cjs + node）
             exe = process.env.Y30_TTS_PYTHON || process.execPath
             scriptPath = overrideWorker
           } else {
@@ -298,7 +283,6 @@ export default {
       return prewarmPromise
     }
 
-    // ── 视图 ───────────────────────────────────────────────────
     const view = () => {
       const files = listAudio()
       const active = activeEngine()
@@ -397,7 +381,6 @@ export default {
     }
 
     const svc = {
-      /** 总闸状态（agent-loop 等软依赖直接读）；完整视图走 view()。 */
       get enabled() {
         return !!settings.enabled
       },
@@ -453,7 +436,6 @@ export default {
         return view()
       },
 
-      // ── 「启动TTS」/「关闭TTS」：过渡中一律忽略输入 ─────────────────
       async startModel() {
         const cur = runtime.model.state
         if (cur === 'starting' || cur === 'stopping') {
@@ -544,7 +526,6 @@ export default {
         return view()
       },
 
-      /** 朗读按钮 / 试听 / 对话语音：要求模型已加载且与当前配置一致；同文本 + 同配置命中缓存。 */
       async speak(text, opts = {}) {
         const clean = String(text ?? '')
           .replace(/\s+/g, ' ')
@@ -593,9 +574,7 @@ export default {
         return { removed, failed, error: failed ? firstError : null, stats: view().stats }
       },
 
-      // ── 对话接入（agent-loop 软依赖）─────────────────────────────
 
-      /** 概率闸门：仅总闸开启 + 真实模型模式 + voiceProb>0 时抽签；离线演示不抽（避免假请求/假语音）。 */
       wantsVoice() {
         if (!settings.enabled) return false
         const llm = ctx.get('llm')
@@ -614,7 +593,6 @@ export default {
         return promptText('tts.forced_voice', FORCED_HINT)
       },
 
-      /** 剥离 <tts>…</tts>：返回干净展示文本 + 需要朗读的内容（多段用「，」连接）。总闸关闭也剥离，标签不上屏。 */
       stripMarkup(replyText) {
         const raw = String(replyText ?? '')
         const parts = []
@@ -633,7 +611,6 @@ export default {
         return { content, spoken: parts.join('，') }
       },
 
-      /** 真实模型下概率闸门命中但回复没有 <tts>：单独要一句口语（失败 / 离线模式返回空串）。 */
       async pickSpokenPhrase({ userText = '', replyText = '' } = {}) {
         const llm = ctx.get('llm')
         if (!llm || llm.mode !== 'deepseek') return ''
@@ -657,7 +634,6 @@ export default {
       },
     }
 
-    // 插件自带提示词（只读）；prompts 卸载/重挂时随 ctx.inject 自动来去
     ctx.inject(['prompts'], (scoped) => {
       scoped.effect(() => {
         const offs = [
@@ -699,7 +675,6 @@ export default {
 
     ctx.provide('tts', svc)
 
-    // 插件卸载 / 应用退出：停掉 Python（worker 见 shutdown / EOF 会自己卸载模型退出）
     ctx.effect(
       () => () => {
         disposed = true
@@ -717,7 +692,6 @@ export default {
       'tts:dispose',
     )
 
-    // 应用启动即预热：spawn Python → import onnxruntime → import genie_tts（不 load_character）
     ensureWorker().catch(() => {})
   },
 }

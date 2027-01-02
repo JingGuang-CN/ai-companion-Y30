@@ -1,8 +1,3 @@
-// 音频适配（纯函数，无外部依赖）：把不同引擎/不同采样率/不同格式的合成结果统一成「可落盘、可播放」的一份音频。
-// - 探测容器：RIFF/WAVE、MP3（ID3 或帧同步）、OGG（OggS / Opus）、FLAC（fLaC），都不像就按裸 PCM 处理
-// - 裸 PCM：按引擎配置的 采样率 / 声道 / 位深 补 WAV 头（默认 32000Hz / mono / 16bit，对齐 Genie-TTS /tts 裸流）
-// - WAV：迭代 RIFF chunk 解析 fmt / data（不假设固定 44 字节头），任意采样率、单/双声道、8/16/24/32bit、PCM/float
-// - MP3：解析首帧头拿采样率/声道，按 CBR 码率估算时长；OGG / FLAC：尽量解析采样率/声道/时长，失败就留空（播放器会自己读）
 
 export const AUDIO_FORMATS = ['auto', 'pcm', 'wav', 'mp3', 'ogg', 'flac']
 export const DEFAULT_PCM = Object.freeze({ sampleRate: 32000, channels: 1, bitDepth: 16 })
@@ -20,7 +15,6 @@ export const mimeOfFile = (name) => {
   return MIME[ext] || 'application/octet-stream'
 }
 
-/** 把引擎上保存的 PCM 提示规整到合法范围（缺省 = 32k / 1ch / 16bit）。 */
 export function normalizePcmHints(hints = {}) {
   const int = (v, lo, hi, dflt) => {
     const n = Number(v)
@@ -33,7 +27,6 @@ export function normalizePcmHints(hints = {}) {
   }
 }
 
-/** 根据响应字节的魔数猜容器；不像任何已知格式返回 null（由调用方决定按裸 PCM 处理）。 */
 export function detectContainer(input) {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input)
   if (buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WAVE') return 'wav'
@@ -48,7 +41,6 @@ export function detectContainer(input) {
   return null
 }
 
-/** 迭代 RIFF chunk 解析 WAV；失败返回 null。 */
 export function parseWav(input) {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input)
   if (buf.length < 12 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') return null
@@ -95,7 +87,6 @@ const MP3_RATES = {
   0: [11025, 12000, 8000], // MPEG2.5
 }
 
-/** 解析 MP3 首帧（跳过 ID3v2）：返回采样率/声道/码率/估算时长；找不到返回 null。 */
 export function parseMp3(input) {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input)
   let start = 0
@@ -141,7 +132,6 @@ function parseOgg(input) {
 function parseFlac(input) {
   const buf = input
   if (buf.length < 8 + 18 || buf.toString('ascii', 0, 4) !== 'fLaC') return null
-  // 第一个 metadata block 通常是 STREAMINFO（type 0），从偏移 8 开始
   const b = buf.subarray(8, 26)
   const hi = b.readUInt32BE(10)
   const sampleRate = hi >>> 12
@@ -157,7 +147,6 @@ function parseFlac(input) {
   }
 }
 
-/** 裸 PCM → 标准 RIFF/WAVE（PCM format 1）字节。 */
 export function pcmToWav(input, hints = {}) {
   const pcm = Buffer.isBuffer(input) ? input : Buffer.from(input)
   const { sampleRate, channels, bitDepth } = normalizePcmHints(hints)
@@ -186,13 +175,6 @@ export function pcmDurationMs(byteLength, hints = {}) {
   return Math.round((frames / sampleRate) * 1000)
 }
 
-/**
- * 分析并归一化一份合成结果：
- *   analyzeAudio(raw, hints, declared) → { buffer, container, ext, mime, sampleRate, channels, bitsPerSample, durationMs, bytes, source }
- * - declared='auto' 时按魔数识别；识别不到就按裸 PCM（用 hints 补 WAV 头，source='pcm' 且 container 变成 'wav'）
- * - declared 为具体格式时按声明解析（裸 PCM 同样补头）
- * - 200 但返回 JSON 文本（FastAPI 错误体）等非音频内容会抛出带片段的可读错误
- */
 export function analyzeAudio(input, hints = {}, declared = 'auto') {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input)
   if (!buf.length) throw new Error('语音服务返回了空响应')
@@ -204,7 +186,6 @@ export function analyzeAudio(input, hints = {}, declared = 'auto') {
   let container = want
   if (want === 'auto') container = detectContainer(buf) || 'pcm'
   else if (container !== 'pcm' && detectContainer(buf) !== container) {
-    // 声明与实际不符：WAV 声明最严格；其它格式声明与魔数不一致时仍按声明格式处理（交给播放器）
     if (container === 'wav') throw new Error('响应被声明为 WAV，但字节里没有 RIFF/WAVE 头')
   }
 

@@ -1,5 +1,3 @@
-// session-store：提供 `session` 服务，把对话历史落到一个 JSON 文件。
-// 卸载时 ctx.effect 的 disposer 会再落一次盘，然后服务从 ctx 上消失。
 import fs from 'node:fs'
 import path from 'node:path'
 

@@ -1,31 +1,28 @@
-// 引擎配置校验 + 本机 Python worker 驱动（不再用 HTTP 转接）。
-// - 一个常驻 Python 子进程（genie_worker.py）：启动只 import onnxruntime + genie_tts（预热），
-//   收到 load 才 load_character + set_reference_audio；收到 unload 卸载内存模型；收到 tts 写 WAV 回传路径。
-// - worker 用 stdin/stdout 行式 JSON 协议通信（请求 {id, cmd, ...}，响应 {id, ok, result|error}，事件 {event}）。
 import { spawn, execFile } from 'node:child_process'
 import readline from 'node:readline'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const ENGINE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/
 export const ENGINE_LANGUAGES = ['Chinese', 'English', 'Japanese']
 
-/** GenieData 目录（含 G2P / chinese-hubert-base / speaker_encoder.onnx）；可用设置或环境变量覆盖。 */
+const assetDir = fileURLToPath(new URL('../../models/genie-tts/', import.meta.url))
+
 export const defaultGenieDataDir = () =>
-  process.env.Y30_GENIE_DATA_DIR || 'D:\\ai-companion-Y10\\app\\src-tauri\\assets\\plugins\\genie-tts\\assets\\genie-data'
+  process.env.Y30_GENIE_DATA_DIR || path.join(assetDir, 'genie-data')
 
 export const DEFAULT_YUKI_ENGINE = Object.freeze({
   id: 'yuki',
   name: 'Yuki（本机 Genie-TTS）',
   character: 'YUKI',
-  // 本机 genie_tts 2.0.2 只认 Chinese / English / Japanese（旧版才用 Hybrid-Chinese-English）
   language: 'Chinese',
-  modelDir: 'D:\\ai-companion-k70\\ai-companion-k70\\src-tauri\\assets\\genie-tts\\yuki',
-  refAudioPath: 'D:\\ai-companion-k70\\ai-companion-k70\\src-tauri\\assets\\genie-tts\\reference\\yuki_high.wav',
+  modelDir: path.join(assetDir, 'yuki'),
+  refAudioPath: path.join(assetDir, 'reference', 'yuki_high.wav'),
   refAudioText: '娜塔莎姐姐说，克拉拉也是医生呢，是机器伙伴的医生',
 })
 
 export const defaultEngines = () => [{ ...DEFAULT_YUKI_ENGINE }]
 
-/** 校验并规整一份本机引擎配置（保存、加载、UI 提交都走这里）；非法抛可读错误。 */
 export function normalizeEngine(raw = {}) {
   const id = String(raw?.id ?? '').trim().toLowerCase()
   if (!ENGINE_ID_RE.test(id)) throw new Error('引擎 ID 只能用小写字母、数字、- 和 _（1–32 位，字母或数字开头）')
@@ -52,7 +49,6 @@ export function normalizeEngine(raw = {}) {
   return { id, name, character, language, modelDir, refAudioPath, refAudioText }
 }
 
-/** 影响内存模型内容的字段指纹：保存配置/切换引擎后与已加载模型比对，不一致就要求重新启动 TTS。 */
 export const engineFingerprint = (e) =>
   JSON.stringify([e.id, e.character, e.language, e.modelDir, e.refAudioPath, e.refAudioText])
 
@@ -62,16 +58,15 @@ function genieEnv(genieDataDir) {
     PYTHONUNBUFFERED: '1',
     PYTHONIOENCODING: 'utf-8',
     GENIE_DATA_DIR: genieDataDir,
-    HUBERT_MODEL_DIR: `${genieDataDir}\\chinese-hubert-base`,
-    SV_MODEL: `${genieDataDir}\\speaker_encoder.onnx`,
-    Chinese_G2P_DIR: `${genieDataDir}\\G2P\\ChineseG2P`,
-    English_G2P_DIR: `${genieDataDir}\\G2P\\EnglishG2P`,
+    HUBERT_MODEL_DIR: path.join(genieDataDir, 'chinese-hubert-base'),
+    SV_MODEL: path.join(genieDataDir, 'speaker_encoder.onnx'),
+    Chinese_G2P_DIR: path.join(genieDataDir, 'G2P', 'ChineseG2P'),
+    English_G2P_DIR: path.join(genieDataDir, 'G2P', 'EnglishG2P'),
   }
 }
 
 const READY_TIMEOUT_MS = Number(process.env.Y30_TTS_READY_TIMEOUT_MS) || 45000
 
-/** 探测一个解释器是否同时具备 onnxruntime + genie_tts（带资源环境变量，避免 genie_tts 导入时进下载流程）。 */
 export function probePython(exe, env, timeoutMs = 15000) {
   return new Promise((resolve) => {
     let settled = false
@@ -104,10 +99,6 @@ export function probePython(exe, env, timeoutMs = 15000) {
   })
 }
 
-/**
- * 找一个装了 genie_tts + onnxruntime 的 Python：
- * 优先级 saved（设置里存的上次成功的解释器）→ `py -0p` 列出的各版本 → PATH 上的 python / python3。
- */
 export async function discoverPython({ saved = '', genieDataDir = defaultGenieDataDir(), log = () => {}, probe = probePython } = {}) {
   const env = genieEnv(genieDataDir)
   const candidates = []
@@ -145,9 +136,6 @@ export async function discoverPython({ saved = '', genieDataDir = defaultGenieDa
   return null
 }
 
-/**
- * 常驻 Python worker 驱动：spawn → 等 ready 事件（预热完成）→ request 一问一答（按 id 配对）。
- */
 export class GenieWorker {
   constructor({ pythonExe, scriptPath, genieDataDir, log = () => {}, onExit = () => {} }) {
     this.pythonExe = pythonExe
@@ -164,7 +152,6 @@ export class GenieWorker {
     this.closing = false
   }
 
-  /** 启动并等待 Python 预热完成（import onnxruntime → import genie_tts，不 load_character）。 */
   start() {
     if (this.state === 'ready') return Promise.resolve(this.readyInfo)
     if (this.readyPromise) return this.readyPromise
@@ -252,7 +239,6 @@ export class GenieWorker {
     try {
       msg = JSON.parse(raw)
     } catch {
-      // 非协议行（极少数库 print / 意外输出）：归到日志，不破坏协议
       this.log(`[genie-py] ${raw.slice(0, 500)}`)
       return
     }
@@ -312,7 +298,6 @@ export class GenieWorker {
     this.pending.clear()
   }
 
-  /** 立即杀掉进程（启动失败 / 释放时用）。 */
   kill() {
     this.closing = true
     const c = this.child
@@ -327,7 +312,6 @@ export class GenieWorker {
     this.rejectAll(new Error('Python 进程已关闭'))
   }
 
-  /** 优雅关闭：发 shutdown 并关 stdin（worker 见 EOF 会自己退出并卸载模型），超时再强杀。 */
   close(graceMs = 600) {
     this.closing = true
     const c = this.child

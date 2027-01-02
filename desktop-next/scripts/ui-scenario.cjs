@@ -1,4 +1,3 @@
-// 在真实 Electron 页面上验证控件交互；只由 Y30_SMOKE_DIR 自检入口加载。
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')

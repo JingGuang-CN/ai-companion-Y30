@@ -1,9 +1,10 @@
 <script>
-import { defineComponent, h } from 'vue'
+import { computed, defineComponent, h } from 'vue'
 import { markdownTree } from '../markdown-tree.mjs'
 export default defineComponent({
   props: { content: { type: String, default: '' } },
   setup(props) {
+    const tree = computed(() => markdownTree(props.content))
     function render(node) {
       if ('text' in node) return node.text
       return h(node.tag, node.props, node.children.map(render))
@@ -21,7 +22,7 @@ export default defineComponent({
             if (/^https?:\/\//i.test(url || '')) window.y30?.openExternal(url)?.catch(() => {})
           },
         },
-        markdownTree(props.content).children.map(render),
+        tree.value.children.map(render),
       )
   },
 })

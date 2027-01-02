@@ -4,7 +4,6 @@ import remarkGfm from 'remark-gfm'
 import remarkRehype from 'remark-rehype'
 
 const processor = unified().use(remarkParse).use(remarkGfm).use(remarkRehype)
-// 只将 Markdown 语法树转换成元素，不启用原始 HTML，也不执行消息中的事件属性。
 const tags = new Set(
   'p br hr h1 h2 h3 h4 h5 h6 strong em del blockquote pre code ul ol li table thead tbody tr th td a img input'.split(
     ' ',

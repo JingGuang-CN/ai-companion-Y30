@@ -1,6 +1,4 @@
-// electron/main.cjs —— 薄壳：窗口 + IPC 转发 + 启动 Cordis 运行时（CJS 入口最稳）。
-// 壳里不认识任何插件名，不写业务逻辑。
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron')
+  const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 
@@ -11,10 +9,8 @@ if (process.env.Y30_SMOKE_DIR && process.env.Y30_SMOKE_PROFILE) {
   app.setPath('userData', profile)
 }
 
-// 本机（远程/沙箱会话）GPU 进程不可用时也能跑；有独显的普通机器上软件渲染同样够用
-app.disableHardwareAcceleration()
-// 语音自动播放：渲染层在收到回复后直接 new Audio().play()，不依赖用户手势
-app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
+ if (process.env.Y30_DISABLE_GPU === '1' || process.env.Y30_SMOKE_DIR || process.env.Y30_SMOKE_PNG) app.disableHardwareAcceleration()
+ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 
 let win = null
 let host = null
@@ -23,8 +19,7 @@ function broadcast(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
 }
 
-// 开窗底色跟持久化的模式 / 主题背景色对齐，避免深色模式开窗闪一下浅灰
-function resolveWindowBg(dataDir) {
+ function resolveWindowBg(dataDir) {
   let mode = 'light'
   try {
     mode = JSON.parse(fs.readFileSync(path.join(dataDir, 'ui-mode.json'), 'utf8')) === 'dark' ? 'dark' : 'light'
@@ -76,8 +71,7 @@ async function boot() {
     return { ok: true }
   })
 
-  // 自检模式下用离屏渲染：窗口不弹出，capturePage 也能稳定拿到最新帧
-  const offscreen = !!(process.env.Y30_SMOKE_DIR || process.env.Y30_SMOKE_PNG)
+   const offscreen = !!(process.env.Y30_SMOKE_DIR || process.env.Y30_SMOKE_PNG)
 
   win = new BrowserWindow({
     width: 1120,
@@ -107,8 +101,7 @@ async function boot() {
     }
   })
 
-  // 截图自检模式：Y30_SMOKE_PNG=<路径> 时等界面稳定后截一张图再退出
-  const shot = process.env.Y30_SMOKE_PNG
+   const shot = process.env.Y30_SMOKE_PNG
   const devUrl = process.env.VITE_DEV_SERVER_URL
   console.log('[shell] 窗口已创建 1120x740，加载 ' + (devUrl || 'dist/index.html'))
   if (devUrl) {
@@ -126,8 +119,7 @@ async function boot() {
     app.quit()
   }
 
-  // 自检脚本独立于生产装配逻辑，失败必须向 CI 返回非零退出码。
-  if (process.env.Y30_SMOKE_DIR) {
+   if (process.env.Y30_SMOKE_DIR) {
     try {
       await require('../scripts/ui-scenario.cjs').run(win, rendererIssues)
       await host.dispose()

@@ -22,7 +22,7 @@
   --line: rgba(255, 255, 255, 0.09);
   --surface-subtle: rgba(255, 255, 255, 0.035);
 }
-/* 宿主主题服务与上游 WinUI 资源共用同一组颜色。 */
+/* Keep host theme colors aligned with WinUI resources. */
 :root.theme-light,
 :root.theme-dark {
   --winui-host-theme-accent-light: var(--accent);

@@ -1,4 +1,3 @@
-// 每个键同时维护简体中文和英文；界面只引用键，插件与用户内容保持原文。
 export const messages = {
   'voice.language.Chinese': ['中文', 'Chinese'],
   'voice.language.English': ['英语', 'English'],

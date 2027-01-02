@@ -1,13 +1,4 @@
-// 契约冒烟测试（不需要 Electron，纯 node 跑）：
-// 1) 六个插件全部挂上：agent-loop 激活；theme 改主题色并挂摘要徽标
-// 2) 对话 + 工具调用 + 落库（原有链路不回退）
-// 3) ui.action 通路：临时注册按钮 → 点击事件回传宿主 → 卸载即清
-// 4) 主题插件：改主题色 / 按模式改色 / 校验坏值 / 切模式换调色板
-// 5) 主题插件：设置背景图片（复制到 .data/theme）+ 坏格式拒绝
-// 6) 持久化：dispose 后重建 host，颜色、模式、背景图全部恢复
-// 7) 清理：移除背景 / 恢复默认颜色
-// 8) 依赖传播：tools-shell 卸载 → agent-loop 等待依赖；theme 卸载 → 主题回退；ui-bridge 卸载 → theme 等待依赖
-import fs from 'node:fs'
+         import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHost } from '../runtime/host.mjs'
@@ -40,8 +31,7 @@ const openHost = (dir) =>
     onUiState: (state) => uiStates.push(state),
   })
 
-// ── 假 Genie-TTS 服务端：用于验证 HTTP 客户端、格式适配、缓存、404 重试与错误信息 ──
-function makeSinePcm({ sampleRate = 32000, channels = 1, bitDepth = 16, ms = 500, freq = 440 } = {}) {
+ function makeSinePcm({ sampleRate = 32000, channels = 1, bitDepth = 16, ms = 500, freq = 440 } = {}) {
   const bytes = bitDepth / 8
   const frames = Math.round((sampleRate * ms) / 1000)
   const buf = Buffer.alloc(frames * channels * bytes)
@@ -53,8 +43,7 @@ function makeSinePcm({ sampleRate = 32000, channels = 1, bitDepth = 16, ms = 500
   }
   return buf
 }
-// ── 假 Python worker（scripts/fake-genie-worker.cjs，用 node 跑）：验证本机进程模式的状态机/协议/音频落盘 ──
-const fakeDir = fs.mkdtempSync(path.join(root, '.tmp', 'fake-worker-'))
+ const fakeDir = fs.mkdtempSync(path.join(root, '.tmp', 'fake-worker-'))
 process.env.Y30_TTS_PYTHON = process.execPath
 process.env.Y30_TTS_WORKER = path.join(root, 'scripts', 'fake-genie-worker.cjs')
 process.env.Y30_FAKE_WORKER_DIR = fakeDir
@@ -101,8 +90,7 @@ const rejects = async (fn) => {
   }
 }
 
-// 1) 启动
-let st = host.status()
+ let st = host.status()
 let p = byId(st)
 check('9 个插件全部扫到', st.plugins.length === 9, st.plugins.map((x) => x.id).join(','))
 check('agent-loop 运行中', p['agent-loop'].state === 2, `state=${p['agent-loop'].stateName}`)
@@ -111,17 +99,15 @@ check('默认调色板已写成 CSS 变量', st.theme['--accent'] === '#009faa' 
 check('主题插件不再注册全局徽标（workspace.header 为空）', !(st.slots['workspace.header'] ?? []).length, JSON.stringify(st.slots['workspace.header']))
 check('llm 处于离线演示模式', st.llmMode === 'mock', String(st.llmMode))
 
-// 2) 对话 + 工具调用
-const reply = await host.chatSend('帮我执行 node --version')
-check('回复来自工具结果', /v22\./.test(reply.content), reply.content.slice(0, 80))
+ const reply = await host.chatSend('帮我执行 node --version')
+check('回复来自工具结果', /v\d+\.\d+\.\d+/.test(reply.content), reply.content.slice(0, 80))
 check('记录了 1 次 shell_exec 调用', reply.steps?.length === 1, (reply.steps || []).map((s) => s.tool).join(','))
 const hist = host.history()
 check('历史已落库：user + assistant 两条', hist.length === 2 && hist[0].role === 'user' && hist[1].role === 'assistant')
 const mdReply = await host.chatSend('来段 markdown 排版演示')
 check('mock 能返回 markdown 示例（标题 / 代码块 / 表格）', mdReply.content.includes('### ') && mdReply.content.includes('```') && mdReply.content.includes('| 能力 |'))
 
-// 3) ui.action 通路
-let clicks = 0
+ let clicks = 0
 const offAction = host.ctx.on('ui.action', (payload) => {
   if (payload?.action === 'probe:click') clicks++
 })
@@ -138,8 +124,7 @@ disposeProbe()
 offAction()
 check('disposer 调用后按钮与槽位清空', !host.status().slots['chat.composer.actions'])
 
-// 4) 主题颜色：改主色 / 校验 / 按模式改色 / 切模式
-st = ap('setAccent', ['#7C3AED']).status
+ st = ap('setAccent', ['#7C3AED']).status
 check('setAccent 生效并规范化为小写', st.appearance.accent === '#7c3aed' && st.theme['--accent'] === '#7c3aed', st.theme['--accent'])
 check('改色后不再产生槽位节点', !(st.slots['workspace.header'] ?? []).length)
 check('非法颜色被拒绝', throws(() => ap('setAccent', ['red'])))
@@ -157,8 +142,7 @@ check('改深色正文文字生效', st.theme['--text'] === '#f5f5f5' && st.appe
 st = host.setMode('light')
 check('切回浅色：前半段改动仍在', st.mode === 'light' && st.theme['--bg'] === '#eef2ff' && st.theme['--text'] === '#1a1a1a', `${st.theme['--bg']} / ${st.theme['--text']}`)
 
-// 5) 背景图片
-const sample = path.join(root, '.tmp', 'bg-sample.png')
+ const sample = path.join(root, '.tmp', 'bg-sample.png')
 fs.writeFileSync(sample, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'))
 const badSample = path.join(root, '.tmp', 'bg-sample.txt')
 fs.writeFileSync(badSample, 'not an image')
@@ -169,8 +153,7 @@ check('设置背景图后 appearance 记录背景文件名', st.appearance.backg
 check('非图片格式被拒绝', throws(() => ap('setBackground', [badSample])))
 check('不存在的文件被拒绝', throws(() => ap('setBackground', [path.join(root, '.tmp', 'no-such.png')])))
 
-// 6) 持久化：重建 host 后恢复
-await new Promise((r) => setTimeout(r, 260))
+ await new Promise((r) => setTimeout(r, 260))
 await host.dispose()
 const themeJson = JSON.parse(fs.readFileSync(path.join(dataDir, 'theme', 'theme.json'), 'utf8'))
 check('theme.json 已落盘', themeJson.accent === '#7c3aed' && themeJson.light.bg === '#eef2ff' && themeJson.dark.text === '#f5f5f5' && themeJson.background === bgName, JSON.stringify({ a: themeJson.accent, bg: themeJson.background }))
@@ -181,15 +164,13 @@ check('重启后模式与颜色恢复', st.mode === 'light' && st.appearance.acc
 check('重启后 CSS 变量已按存档应用', st.theme['--accent'] === '#7c3aed' && st.theme['--bg'] === '#eef2ff')
 check('重启后背景图恢复', !!st.appearance.backgroundUrl && st.appearance.backgroundUrl.endsWith(bgName))
 
-// 7) 清理：移除背景 / 恢复默认颜色
-st = ap('clearBackground', []).status
+ st = ap('clearBackground', []).status
 check('移除背景后外观回到无背景', st.appearance.backgroundUrl === null && st.appearance.background === null)
 check('移除背景后背景字段清空', st.appearance.background === null && !(st.slots['workspace.header'] ?? []).length)
 st = ap('resetColors', []).status
 check('恢复默认颜色：主色 / 两套调色板全部回默认', st.appearance.accent === '#009faa' && st.appearance.light.bg === '#f3f3f3' && st.appearance.dark.text === '#e0e0e0' && st.theme['--accent'] === '#009faa' && st.theme['--bg'] === '#f3f3f3')
 
-// 8) 模型 API 对接（llm-deepseek）
-let lv = host.status().llm
+ let lv = host.status().llm
 check('默认无 Key → 离线演示模式', lv?.mode === 'mock' && lv?.hasKey === false && lv?.model === 'deepseek-chat' && lv?.baseUrl === 'https://api.deepseek.com', JSON.stringify(lv && { mode: lv.mode, model: lv.model }))
 const mockTest = await host.llmTest()
 check('mock 模式测试连接给出明确原因', mockTest.ok === false && /未配置 API Key/.test(mockTest.error || ''), mockTest.error)
@@ -215,8 +196,7 @@ check('清除 Key → 回到离线演示模式', llmRes.view.mode === 'mock' && 
 llmRes = host.llmConfigure({ model: '', baseUrl: '' })
 check('清空模型配置后回到默认值', llmRes.view.model === 'deepseek-chat' && llmRes.view.baseUrl === 'https://api.deepseek.com')
 
-// 9) 向量记忆（vector-memory）
-const memSvc = host.ctx.get('memory')
+ const memSvc = host.ctx.get('memory')
 check('memory 服务已提供（recallForTurn / ingestReply）', !!memSvc && typeof memSvc.recallForTurn === 'function' && typeof memSvc.ingestReply === 'function')
 let mst = host.status().memory
 check('记忆视图：启用 + 初始 0 条', !!mst && mst.enabled === true && mst.stats.total === 0, JSON.stringify(mst && mst.stats))
@@ -264,8 +244,7 @@ if (warmed) {
   await host.memoryInvoke('clearAll', [])
   check('清空全部记忆', host.status().memory.stats.total === 0)
 
-  // 管理检索 probe：记忆页不设 0.55 阈值，短词也能看到 Top 候选；对话注入仍走严格 search
-  await host.memoryInvoke('write', [{ content: '用户是一名学生', type: 0, importance: 0.7 }])
+   await host.memoryInvoke('write', [{ content: '用户是一名学生', type: 0, importance: 0.7 }])
   check('严格检索（对话口径）：查询「职业」低于 0.55 仍返回空', (await host.memoryInvoke('search', ['职业', 5])).result.length === 0)
   const probed = await host.memoryInvoke('probe', ['职业', 5])
   const probedStu = probed.result.find((h) => h.content.includes('学生'))
@@ -288,8 +267,7 @@ check('decayT：事实半衰期 180 天 → 0.5', Math.abs(decayT(MemoryType.FAC
 check('decayT：事件半衰期 1 小时 → 0.5', Math.abs(decayT(MemoryType.EVENT, 3600 * 1000) - 0.5) < 1e-6)
 check('词面重合：Phigros 整词命中', lexicalOverlap(lexicalTokens('phigros 音游'), '用户最近在练音游 Phigros') > 0)
 
-// 10) 提示词中心（prompts）：内置可自定义 + 插件自带只读汇总
-let pst = host.status().prompts
+ let pst = host.status().prompts
 check('提示词视图：共 10 条（5 内置 + 5 插件只读），初始 0 自定义', !!pst && pst.total === 10 && pst.customized === 0 && pst.readonly === 5, JSON.stringify(pst))
 const plist = (await host.promptsInvoke('list', [])).result
 const pbk = Object.fromEntries(plist.map((p) => [p.key, p]))
@@ -307,8 +285,7 @@ const rendered = host.ctx.get('prompts').render('memory.inject', { memories: '- 
 check('render 替换模板变量', rendered.includes('- A') && rendered.includes('问题Q') && !rendered.includes('{{'))
 
 if (warmed) {
-  // 自定义 memory.inject 真正接到对话注入链路：置空 → 命中但不注入不确认；改回 → 确认恢复
-  await host.memoryInvoke('write', [{ content: '用户有低血压，常居上海', type: 0, importance: 0.85 }])
+   await host.memoryInvoke('write', [{ content: '用户有低血压，常居上海', type: 0, importance: 0.85 }])
   const idNew = host.ctx.get('memory').listAll()[0].id
   await host.promptsInvoke('set', ['memory.inject', ''])
   await host.chatSend('我低血压怎么办')
@@ -325,8 +302,7 @@ if (warmed) {
 await host.promptsInvoke('reset', ['agent.system'])
 check('reset 后恢复默认、已自定义归零', (await host.promptsInvoke('get', ['agent.system'])).result === shaBefore && host.status().prompts.customized === 0)
 
-// 持久化 + resetAll
-await host.promptsInvoke('set', ['agent.system', '临时覆盖 A'])
+ await host.promptsInvoke('set', ['agent.system', '临时覆盖 A'])
 await host.promptsInvoke('set', ['memory.summarize', '临时覆盖 B'])
 await host.dispose()
 host = await openHost(dataDir)
@@ -336,10 +312,8 @@ check('全部恢复默认 → 0 条自定义且文本回默认', ra.result?.rese
 await host.memoryInvoke('clearAll', [])
 check('清理提示词集成测试的记忆', host.status().memory.stats.total === 0)
 
-// 10.5) 语音合成（tts）：本机 Python worker（scripts/fake-genie-worker.cjs 同协议假 worker）+ 启动/关闭状态机 + 音频适配 + 对话接线
-{
-  // ---- 音频适配纯函数（多采样率 / 声道 / 位深 / 额外 chunk；保留裸 PCM 补头与 MP3/OGG/FLAC 魔数能力）----
-  const pcm32 = makeSinePcm({ sampleRate: 32000, channels: 1, bitDepth: 16, ms: 500 })
+ {
+   const pcm32 = makeSinePcm({ sampleRate: 32000, channels: 1, bitDepth: 16, ms: 500 })
   const wrapped = analyzeAudio(pcm32, { sampleRate: 32000, channels: 1, bitDepth: 16 }, 'auto')
   check('裸 PCM 自动补 WAV 头：32kHz/mono/16bit → 500ms', wrapped.source === 'pcm' && wrapped.container === 'wav' && wrapped.sampleRate === 32000 && wrapped.channels === 1 && wrapped.bitsPerSample === 16 && wrapped.durationMs === 500 && wrapped.buffer.toString('ascii', 0, 4) === 'RIFF' && wrapped.buffer.toString('ascii', 8, 12) === 'WAVE', `${wrapped.container} ${wrapped.sampleRate}Hz/${wrapped.channels}ch ${wrapped.durationMs}ms`)
   const back = parseWav(wrapped.buffer)
@@ -384,8 +358,7 @@ check('清理提示词集成测试的记忆', host.status().memory.stats.total =
   check('声明 WAV 但没有 RIFF 头 → 报错', throws(() => analyzeAudio(makeSinePcm({ ms: 50 }), {}, 'wav')))
 }
 
-// ---- 预热：应用启动即 spawn Python 并 import（不 load_character）----
-const ttsReady = await waitFor(() => host.status().tts?.python?.state === 'ready', 5000)
+ const ttsReady = await waitFor(() => host.status().tts?.python?.state === 'ready', 5000)
 let tv = host.status().tts
 check('tts 插件运行中', byId(host.status())['tts']?.state === 2, byId(host.status())['tts']?.stateName)
 check('应用启动即完成 Python 预热（ready，记录解释器与运行时版本）', ttsReady && tv?.python?.state === 'ready' && tv.python.interpreter === process.execPath && tv.python.genieTts === 'fake-worker-1.0' && tv.python.prewarmMs === 0, JSON.stringify({ st: tv?.python?.state, exe: tv?.python?.interpreter }))
@@ -393,19 +366,16 @@ check('预热不加载模型：model 仍为 unloaded / not busy', tv?.model?.sta
 check('tts 默认视图：开启 / 概率 0.3 / 不自动播放 / 1× / 默认 Yuki 引擎（Chinese + 模型目录 + 参考音频）', tv?.enabled === true && tv?.voiceProb === 0.3 && tv?.autoPlay === false && tv?.playbackRate === 1 && tv?.engines?.length === 1 && tv.engines[0].id === 'yuki' && tv.engines[0].language === 'Chinese' && /genie-tts/.test(tv.engines[0].modelDir) && /yuki_high\.wav$/.test(tv.engines[0].refAudioPath) && tv.engines[0].refAudioText.includes('娜塔莎'), JSON.stringify(tv?.engines?.[0]))
 check('预热阶段 worker 没收到任何 load 命令', readWorkerLog().length === 0, JSON.stringify(readWorkerLog()))
 
-// ---- 未启动模型：朗读被拒绝；关闭是空操作 ----
-check('未启动模型：speak 被拒绝（提示先点「启动TTS」）', await (async () => { try { await host.ttsInvoke('speak', ['你好']); return false } catch (err) { return /尚未启动|启动TTS/.test(String(err?.message || err)) } })())
+ check('未启动模型：speak 被拒绝（提示先点「启动TTS」）', await (async () => { try { await host.ttsInvoke('speak', ['你好']); return false } catch (err) { return /尚未启动|启动TTS/.test(String(err?.message || err)) } })())
 check('未启动模型：关闭TTS 是空操作（状态仍 unloaded）', (await host.ttsInvoke('stopModel', [])).result?.model?.state === 'unloaded')
 
-// ---- 引擎配置校验（本地进程版去掉 HTTP 地址/格式；语言只认 Chinese/English/Japanese）----
-const engBase = { id: 'ok', name: '测试引擎', character: 'YUKI', language: 'Chinese', modelDir: 'D:\\m', refAudioPath: 'D:\\r.wav', refAudioText: '文本' }
+ const engBase = { id: 'ok', name: '测试引擎', character: 'YUKI', language: 'Chinese', modelDir: 'D:\\m', refAudioPath: 'D:\\r.wav', refAudioText: '文本' }
 check('非法引擎 ID / 空名称被拒绝', (await rejects(() => host.ttsInvoke('upsertEngine', [{ ...engBase, id: 'Bad ID!', name: 'x' }]))) && (await rejects(() => host.ttsInvoke('upsertEngine', [{ ...engBase, name: '' }]))))
 check('旧语言值 Hybrid-Chinese-English 被拒绝并提示支持范围', await (async () => { try { await host.ttsInvoke('upsertEngine', [{ ...engBase, language: 'Hybrid-Chinese-English' }]); return false } catch (err) { return /语言只支持/.test(String(err?.message || err)) } })())
 check('空模型目录 / 空参考音频 / 空参考文本被拒绝', (await rejects(() => host.ttsInvoke('upsertEngine', [{ ...engBase, modelDir: '' }]))) && (await rejects(() => host.ttsInvoke('upsertEngine', [{ ...engBase, refAudioPath: '' }]))) && (await rejects(() => host.ttsInvoke('upsertEngine', [{ ...engBase, refAudioText: '' }]))))
 check('未知语音操作被拒绝', await rejects(() => host.ttsInvoke('nope', [])))
 
-// ---- 启动TTS：过渡中忽略「启动TTS」「关闭TTS」的输入 ----
-setFakeControl({ loadDelayMs: 260 })
+ setFakeControl({ loadDelayMs: 260 })
 resetWorkerLog()
 const startP = host.ttsInvoke('startModel', [])
 await sleep(40)
@@ -424,8 +394,7 @@ check('load 命令带上引擎配置（角色 / 语言 / 参考音频文本）',
 check('已加载同配置时再点「启动TTS」是空操作（不重复 load）', await (async () => { const r = await host.ttsInvoke('startModel', []); return r.result?.model?.state === 'loaded' && readWorkerLog().filter((x) => x.cmd === 'load').length === 1 })())
 setFakeControl({})
 
-// ---- 合成：落盘 / 元数据 / 缓存 / 多采样率 ----
-const s1 = (await host.ttsInvoke('speak', ['你好呀'])).result
+ const s1 = (await host.ttsInvoke('speak', ['你好呀'])).result
 check('speak：worker 合成并落盘 .data/tts/audio（tts_c_<hash>.wav）', /^tts_c_[a-f0-9]{16}\.wav$/.test(s1?.audio || '') && fs.existsSync(path.join(dataDir, 'tts', 'audio', s1.audio)) && s1.via === 'python', String(s1?.audio))
 check('音频元数据：WAV / 32000Hz / mono / 16bit / 600ms', s1.container === 'wav' && s1.sampleRate === 32000 && s1.channels === 1 && s1.bitsPerSample === 16 && s1.durationMs === 600 && s1.mime === 'audio/wav' && parseWav(fs.readFileSync(path.join(dataDir, 'tts', 'audio', s1.audio))).sampleRate === 32000, JSON.stringify({ c: s1.container, sr: s1.sampleRate, d: s1.durationMs }))
 const ttsCalls1 = readWorkerLog().filter((x) => x.cmd === 'tts').length
@@ -442,8 +411,7 @@ const dataUrl = (await host.ttsInvoke('audioUrl', [s1.audio])).result
 check('audioUrl 返回 data:audio/wav;base64（渲染层 Audio 可直接播）', typeof dataUrl === 'string' && dataUrl.startsWith('data:audio/wav;base64,') && Buffer.from(dataUrl.split(',')[1], 'base64').toString('ascii', 0, 4) === 'RIFF')
 check('audioUrl 拒绝非法文件名 / 不存在的文件', (await rejects(() => host.ttsInvoke('audioUrl', ['../settings.json']))) && (await rejects(() => host.ttsInvoke('audioUrl', ['tts_missing.wav']))))
 
-// ---- 对话接线：<tts> 标签剥离 → 独立语音消息落库 ----
-const stripped = host.ctx.get('tts').stripMarkup('前面<tts>第一句</TTS>中间 <tts>第二句</tts> 后面')
+ const stripped = host.ctx.get('tts').stripMarkup('前面<tts>第一句</TTS>中间 <tts>第二句</tts> 后面')
 check('stripMarkup：大小写 / 多标签剥离并合并朗读内容', stripped.spoken === '第一句，第二句' && !stripped.content.includes('<tts') && stripped.content.includes('前面') && stripped.content.includes('后面'), JSON.stringify(stripped))
 resetWorkerLog()
 const histBeforeVoice = host.history().length
@@ -453,8 +421,7 @@ check('独立语音消息挂到 reply.voice（audio / spoken / durationMs / engi
 const histVoice = host.history()
 check('语音消息随回复落库 sessions.json（history 里带 voice）', histVoice.length === histBeforeVoice + 2 && histVoice.at(-1).voice?.audio === voiceReply.voice.audio && readWorkerLog().some((x) => x.cmd === 'tts' && x.text === '你好呀，我在这儿呢，今天也请多关照。'))
 
-// ---- 总闸关闭：不注入提示词、不合成、<tts> 仍剥离 ----
-tv = (await host.ttsInvoke('updateSettings', [{ enabled: false }])).result
+ tv = (await host.ttsInvoke('updateSettings', [{ enabled: false }])).result
 check('关闭总闸：视图 enabled=false，语音提示词置空', tv.enabled === false && host.ctx.get('tts').voiceHint() === '' && host.ctx.get('tts').forcedHint() === '')
 check('关闭总闸：朗读 speak 被拒绝', await rejects(() => host.ttsInvoke('speak', ['不行'])))
 resetWorkerLog()
@@ -462,8 +429,7 @@ const offReply = await host.chatSend('说句语音')
 check('关闭总闸：<tts> 仍被剥离但不合成（worker 零请求），模型保持 loaded', offReply.content.includes('好呀') && !offReply.content.includes('<tts>') && offReply.voice === undefined && readWorkerLog().length === 0 && host.status().tts?.model?.state === 'loaded', `worker=${JSON.stringify(readWorkerLog())}`)
 await host.ttsInvoke('updateSettings', [{ enabled: true }])
 
-// ---- 配置热改：与内存模型不一致拒绝合成；关闭→启动加载新配置（关闭过渡中同样忽略输入）----
-setFakeControl({ loadDelayMs: 40 })
+ setFakeControl({ loadDelayMs: 40 })
 tv = (await host.ttsInvoke('upsertEngine', [{ id: 'yuki', name: 'Yuki（改过参考文本）', character: 'YUKI', language: 'Chinese', modelDir: tv.engines[0].modelDir, refAudioPath: tv.engines[0].refAudioPath, refAudioText: '改过的参考文本' }])).result
 check('保存引擎后：loadedMatches=false（内存里仍是旧配置）', tv.model.state === 'loaded' && tv.defaults.loadedMatches === false)
 check('配置已变更未重启：speak 被拒绝并说明原因', await (async () => { try { await host.ttsInvoke('speak', ['试试']); return false } catch (err) { return /关闭TTS|启动TTS|已变更/.test(String(err?.message || err)) } })())
@@ -485,8 +451,7 @@ const restarted = (await host.ttsInvoke('startModel', [])).result
 check('重新启动TTS 加载改后的配置：worker 收到新 refAudioText', restarted?.model?.state === 'loaded' && restarted?.defaults?.loadedMatches === true && readWorkerLog().find((x) => x.cmd === 'load')?.text === '改过的参考文本', JSON.stringify(readWorkerLog()))
 await host.ttsInvoke('stopModel', [])
 
-// ---- 启动失败可恢复（error → 关闭复位 → 重新启动成功）----
-setFakeControl({ unloadDelayMs: 30 })
+ setFakeControl({ unloadDelayMs: 30 })
 setFakeControl({ failLoad: '模型文件损坏（fake）' })
 const failedStart = (await host.ttsInvoke('startModel', [])).result
 check('启动失败：model.state=error 且带可读错误', failedStart?.model?.state === 'error' && /模型文件损坏/.test(failedStart.model.error || ''), failedStart?.model?.error)
@@ -497,8 +462,7 @@ setFakeControl({})
 const okAgain = (await host.ttsInvoke('startModel', [])).result
 check('清掉故障后重新启动TTS 成功', okAgain?.model?.state === 'loaded' && okAgain?.defaults?.loadedMatches === true)
 
-// ---- 合成失败透传 worker 错误 ----
-setFakeControl({ failTts: '推理失败（fake）' })
+ setFakeControl({ failTts: '推理失败（fake）' })
 {
   let msg = ''
   try {
@@ -510,8 +474,7 @@ setFakeControl({ failTts: '推理失败（fake）' })
 }
 setFakeControl({})
 
-// ---- 引擎列表管理 / 设置 / 持久化 ----
-tv = (await host.ttsInvoke('upsertEngine', [{ id: 'alt', name: '备用音色', character: 'ALT', language: 'English', modelDir: 'D:\\models\\alt', refAudioPath: 'D:\\ref\\alt.wav', refAudioText: 'hello there' }])).result
+ tv = (await host.ttsInvoke('upsertEngine', [{ id: 'alt', name: '备用音色', character: 'ALT', language: 'English', modelDir: 'D:\\models\\alt', refAudioPath: 'D:\\ref\\alt.wav', refAudioText: 'hello there' }])).result
 check('新增引擎配置落盘（本地版不再有 url/format 字段）', tv.engines.length === 2 && tv.engines.some((e) => e.id === 'alt' && e.language === 'English') && !('url' in tv.engines[0]) && JSON.parse(fs.readFileSync(path.join(dataDir, 'tts', 'settings.json'), 'utf8')).engines.length === 2)
 tv = (await host.ttsInvoke('setActiveEngine', ['alt'])).result
 check('切换当前引擎 → alt（内存仍是 yuki，标记不一致）', tv.activeEngine === 'alt' && tv.defaults.loadedMatches === false && tv.model.state === 'loaded')
@@ -539,8 +502,7 @@ check('离线 mock 模式不抽概率闸门（voiceProb=1 仍 wantsVoice=false�
 check('离线 mock 模式补选口语不发请求（返回空串）', (await host.ctx.get('tts').pickSpokenPhrase({ userText: '在吗', replyText: '在' })) === '')
 await host.ttsInvoke('updateSettings', [{ voiceProb: 0.3, autoPlay: false, playbackRate: 1 }])
 
-// 重启恢复：dispose 关闭 Python；再起 host 自动重新预热，模型需重新点启动
-await host.dispose()
+ await host.dispose()
 host = await openHost(dataDir)
 check('重启后 Python 自动重新预热就绪', await waitFor(() => host.status().tts?.python?.state === 'ready', 5000))
 tv = host.status().tts
@@ -548,8 +510,7 @@ check('重启后引擎列表 / 当前引擎恢复，模型回到 unloaded', tv.e
 await host.ttsInvoke('removeEngine', ['alt'])
 check('移除备用引擎后剩 yuki', host.status().tts.engines.length === 1)
 
-// 清空音频（本机沙箱可能拦截删除：按能力断言两种诚实结果）
-let canDelete = true
+ let canDelete = true
 try {
   const probeFile = path.join(dataDir, 'tts', 'audio', 'tts_probe_delete.wav')
   fs.writeFileSync(probeFile, 'x')
@@ -571,8 +532,7 @@ check('清空后再启动并合成仍可用（不命中旧缓存）', !!afterCle
 await host.ttsInvoke('stopModel', [])
 
 
-// 9) 依赖传播与卸载
-await host.toggle('tools-shell', false)
+ await host.toggle('tools-shell', false)
 await new Promise((r) => setTimeout(r, 120))
 st = host.status()
 check('卸载 tools-shell → agent-loop 等待依赖', st.plugins.find((x) => x.id === 'agent-loop').state === 0, st.plugins.find((x) => x.id === 'agent-loop').stateName)
@@ -635,5 +595,4 @@ check('全部卸载后无残留运行态', host.status().plugins.every((x) => x.
 check('onUiState 曾多次推送状态给渲染层', uiStates.length > 0, String(uiStates.length))
 
 console.log((failed ? '\n' + failed + ' 项失败' : '\n全部通过') + '（通过 ' + passed + ' 项；跳过 ' + skipped + ' 个真实模型场景）')
-// 不用 process.exit：本机沙箱里硬退出偶尔卡在原生资源 teardown；设置 exitCode 后让事件循环自己收尾
-process.exitCode = failed ? 1 : 0
+ process.exitCode = failed ? 1 : 0

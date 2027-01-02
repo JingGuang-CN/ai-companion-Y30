@@ -1,8 +1,3 @@
-// ui-bridge：提供两个 UI 侧服务。
-// - theme：ctx.theme.set(name, value) 改 CSS 变量，返回 disposer 撤销
-// - ui：ctx.ui.register(target, node) 往宿主暴露的页面目标上挂节点，返回 disposer 撤销
-// 渲染层收到的是统一的 UI 状态 { theme, slots }，由宿主经 IPC 转发。
-// 卸载本插件 => 两个服务一起消失 => 依赖它们的插件自动停，页面回到无扩展状态。
 export default {
   name: 'ui-bridge',
   apply(ctx, config = {}) {
@@ -29,7 +24,6 @@ export default {
           emit()
         }
       },
-      // 一次写一组 CSS 变量（键为 --xxx），返回 disposer 一次性撤销
       apply(values) {
         const entries = Object.entries(values ?? {})
         for (const [name, value] of entries) vars[name] = value
@@ -49,7 +43,6 @@ export default {
         const id = node.id ?? `${target}:${Math.random().toString(36).slice(2, 8)}`
         let map = slots.get(target)
         if (!map) slots.set(target, (map = new Map()))
-        // 同 id 再注册 = 原地更新，原来返回的 disposer 仍然有效
         let entry = map.get(id)
         if (entry) Object.assign(entry, node, { id })
         else {

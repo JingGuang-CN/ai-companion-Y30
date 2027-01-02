@@ -11,7 +11,6 @@ function initialLocale() {
 }
 export const locale = ref(initialLocale())
 const controlResources = { 'zh-CN': createI18n('zh-CN'), 'en-US': createI18n('en-US') }
-// 控件库使用同一响应式语言源，避免应用文本切换后控件辅助标签仍停留在旧语言。
 export const controlI18n = {
   get locale() {
     return locale.value

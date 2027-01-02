@@ -1,4 +1,3 @@
-// 按需载入用户提供的组件源码，避免将整个 Gallery 控件集装入桌面首屏。
 import Button from 'winuionweb/components/Button.vue'
 import ComboBox from 'winuionweb/components/ComboBox.vue'
 import ContentDialog from 'winuionweb/components/ContentDialog.vue'

@@ -1,5 +1,4 @@
-// 不依赖模型权重的引擎契约测试。显式向量只用于测试排序与阈值，不模拟 ONNX 推理。
-import fs from 'node:fs'
+ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MemoryEngine, MemorySource, MemoryState, MemoryType } from '../plugins/vector-memory/engine.mjs'

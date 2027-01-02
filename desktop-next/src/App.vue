@@ -1,17 +1,18 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { InfoBar, NavigationView, ProgressRing } from './ui'
 import { createDesktop } from './composables/desktop'
 import { t } from './i18n'
 import PluginSlot from './components/PluginSlot.vue'
 import ChatPage from './pages/ChatPage.vue'
-import MemoryPage from './pages/MemoryPage.vue'
-import PromptsPage from './pages/PromptsPage.vue'
-import VoicePage from './pages/VoicePage.vue'
-import ApiPage from './pages/ApiPage.vue'
-import ThemePage from './pages/ThemePage.vue'
-import PluginsPage from './pages/PluginsPage.vue'
-import AboutPage from './pages/AboutPage.vue'
+
+const MemoryPage = defineAsyncComponent(() => import('./pages/MemoryPage.vue'))
+const PromptsPage = defineAsyncComponent(() => import('./pages/PromptsPage.vue'))
+const VoicePage = defineAsyncComponent(() => import('./pages/VoicePage.vue'))
+const ApiPage = defineAsyncComponent(() => import('./pages/ApiPage.vue'))
+const ThemePage = defineAsyncComponent(() => import('./pages/ThemePage.vue'))
+const PluginsPage = defineAsyncComponent(() => import('./pages/PluginsPage.vue'))
+const AboutPage = defineAsyncComponent(() => import('./pages/AboutPage.vue'))
 
 const { status, error, loading, page, running, plugins } = createDesktop()
 const runtimeLabel = computed(() =>
