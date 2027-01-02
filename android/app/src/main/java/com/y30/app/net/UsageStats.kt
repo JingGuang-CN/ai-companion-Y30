@@ -116,6 +116,17 @@ object UsageStats {
 
     // ==================== 读取 ====================
 
+    /**
+     * 某个对话最近一次请求的实测上下文占用（prompt_tokens，账单口径）。
+     * 主循环实测调度（TokenScheduler.pickStartMeasured）的读数来源；没有记录返回 0。
+     */
+    fun lastPromptFor(context: Context, cid: String): Long {
+        if (cid.isBlank()) return 0
+        return runCatching {
+            prefs(context).getLong("c_${encode(cid)}_last", 0)
+        }.getOrDefault(0L)
+    }
+
     fun snapshot(context: Context): Snapshot {
         val p = prefs(context)
         val isToday = p.getString("d_date", "") == dayKey()
