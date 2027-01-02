@@ -46,7 +46,7 @@ pub struct LogManager {
 impl LogManager {
     pub fn new(area: &str) -> Self {
         let log_path = if area.is_empty() {
-            let tmp = std::env::temp_dir().join("y30_app.log");
+            let tmp = std::env::temp_dir().join("yoruprism_app.log");
             tmp
         } else {
             let p = PathBuf::from(area).join("logs");
@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn append_and_list() {
         let area = std::env::temp_dir()
-            .join("y30_log_test")
+            .join("yoruprism_log_test")
             .to_string_lossy()
             .into_owned();
         let _ = fs::create_dir_all(&area);
@@ -186,7 +186,7 @@ mod tests {
     #[test]
     fn clear_removes_all() {
         let area = std::env::temp_dir()
-            .join("y30_log_clear")
+            .join("yoruprism_log_clear")
             .to_string_lossy()
             .into_owned();
         let _ = fs::create_dir_all(&area);

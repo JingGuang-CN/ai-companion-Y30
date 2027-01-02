@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { TopK } from '../plugins/vector-memory/top-k.mjs'
 
-const compare = (a, b) => b.score - a.score || a.index - b.index
+const compare = (first, second) => second.score - first.score || first.index - second.index
 
 for (const size of [0, 1, 10, 100, 10000]) {
   for (const limit of [0, 1, 5, 20, 200]) {

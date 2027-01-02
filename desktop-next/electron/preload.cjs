@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
-contextBridge.exposeInMainWorld('y30', {
+contextBridge.exposeInMainWorld('yoruprism', {
   list: () => ipcRenderer.invoke('host:list'),
   toggle: (id, enabled) => ipcRenderer.invoke('host:toggle', id, enabled),
   send: (text) => ipcRenderer.invoke('chat:send', text),
@@ -15,13 +15,13 @@ contextBridge.exposeInMainWorld('y30', {
   memory: (method, args) => ipcRenderer.invoke('memory:invoke', method, args),
   prompts: (method, args) => ipcRenderer.invoke('prompts:invoke', method, args),
   tts: (method, args) => ipcRenderer.invoke('tts:invoke', method, args),
-  onUiState: (cb) => {
-    const listener = (_e, state) => cb(state)
+  onUiState: (callback) => {
+    const listener = (_event, state) => callback(state)
     ipcRenderer.on('ui:state', listener)
     return () => ipcRenderer.removeListener('ui:state', listener)
   },
-  onEvent: (cb) => {
-    const listener = (_e, evt) => cb(evt)
+  onEvent: (callback) => {
+    const listener = (_event, event) => callback(event)
     ipcRenderer.on('host:event', listener)
     return () => ipcRenderer.removeListener('host:event', listener)
   },

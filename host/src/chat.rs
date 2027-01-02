@@ -2214,8 +2214,11 @@ mod save_tests {
     use super::*;
 
     fn tmp_area(tag: &str) -> String {
-        let dir =
-            std::env::temp_dir().join(format!("y30_chat_test_{}_{}", tag, std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "yoruprism_chat_test_{}_{}",
+            tag,
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         dir.to_string_lossy().to_string()
     }
@@ -2379,8 +2382,11 @@ mod scheduler_tests {
     use super::*;
 
     fn tmp_area(tag: &str) -> String {
-        let dir =
-            std::env::temp_dir().join(format!("y30_chat_sched_{}_{}", tag, std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "yoruprism_chat_sched_{}_{}",
+            tag,
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         dir.to_string_lossy().to_string()
     }

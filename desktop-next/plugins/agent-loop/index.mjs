@@ -1,6 +1,9 @@
-const FALLBACK_SYSTEM = '你是 Y30 桌面端的本地助手。用中文回答，使用 Markdown；不确定的事直接说明。'
-const FALLBACK_TOOLS = '需要本机信息或执行操作时调用提供的工具（标准 function calling，参数为合法 JSON）；不要伪造工具输出；命令要单条、非交互、短小；有副作用的操作先征得同意；纯闲聊不要调用工具。'
-const FALLBACK_ANCHOR = '当用户明确希望你长期记住某条信息时，可在回复里加入 %W^第三人称陈述^W%（以「用户」作主语，一次最多两条）；系统会摘除并写入长期记忆。'
+const FALLBACK_SYSTEM =
+  '你是 YoruPrism 桌面端的本地助手。用中文回答，使用 Markdown；不确定的事直接说明。'
+const FALLBACK_TOOLS =
+  '需要本机信息或执行操作时调用提供的工具（标准 function calling，参数为合法 JSON）；不要伪造工具输出；命令要单条、非交互、短小；有副作用的操作先征得同意；纯闲聊不要调用工具。'
+const FALLBACK_ANCHOR =
+  '当用户明确希望你长期记住某条信息时，可在回复里加入 %W^第三人称陈述^W%（以「用户」作主语，一次最多两条）；系统会摘除并写入长期记忆。'
 const MAX_ROUNDS = 4
 
 export default {
@@ -9,113 +12,151 @@ export default {
   apply(ctx) {
     ctx.provide('chat', {
       async send(text) {
-        const clean = String(text ?? '').trim()
-        if (!clean) throw new Error('消息为空')
+        const trimmedText = String(text ?? '').trim()
+        if (!trimmedText) throw new Error('消息为空')
 
-        ctx.session.append({ role: 'user', content: clean })
+        ctx.session.append({ role: 'user', content: trimmedText })
 
-        const memory = ctx.get('memory')
-        const prompts = ctx.get('prompts')
-        const tts = ctx.get('tts')
+        const memoryService = ctx.get('memory')
+        const promptsService = ctx.get('prompts')
+        const ttsService = ctx.get('tts')
 
-        const systemParts = prompts?.get
-          ? [prompts.get('agent.system'), prompts.get('agent.tools'), memory ? prompts.get('memory.anchor') : '', tts?.voiceHint?.() || '']
-          : [FALLBACK_SYSTEM, FALLBACK_TOOLS, memory ? FALLBACK_ANCHOR : '', tts?.voiceHint?.() || '']
-        const forcedVoice = !!tts?.wantsVoice?.()
-        if (forcedVoice) systemParts.push(tts.forcedHint?.() || '')
-        const systemText = systemParts
-          .filter((s) => s && String(s).trim())
-          .join('\n\n')
+        const systemParts = promptsService?.get
+          ? [
+              promptsService.get('agent.system'),
+              promptsService.get('agent.tools'),
+              memoryService ? promptsService.get('memory.anchor') : '',
+              ttsService?.voiceHint?.() || '',
+            ]
+          : [
+              FALLBACK_SYSTEM,
+              FALLBACK_TOOLS,
+              memoryService ? FALLBACK_ANCHOR : '',
+              ttsService?.voiceHint?.() || '',
+            ]
+        const shouldForceVoice = !!ttsService?.wantsVoice?.()
+        if (shouldForceVoice) systemParts.push(ttsService.forcedHint?.() || '')
+        const systemText = systemParts.filter((part) => part && String(part).trim()).join('\n\n')
 
         const messages = []
         if (systemText) messages.push({ role: 'system', content: systemText })
-        for (const m of ctx.session.history()) {
-          const item = { role: m.role, content: m.content ?? '' }
-          if (m.tool_calls) item.tool_calls = m.tool_calls
-          if (m.tool_call_id) item.tool_call_id = m.tool_call_id
-          messages.push(item)
+        for (const message of ctx.session.history()) {
+          const entry = { role: message.role, content: message.content ?? '' }
+          if (message.tool_calls) entry.tool_calls = message.tool_calls
+          if (message.tool_call_id) entry.tool_call_id = message.tool_call_id
+          messages.push(entry)
         }
 
         const steps = []
 
-        if (memory?.recallForTurn) {
+        if (memoryService?.recallForTurn) {
           try {
-            const lastUser = messages.map((m) => m.role).lastIndexOf('user')
-            if (lastUser >= 0) {
-              const recalled = await memory.recallForTurn(messages[lastUser].content)
-              if (recalled?.text) messages[lastUser] = { ...messages[lastUser], content: recalled.text }
+            const lastUserIndex = messages.map((entry) => entry.role).lastIndexOf('user')
+            if (lastUserIndex >= 0) {
+              const recalledMemory = await memoryService.recallForTurn(
+                messages[lastUserIndex].content,
+              )
+              if (recalledMemory?.text)
+                messages[lastUserIndex] = {
+                  ...messages[lastUserIndex],
+                  content: recalledMemory.text,
+                }
             }
-          } catch (err) {
-            console.error('[agent-loop] 记忆召回失败（忽略）：', err?.message || err)
+          } catch (error) {
+            console.error('[agent-loop] 记忆召回失败（忽略）：', error?.message || error)
           }
         }
 
         let reply = null
         for (let round = 0; round < MAX_ROUNDS; round++) {
-          const res = await ctx.llm.chat(messages, { tools: ctx.tools.list() })
+          const response = await ctx.llm.chat(messages, { tools: ctx.tools.list() })
 
-          if (res.tool_calls?.length) {
-            messages.push(res)
-            for (const tc of res.tool_calls) {
-              const name = tc.function?.name ?? 'unknown'
-              const rawArgs = tc.function?.arguments ?? '{}'
-              let output
+          if (response.tool_calls?.length) {
+            messages.push(response)
+            for (const toolCall of response.tool_calls) {
+              const toolName = toolCall.function?.name ?? 'unknown'
+              const rawArguments = toolCall.function?.arguments ?? '{}'
+              let toolOutput
               try {
-                output = await ctx.tools.call(name, JSON.parse(rawArgs || '{}'))
-              } catch (err) {
-                output = `工具调用失败：${err.message}`
+                toolOutput = await ctx.tools.call(toolName, JSON.parse(rawArguments || '{}'))
+              } catch (error) {
+                toolOutput = `工具调用失败：${error.message}`
               }
-              output = String(output)
-              steps.push({ tool: name, args: safeJson(rawArgs), output: output.slice(0, 500) })
-              messages.push({ role: 'tool', tool_call_id: tc.id, content: output })
+              toolOutput = String(toolOutput)
+              steps.push({
+                tool: toolName,
+                args: safeJson(rawArguments),
+                output: toolOutput.slice(0, 500),
+              })
+              messages.push({ role: 'tool', tool_call_id: toolCall.id, content: toolOutput })
             }
             continue
           }
 
-          reply = { role: 'assistant', content: res.content ?? '', steps: steps.length ? steps : undefined }
+          reply = {
+            role: 'assistant',
+            content: response.content ?? '',
+            steps: steps.length ? steps : undefined,
+          }
           break
         }
 
         if (!reply) {
-          reply = { role: 'assistant', content: '（已达到最大工具轮次，先停在这里）', steps: steps.length ? steps : undefined }
-        }
-        if (memory?.ingestReply && reply.content) {
-          try {
-            reply.content = memory.ingestReply(reply.content)
-          } catch (err) {
-            console.error('[agent-loop] 记忆刻录失败（忽略）：', err?.message || err)
+          reply = {
+            role: 'assistant',
+            content: '（已达到最大工具轮次，先停在这里）',
+            steps: steps.length ? steps : undefined,
           }
         }
-        if (tts?.stripMarkup) {
+        if (memoryService?.ingestReply && reply.content) {
+          try {
+            reply.content = memoryService.ingestReply(reply.content)
+          } catch (error) {
+            console.error('[agent-loop] 记忆刻录失败（忽略）：', error?.message || error)
+          }
+        }
+        if (ttsService?.stripMarkup) {
           let spoken = ''
           if (reply.content) {
-            const stripped = tts.stripMarkup(reply.content)
+            const stripped = ttsService.stripMarkup(reply.content)
             reply.content = stripped.content
             spoken = stripped.spoken
           }
-          if (tts.enabled) {
-            if (!spoken && forcedVoice) {
+          if (ttsService.enabled) {
+            if (!spoken && shouldForceVoice) {
               try {
-                spoken = await tts.pickSpokenPhrase({ userText: clean, replyText: reply.content })
-              } catch (err) {
-                console.warn('[agent-loop] 补选语音失败（忽略）：', err?.message || err)
+                spoken = await ttsService.pickSpokenPhrase({
+                  userText: trimmedText,
+                  replyText: reply.content,
+                })
+              } catch (error) {
+                console.warn('[agent-loop] 补选语音失败（忽略）：', error?.message || error)
               }
             }
             if (spoken) {
               try {
-                const voice = await tts.speak(spoken)
+                const voice = await ttsService.speak(spoken)
                 if (voice?.audio) reply.voice = voice
-              } catch (err) {
-                console.warn('[agent-loop] 语音合成失败（忽略，降级纯文本）：', err?.message || err)
+              } catch (error) {
+                console.warn(
+                  '[agent-loop] 语音合成失败（忽略，降级纯文本）：',
+                  error?.message || error,
+                )
               }
             }
           }
         }
         ctx.session.append(reply)
         ctx.emit('chat.responded', { reply })
-        if (memory?.afterReply) {
-          Promise.resolve(memory.afterReply({ userText: clean, reply: reply.content, history: ctx.session.history() })).catch((err) =>
-            console.error('[agent-loop] 记忆后处理失败（忽略）：', err?.message || err),
+        if (memoryService?.afterReply) {
+          Promise.resolve(
+            memoryService.afterReply({
+              userText: trimmedText,
+              reply: reply.content,
+              history: ctx.session.history(),
+            }),
+          ).catch((error) =>
+            console.error('[agent-loop] 记忆后处理失败（忽略）：', error?.message || error),
           )
         }
         return reply
@@ -124,10 +165,10 @@ export default {
   },
 }
 
-function safeJson(raw) {
+function safeJson(rawText) {
   try {
-    return JSON.parse(raw)
+    return JSON.parse(rawText)
   } catch {
-    return raw
+    return rawText
   }
 }

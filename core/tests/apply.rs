@@ -1,5 +1,7 @@
-use y30_core::seams::apply::{Effect, OperationRunner, TransformRegistry};
-use y30_core::seams::extend::{ContentAction, ContentNode, ExtensionLifetime, Operation, Phase};
+use yoruprism_core::seams::apply::{Effect, OperationRunner, TransformRegistry};
+use yoruprism_core::seams::extend::{
+    ContentAction, ContentNode, ExtensionLifetime, Operation, Phase,
+};
 
 fn make_action(target: &str, op: Operation, content: ContentNode) -> ContentAction {
     ContentAction {

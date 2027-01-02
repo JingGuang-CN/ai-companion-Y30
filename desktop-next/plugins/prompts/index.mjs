@@ -8,7 +8,7 @@ const BUILTIN = [
     title: '系统提示词（身份与总则）',
     note: '每次对话作为 system 消息的第一段发出；决定助手身份、语言、Markdown 习惯与诚实边界。',
     vars: [],
-    defaultText: `你是 Y30，一个运行在用户本机上的桌面陪伴助手。请始终用中文回答，语气自然、可靠、不端着。
+    defaultText: `你是 YoruPrism，一个运行在用户本机上的桌面陪伴助手。请始终用中文回答，语气自然、可靠、不端着。
 
 - 回答使用 Markdown：按需使用标题、列表、代码块，不要为了排版而排版。
 - 不确定或不知道的事直接说明，不编造事实、不虚构工具输出。
@@ -50,7 +50,7 @@ const BUILTIN = [
     title: '即时事实提取（每条用户消息）',
     note: '真实模型模式下，每条用户消息后单独调用一次，提炼值得长期记住的稳定事实/偏好；输出必须是 JSON 数组。',
     vars: ['user_text'],
-    defaultText: `你是 Y30 的个人记忆提取器。从下面这条用户说的话里，提炼值得长期记住的稳定信息：
+    defaultText: `你是 YoruPrism 的个人记忆提取器。从下面这条用户说的话里，提炼值得长期记住的稳定信息：
 例如用户的真实住址/常居地、所在城市、职业、重要身份、明确的长期偏好与习惯。
 忽略寒暄、一次性事件、某个具体请求以及无关闲聊。
 
@@ -69,7 +69,7 @@ importance 建议：住址/常居地等稳定事实 0.85~0.95，长期偏好 0.7
     title: '对话总结（每 N 轮）',
     note: '记忆开启且累计到设定轮数后，把最近一段对话提炼为若干条长期记忆；输出必须是 JSON 数组。',
     vars: ['transcript'],
-    defaultText: `你是 Y30 的个人记忆提炼器。阅读下面的对话，提炼出值得长期记住的信息：
+    defaultText: `你是 YoruPrism 的个人记忆提炼器。阅读下面的对话，提炼出值得长期记住的信息：
 用户的稳定事实、明确的偏好与爱好、重要事件。忽略寒暄与无关闲聊。
 
 输出严格为一个 JSON 数组，不要任何多余文字、不要 markdown 代码块。
@@ -88,16 +88,16 @@ export default {
   name: 'prompts',
   apply(ctx, config = {}) {
     const dataDir = config.dataDir || '.data'
-    const file = path.join(dataDir, 'prompts', 'prompts.json')
+    const dataFile = path.join(dataDir, 'prompts', 'prompts.json')
     const log = (...args) => console.log('[prompts]', ...args)
 
-    const builtinByKey = new Map(BUILTIN.map((b) => [b.key, b]))
+    const builtinByKey = new Map(BUILTIN.map((builtin) => [builtin.key, builtin]))
     let overrides = {}
     try {
-      const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
-      if (raw && typeof raw.overrides === 'object' && raw.overrides) {
-        for (const [k, v] of Object.entries(raw.overrides)) {
-          if (builtinByKey.has(k) && typeof v === 'string') overrides[k] = v
+      const rawOverrides = JSON.parse(fs.readFileSync(dataFile, 'utf8'))
+      if (rawOverrides && typeof rawOverrides.overrides === 'object' && rawOverrides.overrides) {
+        for (const [key, value] of Object.entries(rawOverrides.overrides)) {
+          if (builtinByKey.has(key) && typeof value === 'string') overrides[key] = value
         }
       }
     } catch {
@@ -108,54 +108,56 @@ export default {
 
     const save = () => {
       try {
-        fs.mkdirSync(path.dirname(file), { recursive: true })
-        fs.writeFileSync(file, JSON.stringify({ overrides }, null, 2), 'utf8')
-      } catch (err) {
-        console.error('[prompts] 写 prompts.json 失败：', err)
+        fs.mkdirSync(path.dirname(dataFile), { recursive: true })
+        fs.writeFileSync(dataFile, JSON.stringify({ overrides }, null, 2), 'utf8')
+      } catch (error) {
+        console.error('[prompts] 写 prompts.json 失败：', error)
       }
     }
 
     const get = (key) => {
       if (pluginPrompts.has(key)) return pluginPrompts.get(key).text
-      const b = builtinByKey.get(key)
-      if (!b) return ''
-      return Object.prototype.hasOwnProperty.call(overrides, key) ? overrides[key] : b.defaultText
+      const builtin = builtinByKey.get(key)
+      if (!builtin) return ''
+      return Object.prototype.hasOwnProperty.call(overrides, key)
+        ? overrides[key]
+        : builtin.defaultText
     }
 
-    const render = (key, vars = {}) =>
-      String(get(key) ?? '').replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_m, name) =>
-        vars[name] === undefined || vars[name] === null ? '' : String(vars[name]),
+    const render = (key, variables = {}) =>
+      String(get(key) ?? '').replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_match, name) =>
+        variables[name] === undefined || variables[name] === null ? '' : String(variables[name]),
       )
 
     const list = () => {
-      const out = BUILTIN.map((b) => ({
-        key: b.key,
-        group: b.group,
-        title: b.title,
-        note: b.note,
-        vars: [...b.vars],
+      const entries = BUILTIN.map((builtin) => ({
+        key: builtin.key,
+        group: builtin.group,
+        title: builtin.title,
+        note: builtin.note,
+        vars: [...builtin.vars],
         source: 'builtin',
         readonly: false,
-        customized: Object.prototype.hasOwnProperty.call(overrides, b.key),
-        text: get(b.key),
-        defaultText: b.defaultText,
+        customized: Object.prototype.hasOwnProperty.call(overrides, builtin.key),
+        text: get(builtin.key),
+        defaultText: builtin.defaultText,
       }))
-      for (const p of pluginPrompts.values()) {
-        out.push({
-          key: p.key,
-          group: p.group || '插件',
-          title: p.title || p.key,
-          note: p.note || '',
-          vars: p.vars || [],
+      for (const pluginPrompt of pluginPrompts.values()) {
+        entries.push({
+          key: pluginPrompt.key,
+          group: pluginPrompt.group || '插件',
+          title: pluginPrompt.title || pluginPrompt.key,
+          note: pluginPrompt.note || '',
+          vars: pluginPrompt.vars || [],
           source: 'plugin',
           readonly: true,
-          plugin: p.plugin || '',
+          plugin: pluginPrompt.plugin || '',
           customized: false,
-          text: p.text,
-          defaultText: p.text,
+          text: pluginPrompt.text,
+          defaultText: pluginPrompt.text,
         })
       }
-      return out
+      return entries
     }
 
     const view = () => ({
@@ -166,13 +168,17 @@ export default {
 
     const set = (key, text) => {
       if (pluginPrompts.has(key)) throw new Error(`插件自带提示词只读，不能修改：${key}`)
-      const b = builtinByKey.get(key)
-      if (!b) throw new Error(`未知提示词：${key}`)
+      const builtin = builtinByKey.get(key)
+      if (!builtin) throw new Error(`未知提示词：${key}`)
       const value = String(text ?? '')
-      if (value === b.defaultText) delete overrides[key]
+      if (value === builtin.defaultText) delete overrides[key]
       else overrides[key] = value
       save()
-      return { key, customized: Object.prototype.hasOwnProperty.call(overrides, key), text: get(key) }
+      return {
+        key,
+        customized: Object.prototype.hasOwnProperty.call(overrides, key),
+        text: get(key),
+      }
     }
 
     const reset = (key) => {
@@ -183,10 +189,10 @@ export default {
     }
 
     const resetAll = () => {
-      const n = Object.keys(overrides).length
+      const resetCount = Object.keys(overrides).length
       overrides = {}
       save()
-      return { reset: n }
+      return { reset: resetCount }
     }
 
     const register = (spec = {}) => {

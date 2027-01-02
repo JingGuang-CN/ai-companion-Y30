@@ -1,87 +1,110 @@
-  const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 
 const root = path.join(__dirname, '..')
-if (process.env.Y30_SMOKE_DIR && process.env.Y30_SMOKE_PROFILE) {
-  const profile = path.resolve(process.env.Y30_SMOKE_PROFILE)
+if (process.env.YORUPRISM_SMOKE_DIR && process.env.YORUPRISM_SMOKE_PROFILE) {
+  const profile = path.resolve(process.env.YORUPRISM_SMOKE_PROFILE)
   fs.mkdirSync(profile, { recursive: true })
   app.setPath('userData', profile)
 }
 
- if (process.env.Y30_DISABLE_GPU === '1' || process.env.Y30_SMOKE_DIR || process.env.Y30_SMOKE_PNG) app.disableHardwareAcceleration()
- app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
+if (
+  process.env.YORUPRISM_DISABLE_GPU === '1' ||
+  process.env.YORUPRISM_SMOKE_DIR ||
+  process.env.YORUPRISM_SMOKE_PNG
+)
+  app.disableHardwareAcceleration()
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 
-let win = null
-let host = null
+let mainWindow = null
+let runtimeHost = null
 
 function broadcast(channel, payload) {
-  if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload)
 }
 
- function resolveWindowBg(dataDir) {
+function resolveWindowBackground(dataDir) {
   let mode = 'light'
   try {
-    mode = JSON.parse(fs.readFileSync(path.join(dataDir, 'ui-mode.json'), 'utf8')) === 'dark' ? 'dark' : 'light'
+    mode =
+      JSON.parse(fs.readFileSync(path.join(dataDir, 'ui-mode.json'), 'utf8')) === 'dark'
+        ? 'dark'
+        : 'light'
   } catch {}
-  let bg = mode === 'dark' ? '#202020' : '#f3f3f3'
+  let background = mode === 'dark' ? '#202020' : '#f3f3f3'
   try {
     const theme = JSON.parse(fs.readFileSync(path.join(dataDir, 'theme', 'theme.json'), 'utf8'))
-    const saved = theme?.[mode]?.bg
-    if (typeof saved === 'string' && /^#[0-9a-fA-F]{6}$/.test(saved)) bg = saved
+    const savedBackground = theme?.[mode]?.bg
+    if (typeof savedBackground === 'string' && /^#[0-9a-fA-F]{6}$/.test(savedBackground))
+      background = savedBackground
   } catch {}
-  return bg
+  return background
 }
 
 async function boot() {
-  const dataDir = process.env.Y30_DATA_DIR ? path.resolve(process.env.Y30_DATA_DIR) : path.join(root, '.data')
+  const dataDir = process.env.YORUPRISM_DATA_DIR
+    ? path.resolve(process.env.YORUPRISM_DATA_DIR)
+    : path.join(root, '.data')
   const { createHost } = await import('../runtime/host.mjs')
 
-  host = await createHost({
+  runtimeHost = await createHost({
     pluginsDir: path.join(root, 'plugins'),
     dataDir,
     onUiState: (state) => broadcast('ui:state', state),
-    onEvent: (evt) => broadcast('host:event', evt),
+    onEvent: (event) => broadcast('host:event', event),
   })
 
-  ipcMain.handle('host:list', () => host.status())
-  ipcMain.handle('host:toggle', (_e, id, enabled) => host.toggle(id, enabled))
-  ipcMain.handle('chat:send', (_e, text) => host.chatSend(text))
-  ipcMain.handle('chat:history', () => host.history())
-  ipcMain.handle('ui:action', (_e, payload) => host.uiAction(payload))
-  ipcMain.handle('ui:mode', (_e, mode) => host.setMode(mode))
-  ipcMain.handle('appearance', (_e, method, args) => host.appearanceInvoke(method, args))
+  ipcMain.handle('host:list', () => runtimeHost.status())
+  ipcMain.handle('host:toggle', (_event, pluginId, enabled) =>
+    runtimeHost.toggle(pluginId, enabled),
+  )
+  ipcMain.handle('chat:send', (_event, text) => runtimeHost.chatSend(text))
+  ipcMain.handle('chat:history', () => runtimeHost.history())
+  ipcMain.handle('ui:action', (_event, payload) => runtimeHost.uiAction(payload))
+  ipcMain.handle('ui:mode', (_event, mode) => runtimeHost.setMode(mode))
+  ipcMain.handle('appearance', (_event, method, args) => runtimeHost.appearanceInvoke(method, args))
   ipcMain.handle('theme:pick-background', async (_event, locale) => {
-    const res = await dialog.showOpenDialog(win, {
+    const dialogResult = await dialog.showOpenDialog(mainWindow, {
       title: locale === 'en-US' ? 'Choose background image' : '选择背景图片',
       properties: ['openFile'],
-      filters: [{ name: locale === 'en-US' ? 'Images' : '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }],
+      filters: [
+        {
+          name: locale === 'en-US' ? 'Images' : '图片',
+          extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'],
+        },
+      ],
     })
-    return { canceled: res.canceled, path: res.canceled ? null : res.filePaths[0] ?? null }
+    return {
+      canceled: dialogResult.canceled,
+      path: dialogResult.canceled ? null : (dialogResult.filePaths[0] ?? null),
+    }
   })
-  ipcMain.handle('llm:update', (_e, patch) => host.llmConfigure(patch))
-  ipcMain.handle('llm:test', () => host.llmTest())
-  ipcMain.handle('memory:invoke', (_e, method, args) => host.memoryInvoke(method, args))
-  ipcMain.handle('prompts:invoke', (_e, method, args) => host.promptsInvoke(method, args))
-  ipcMain.handle('tts:invoke', (_e, method, args) => host.ttsInvoke(method, args))
-  ipcMain.handle('shell:open-external', (_e, url) => {
-    const u = String(url || '')
-    if (!/^https?:\/\//i.test(u)) throw new Error('只允许打开 http(s) 链接')
-    shell.openExternal(u)
+  ipcMain.handle('llm:update', (_event, patch) => runtimeHost.llmConfigure(patch))
+  ipcMain.handle('llm:test', () => runtimeHost.llmTest())
+  ipcMain.handle('memory:invoke', (_event, method, args) => runtimeHost.memoryInvoke(method, args))
+  ipcMain.handle('prompts:invoke', (_event, method, args) =>
+    runtimeHost.promptsInvoke(method, args),
+  )
+  ipcMain.handle('tts:invoke', (_event, method, args) => runtimeHost.ttsInvoke(method, args))
+  ipcMain.handle('shell:open-external', (_event, url) => {
+    const externalUrl = String(url || '')
+    if (!/^https?:\/\//i.test(externalUrl)) throw new Error('只允许打开 http(s) 链接')
+    shell.openExternal(externalUrl)
     return { ok: true }
   })
 
-   const offscreen = !!(process.env.Y30_SMOKE_DIR || process.env.Y30_SMOKE_PNG)
+  const offscreen = !!(process.env.YORUPRISM_SMOKE_DIR || process.env.YORUPRISM_SMOKE_PNG)
 
-  win = new BrowserWindow({
+  mainWindow = new BrowserWindow({
     width: 1120,
     height: 740,
     minWidth: 860,
     minHeight: 560,
-    title: 'Y30 Desktop Next',
+    title: 'YoruPrism Desktop Next',
     show: !offscreen,
     autoHideMenuBar: true,
-    backgroundColor: resolveWindowBg(dataDir),
+    backgroundColor: resolveWindowBackground(dataDir),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -92,52 +115,58 @@ async function boot() {
   })
 
   const rendererIssues = []
-  if (offscreen) win.webContents.on('console-message', (event) => {
-    const severity = event.level
-    const text = event.message
-    if (severity === 'error' || severity === 3) {
-      rendererIssues.push(String(text))
-      console.error('[renderer]', text)
-    }
-  })
+  if (offscreen)
+    mainWindow.webContents.on('console-message', (event) => {
+      const severity = event.level
+      const text = event.message
+      if (severity === 'error' || severity === 3) {
+        rendererIssues.push(String(text))
+        console.error('[renderer]', text)
+      }
+    })
 
-   const shot = process.env.Y30_SMOKE_PNG
-  const devUrl = process.env.VITE_DEV_SERVER_URL
-  console.log('[shell] 窗口已创建 1120x740，加载 ' + (devUrl || 'dist/index.html'))
-  if (devUrl) {
-    await win.loadURL(devUrl)
+  const screenshotPath = process.env.YORUPRISM_SMOKE_PNG
+  const devServerUrl = process.env.VITE_DEV_SERVER_URL
+  console.log('[shell] 窗口已创建 1120x740，加载 ' + (devServerUrl || 'dist/index.html'))
+  if (devServerUrl) {
+    await mainWindow.loadURL(devServerUrl)
   } else {
-    await win.loadFile(path.join(root, 'dist', 'index.html'))
+    await mainWindow.loadFile(path.join(root, 'dist', 'index.html'))
   }
   console.log('[shell] 界面已加载')
 
-  if (shot) {
-    await new Promise((r) => setTimeout(r, 2500))
-    const image = await win.webContents.capturePage()
-    fs.writeFileSync(shot, image.toPNG())
-    console.log('[smoke] screenshot saved:', shot)
+  if (screenshotPath) {
+    await new Promise((resolve) => setTimeout(resolve, 2500))
+    const image = await mainWindow.webContents.capturePage()
+    fs.writeFileSync(screenshotPath, image.toPNG())
+    console.log('[smoke] screenshot saved:', screenshotPath)
     app.quit()
   }
 
-   if (process.env.Y30_SMOKE_DIR) {
+  if (process.env.YORUPRISM_SMOKE_DIR) {
     try {
-      await require('../scripts/ui-scenario.cjs').run(win, rendererIssues)
-      await host.dispose()
+      await require('../scripts/ui-scenario.cjs').run(mainWindow, rendererIssues)
+      await runtimeHost.dispose()
       app.exit(0)
-    } catch (err) {
-      console.error('[ui-smoke]', err?.stack || err)
+    } catch (error) {
+      console.error('[ui-smoke]', error?.stack || error)
       try {
-        const image = await win.webContents.capturePage()
-        fs.writeFileSync(path.join(process.env.Y30_SMOKE_DIR, 'failure.png'), image.toPNG())
+        const image = await mainWindow.webContents.capturePage()
+        fs.writeFileSync(path.join(process.env.YORUPRISM_SMOKE_DIR, 'failure.png'), image.toPNG())
       } catch {}
-      await host.dispose()
+      await runtimeHost.dispose()
       app.exit(1)
     }
   }
-
 }
 
-app.whenReady().then(boot).catch((error) => { console.error('[shell]', error); app.exit(1) })
+app
+  .whenReady()
+  .then(boot)
+  .catch((error) => {
+    console.error('[shell]', error)
+    app.exit(1)
+  })
 
 app.on('window-all-closed', () => {
   app.quit()
@@ -145,5 +174,5 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   console.log('[shell] 应用退出')
-  host?.dispose?.()
+  runtimeHost?.dispose?.()
 })

@@ -1,8 +1,8 @@
 [package]
-name = "y30-shell"
+name = "yoruprism-shell"
 version = "0.1.1"
 edition = "2021"
-description = "Tauri desktop shell for the Y30 NDJSON-RPC host"
+description = "Tauri desktop shell for the YoruPrism NDJSON-RPC host"
 license = "MIT"
 publish = false
 

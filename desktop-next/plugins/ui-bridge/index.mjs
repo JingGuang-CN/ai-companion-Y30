@@ -1,36 +1,38 @@
 export default {
   name: 'ui-bridge',
   apply(ctx, config = {}) {
-    const vars = {}
-    const slots = new Map()
+    const themeVariables = {}
+    const slotsByTarget = new Map()
 
     const snapshot = () => {
-      const out = {}
-      for (const [target, map] of slots) {
-        out[target] = [...map.values()].sort((a, b) => (a.order ?? 100) - (b.order ?? 100))
+      const snapshotByTarget = {}
+      for (const [target, targetSlots] of slotsByTarget) {
+        snapshotByTarget[target] = [...targetSlots.values()].sort(
+          (first, second) => (first.order ?? 100) - (second.order ?? 100),
+        )
       }
-      return out
+      return snapshotByTarget
     }
-    const state = () => ({ theme: { ...vars }, slots: snapshot() })
+    const state = () => ({ theme: { ...themeVariables }, slots: snapshot() })
     const emit = () => config.onState?.(state())
 
     ctx.provide('theme', {
-      vars: () => ({ ...vars }),
+      vars: () => ({ ...themeVariables }),
       set(name, value) {
-        vars[name] = value
+        themeVariables[name] = value
         emit()
         return () => {
-          delete vars[name]
+          delete themeVariables[name]
           emit()
         }
       },
       apply(values) {
         const entries = Object.entries(values ?? {})
-        for (const [name, value] of entries) vars[name] = value
+        for (const [name, value] of entries) themeVariables[name] = value
         emit()
         return () => {
           for (const [name, value] of entries) {
-            if (vars[name] === value) delete vars[name]
+            if (themeVariables[name] === value) delete themeVariables[name]
           }
           emit()
         }
@@ -41,20 +43,20 @@ export default {
       slots: snapshot,
       register(target, node) {
         const id = node.id ?? `${target}:${Math.random().toString(36).slice(2, 8)}`
-        let map = slots.get(target)
-        if (!map) slots.set(target, (map = new Map()))
-        let entry = map.get(id)
+        let targetSlots = slotsByTarget.get(target)
+        if (!targetSlots) slotsByTarget.set(target, (targetSlots = new Map()))
+        let entry = targetSlots.get(id)
         if (entry) Object.assign(entry, node, { id })
         else {
           entry = { ...node, id }
-          map.set(id, entry)
+          targetSlots.set(id, entry)
         }
         emit()
         return () => {
-          const current = slots.get(target)
+          const current = slotsByTarget.get(target)
           if (!current || current.get(id) !== entry) return
           current.delete(id)
-          if (!current.size) slots.delete(target)
+          if (!current.size) slotsByTarget.delete(target)
           emit()
         }
       },
@@ -63,8 +65,8 @@ export default {
     ctx.effect(() => {
       emit()
       return () => {
-        for (const key of Object.keys(vars)) delete vars[key]
-        slots.clear()
+        for (const key of Object.keys(themeVariables)) delete themeVariables[key]
+        slotsByTarget.clear()
         emit()
       }
     }, 'ui-bridge:state')

@@ -25,12 +25,12 @@ npm start --prefix desktop-next
 
 | 环境变量                                                  | 用途                                          |
 | --------------------------------------------------------- | --------------------------------------------- |
-| `Y30_DATA_DIR`                                            | 覆盖桌面数据目录，默认为 `desktop-next/.data` |
+| `YORUPRISM_DATA_DIR`                                            | 覆盖桌面数据目录，默认为 `desktop-next/.data` |
 | `VITE_DEV_SERVER_URL`                                     | 从 Vite 开发服务器加载界面，替代构建产物      |
 | `DEEPSEEK_API_KEY`、`DEEPSEEK_MODEL`、`DEEPSEEK_BASE_URL` | 未被已保存设置覆盖时使用的模型默认值          |
-| `Y30_DISABLE_GPU=1`                                       | 在 GPU 驱动不兼容的设备上启用软件渲染         |
-| `Y30_TTS_PYTHON`、`Y30_TTS_WORKER`                        | 覆盖语音工作进程的解释器与脚本路径            |
-| `Y30_GENIE_DATA_DIR`                                      | 覆盖本地 Genie-TTS 数据目录                   |
+| `YORUPRISM_DISABLE_GPU=1`                                       | 在 GPU 驱动不兼容的设备上启用软件渲染         |
+| `YORUPRISM_TTS_PYTHON`、`YORUPRISM_TTS_WORKER`                        | 覆盖语音工作进程的解释器与脚本路径            |
+| `YORUPRISM_GENIE_DATA_DIR`                                      | 覆盖本地 Genie-TTS 数据目录                   |
 
 向量记忆需要本地 bge-small-zh 模型权重与分词器。将 `model.onnx` 和 `tokenizer.json` 放入 `desktop-next/models/vmem`。嵌入模型加载器也会检查 Android 资源目录，并支持 `onnx/model.onnx` 子路径。缺少权重时，记忆引擎显示为不可用。
 
@@ -81,7 +81,7 @@ npm run build --prefix frontend
 cargo run --manifest-path shell/Cargo.toml --locked
 ```
 
-`启动Y30.bat` 先构建旧版宿主与内嵌前端，再运行 Tauri 外壳。重新构建可执行文件前应关闭已运行的实例。Electron 重写版使用本指南中的独立启动命令。
+`启动YoruPrism.bat` 先构建旧版宿主与内嵌前端，再运行 Tauri 外壳。重新构建可执行文件前应关闭已运行的实例。Electron 重写版使用本指南中的独立启动命令。
 
 ## 验证
 
@@ -96,6 +96,6 @@ npm run format:check --prefix desktop-next
 npm run smoke:ui --prefix desktop-next
 ```
 
-根目录检查命令验证维护中文档的链接、模块边界与 Node 语法。单元测试覆盖检索排序、同分处理、阈值与缓存清理。记忆引擎契约使用显式嵌入向量，运行时冒烟测试使用模拟语音工作进程，并在缺少权重时验证模型不可用的行为。测试不需要 API Key 或 Python 包；真实嵌入集成场景在本地模型可用时运行，否则明确标记为跳过。界面契约检查覆盖双语键、Markdown 安全与第三方源码完整性；格式检查覆盖维护中的 Vue 源码。真实模型的语义质量需要使用实际模型资源验证。
+根目录检查命令验证维护中文档的链接、模块边界与 Node 语法。单元测试覆盖检索排序、同分处理、阈值与缓存清理。记忆引擎契约使用显式嵌入向量，运行时冒烟测试使用模拟语音工作进程，并在缺少权重时验证模型不可用的行为。测试不需要 API Key 或 Python 包；真实嵌入集成场景在本地模型可用时运行，否则明确标记为跳过。界面契约检查覆盖双语键、Markdown 安全与第三方源码完整性；格式检查覆盖维护中的渲染层、Electron、运行时、插件、脚本与测试源码。真实模型的语义质量需要使用实际模型资源验证。
 
 界面冒烟测试需要 Electron 与可用的桌面会话，生成的截图不纳入版本控制。Rust 宿主测试包含操作系统探测，并在 CI 的 Windows 环境中执行。

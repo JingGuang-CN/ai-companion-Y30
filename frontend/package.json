@@ -1,5 +1,5 @@
 {
-  "name": "y30-frontend",
+  "name": "yoruprism-frontend",
   "private": true,
   "version": "0.1.38",
   "type": "module",
@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "format": "prettier --write src index.html vite.config.js",
+    "format:check": "prettier --check src index.html vite.config.js"
   },
   "dependencies": {
     "@babel/standalone": "^7.29.8",
@@ -19,6 +21,7 @@
   "devDependencies": {
     "@tauri-apps/cli": "^2.11.4",
     "@vitejs/plugin-react": "^4.3.1",
+    "prettier": "^3.10.3",
     "vite": "^5.4.0"
   }
 }

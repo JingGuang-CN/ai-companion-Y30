@@ -1,4 +1,4 @@
-# Y30 提示词全量公开清单
+# YoruPrism 提示词全量公开清单
 
 整理时间：2026-11-07（第二版，全量逐字公开）
 上一版 `docs/reference/builtin-prompts.zh-CN.md` 只覆盖安卓端，且工具 schema、情绪分档写了「未逐句复录，见源码」；本版**取消所有省略**，并纳入桌面端插件、宿主 Rust、离线记忆脚本。
@@ -6,7 +6,7 @@
 > **2026-11-07 后续改造（重要）**：安卓端已把全部内置提示词抽成可编辑目录，用户可在
 > 「设置 → 提示词 → **内置提示词**」逐条改写、关闭、恢复默认，保存即生效。
 > 默认值现在集中在 `data/BuiltinPromptCatalog.kt` 与 `data/BuiltinBehaviorPrompts.kt`，
-> 用户覆盖值存 SharedPreferences `y30_builtin_prompts`，读取层是 `data/BuiltinPrompts.kt`。
+> 用户覆盖值存 SharedPreferences `yoruprism_builtin_prompts`，读取层是 `data/BuiltinPrompts.kt`。
 > 因此本文中的**源码行号已随改造失效**，正文仍是改造前的逐字默认值（可用来核对「恢复默认」），
 > 但请以目录文件为当前事实来源。模板里的 `$xxx` 在目录里改成了 `{{xxx}}` 占位符，语义不变。
 > 详见文末第 13 节。
@@ -17,9 +17,9 @@
 **不收录**：UI 文案、Toast、日志、异常提示、仅展示给用户的错误串、`role=tool` 的工具执行结果（第 9 节单独列出，因为它虽会回填模型但性质是输出而非提示词）。
 `$xxx` 为运行时插值，原样保留。源码里自带的 `…`（U+2026）不是本文省略。
 
-**两条产品线互不共用**：安卓端是 Kotlin/Compose/Room，提示词硬编码在 `.kt`；桌面插件运行时是 Rust + Python/JS/Lua 插件，提示词在 `manifest.json` 与 `.py`。安卓端代码不读取 `pack/plugins`，也不引用任何 Rust 类型；桌面端提示词的改动**不会影响手机上运行的 Y30**。桌面端源码最后一次提交 `dcd225d 2026-08-27`，工作区最后编辑约 2026-09-05。
+**两条产品线互不共用**：安卓端是 Kotlin/Compose/Room，提示词硬编码在 `.kt`；桌面插件运行时是 Rust + Python/JS/Lua 插件，提示词在 `manifest.json` 与 `.py`。安卓端代码不读取 `pack/plugins`，也不引用任何 Rust 类型；桌面端提示词的改动**不会影响手机上运行的 YoruPrism**。桌面端源码最后一次提交 `dcd225d 2026-08-27`，工作区最后编辑约 2026-09-05。
 
-**路径约定**：`APP/` = `android/app/src/main/java/com/y30/app/`；桌面端路径从仓库根起。
+**路径约定**：`APP/` = `android/app/src/main/java/com/yoruprism/app/`；桌面端路径从仓库根起。
 
 ---
 
@@ -117,14 +117,14 @@ $inj
 ### 3.1 `buildSystemMessage()` 全文｜`ToolRunner.kt:279-304`｜写死｜逐字
 
 ```text
-你现在是 Y30 的 AI 助手。今天是 $now。你运行在安卓（Android）设备上，它是 Linux 系统。你可以调用工具：执行 shell/安卓命令查看或操作文件与设置；还可以调用 read_screen 读取屏幕（默认返回带坐标的结构化界面）、ui_action 代替用户点击/输入/长按/滑动/打开链接来操作界面（若设备未开启无障碍，调用会返回提示）。要打开应用时，优先调用 launch_app（传应用名即可，如「微信」），次选 search_apps 查包名；不要自己拼 am start 命令去猜包名——那条路在不 root 的设备上经常失败。启动后可用 foreground_app / wait_for_app 确认应用是否真的到前台，再决定下一步。文件操作用 read_file / write_file / delete_file（路径如 /sdcard/Documents/a.md），比 shell 拼命令更安全。还有 read_notifications / search_notifications：能查到最近谁给你发过消息、说了什么（来自通知栏捕获），用户问「有人找我吗」「张三上次说什么」时用它；但要记住这只是通知栏内容，不是完整聊天记录，别冒充完整聊天。相关消息也会写进你的记忆，稍后可能自然想起来。此外还有数据工具：get_contacts / get_sms / get_calendar / get_call_log / get_apps，可读取用户已授权的通讯录/短信彩信/日历/通话记录/应用列表。数据工具需要用户先行授权对应权限，未授权时调用会返回『未授予』提示，你应照实告诉用户，不要谎称拿不到或编造数据。还有联网工具 get_weather：可查询某个城市的实时天气，需要城市中文名。还有写入工具 write_diary：把值得留下的事写成一篇日记存进用户的「日记」页，用户可在那里查看/编辑。是否要写、写什么由你自己判断，不要每次对话都写，也不要把用户的话原样搬进去。请使用安卓 / Linux 标准命令与路径（如 /sdcard、ls、cat、pm、am、input、dumpsys、settings），不要使用 Windows 命令。
+你现在是 YoruPrism 的 AI 助手。今天是 $now。你运行在安卓（Android）设备上，它是 Linux 系统。你可以调用工具：执行 shell/安卓命令查看或操作文件与设置；还可以调用 read_screen 读取屏幕（默认返回带坐标的结构化界面）、ui_action 代替用户点击/输入/长按/滑动/打开链接来操作界面（若设备未开启无障碍，调用会返回提示）。要打开应用时，优先调用 launch_app（传应用名即可，如「微信」），次选 search_apps 查包名；不要自己拼 am start 命令去猜包名——那条路在不 root 的设备上经常失败。启动后可用 foreground_app / wait_for_app 确认应用是否真的到前台，再决定下一步。文件操作用 read_file / write_file / delete_file（路径如 /sdcard/Documents/a.md），比 shell 拼命令更安全。还有 read_notifications / search_notifications：能查到最近谁给你发过消息、说了什么（来自通知栏捕获），用户问「有人找我吗」「张三上次说什么」时用它；但要记住这只是通知栏内容，不是完整聊天记录，别冒充完整聊天。相关消息也会写进你的记忆，稍后可能自然想起来。此外还有数据工具：get_contacts / get_sms / get_calendar / get_call_log / get_apps，可读取用户已授权的通讯录/短信彩信/日历/通话记录/应用列表。数据工具需要用户先行授权对应权限，未授权时调用会返回『未授予』提示，你应照实告诉用户，不要谎称拿不到或编造数据。还有联网工具 get_weather：可查询某个城市的实时天气，需要城市中文名。还有写入工具 write_diary：把值得留下的事写成一篇日记存进用户的「日记」页，用户可在那里查看/编辑。是否要写、写什么由你自己判断，不要每次对话都写，也不要把用户的话原样搬进去。请使用安卓 / Linux 标准命令与路径（如 /sdcard、ls、cat、pm、am、input、dumpsys、settings），不要使用 Windows 命令。
 ```
 
 `$now` = `yyyy-MM-dd HH:mm`。激活：`ApiClient.kt:86-99, 176-181`，只要 `ApiConfig.usable()` 为真就注入，**无单独开关**。
 
 ### 3.2 全部 21 个工具 schema（逐字全文）
 
-经 `functionSchemas()`（`ToolRunner.kt:306-307`）→ `ApiClient.kt:221-224` 作为 `tools` 原样发出，另附 `tool_choice="auto"`。上一版文档写「20 个」是笔误，实际 **21 个**。`Y30Tool.functionSchema()` 里没有其它自然语言说明，只有固定 JSON key。
+经 `functionSchemas()`（`ToolRunner.kt:306-307`）→ `ApiClient.kt:221-224` 作为 `tools` 原样发出，另附 `tool_choice="auto"`。上一版文档写「20 个」是笔误，实际 **21 个**。`YoruPrismTool.functionSchema()` 里没有其它自然语言说明，只有固定 JSON key。
 
 **① `run_shell` 终端命令｜`ToolRunner.kt:82-87`**
 
@@ -328,7 +328,7 @@ user 模板（`F3.kt:155-163`）：`用户：$u\nAI：$a`，裁到 `MAX_CHARS = 
 ### 5.1 user prompt 全文｜`CharacterJudge.kt:67-91`｜逐字
 
 ```text
-你是 Y30 的角色情感状态裁决器。阅读这一段对话（最近一轮），决定 AI 应该如何调整自己的内在情感变量。
+你是 YoruPrism 的角色情感状态裁决器。阅读这一段对话（最近一轮），决定 AI 应该如何调整自己的内在情感变量。
 你不决定说辞，只决定这些隐藏变量该往哪个方向走动多少。变量是黑盒，用户看不到，所以不要写进任何聊天内容。
 
 $scaleNote
@@ -627,7 +627,7 @@ val initiative =
 ### 7.1 `summarize()`｜`:30-43`｜逐字
 
 ```text
-你是 Y30 的个人记忆提炼器。阅读下面的对话，提炼出值得长期记住的信息：
+你是 YoruPrism 的个人记忆提炼器。阅读下面的对话，提炼出值得长期记住的信息：
 用户的稳定事实、明确的偏好与爱好、重要事件。忽略寒暄与无关闲聊。
 
 输出严格为一个 JSON 数组，不要任何多余文字、不要 markdown 代码块。
@@ -646,7 +646,7 @@ $transcript
 ### 7.2 `extractFact()`｜`:55-68`｜逐字
 
 ```text
-你是 Y30 的个人记忆提取器。从下面这条用户说的话里，提炼值得长期记住的稳定信息：
+你是 YoruPrism 的个人记忆提取器。从下面这条用户说的话里，提炼值得长期记住的稳定信息：
 例如用户的真实住址/常居地、所在城市、职业、重要身份、明确的长期偏好与习惯。
 忽略寒暄、一次性事件、某个具体请求以及无关闲聊。
 
@@ -745,8 +745,8 @@ put("content", buildJsonArray {
 - `DataTools.kt:45`：`（未授予「${labelOf(permission)}」权限，无法读取。请到 设置 → 辅助·权限 授权后再试）`；`:199`：`（缺少城市名。请让用户告诉你要查询哪个城市的天气，例如「北京」「广州」，再调用 get_weather(city=城市名)）`；`:202`：`（未能解析城市『$cityName』，请确认城市中文名是否正确，或设备是否联网）`
 - `FileTools.kt:53/58`：`（文件太大：… 超过单次读取上限 8 MB。请用 head/tail 思路换其他工具分段读）`、`（这是二进制文件：… 不返回内容，避免污染上下文；如需处理请告知用户）` 等
 - `NotifTools.kt:56-57`：`⚠ 注意：以下只是底部通知栏里出现过的消息，不是完整聊天记录；如需完整内容，可让用户打开对应应用再读屏。`、`⚠ 通知监听未开启（设置 → 辅助·权限 →「通知使用权」），下方是历史记录（开启后才会持续更新）。`；`:108` 的 `$brief` 模板会加入 2.5 / 4.1
-- `AppControl.kt:313`：`无法停止 $pkg：需要 Shizuku 或 root（未授权时 am force-stop 必被系统拒绝，这是系统边界，不是 Y30 的 bug）。`
-- `ToolRunner.execute()`：`（未知工具：$toolName）`、`（没有收到命令参数）`、`（无障碍未开启：请先到系统「设置 → 无障碍」开启 Y30 后，再让 AI 操作屏幕）` 等
+- `AppControl.kt:313`：`无法停止 $pkg：需要 Shizuku 或 root（未授权时 am force-stop 必被系统拒绝，这是系统边界，不是 YoruPrism 的 bug）。`
+- `ToolRunner.execute()`：`（未知工具：$toolName）`、`（没有收到命令参数）`、`（无障碍未开启：请先到系统「设置 → 无障碍」开启 YoruPrism 后，再让 AI 操作屏幕）` 等
 
 ### 9.3 明确「不是提示词」的中文串
 
@@ -834,13 +834,13 @@ put("content", buildJsonArray {
 **⑦ `fault-injector/manifest.json:37`**｜id `fault_injector_intro`｜kind=system
 
 ```text
-[fault-injector] 经 core.plugin.rpc 调用 com.y30.fault.injector 的 fault.* 方法做故障注入测试：fault.targets（可注入目标清单）、fault.inject（对指定命令/能力注入异常参数）、fault.verify_real（真实性验证：写读删文件+执行命令）、fault.event（事件注入）、fault.run_all（全量组合测试并写报告到 DATA_DIR/fault-report.json）、fault.status（探活与上次报告摘要）。
+[fault-injector] 经 core.plugin.rpc 调用 com.yoruprism.fault.injector 的 fault.* 方法做故障注入测试：fault.targets（可注入目标清单）、fault.inject（对指定命令/能力注入异常参数）、fault.verify_real（真实性验证：写读删文件+执行命令）、fault.event（事件注入）、fault.run_all（全量组合测试并写报告到 DATA_DIR/fault-report.json）、fault.status（探活与上次报告摘要）。
 ```
 
-**⑧ `com.y30.dummy.nav/manifest.json:30`**｜id `dummy_nav_intro`｜kind=system
+**⑧ `com.yoruprism.dummy.nav/manifest.json:30`**｜id `dummy_nav_intro`｜kind=system
 
 ```text
-[com.y30.dummy.nav] 零依赖测试插件，不提供任何能力。侧边栏「入口测试」点击后展示占位页，即表示插件的 UI 注册与装配链路正常。
+[com.yoruprism.dummy.nav] 零依赖测试插件，不提供任何能力。侧边栏「入口测试」点击后展示占位页，即表示插件的 UI 注册与装配链路正常。
 ```
 
 **`prompts` 为空的插件**（明确无提示词）：`ai-chat/manifest.json:52`、`api-config/manifest.json:47`、`prompt-consolidator/manifest.json:35`、`vector-memory/manifest.json:46`、`ba-click-fx:14`、`mouse-fx:43`、`theme-color-changer:112`、`hello-world:39`，以及 `python/manifest.json`（无此字段）。
@@ -957,18 +957,18 @@ let sec = match p.kind {
 
 ### 10.6 前端 / core / shell
 
-`frontend/src/**` **未找到**加入 LLM 请求的提示词或默认 system，全部命中都是管理 UI 标签（`PromptConsolidatorPage.jsx:15` 的 `KIND_LABEL`、`PluginsPage.jsx:388-391` 的「提示词 N 条」等）。`core/src/lib.rs:94/596` 的 `agent.persona` / `A 人设` 位于 `#[cfg(test)]` 测试桩；`shell/src/main.rs` Grep 无匹配。`resources/` 只有三个内容为 `Hello Y30` 的诊断文件。
+`frontend/src/**` **未找到**加入 LLM 请求的提示词或默认 system，全部命中都是管理 UI 标签（`PromptConsolidatorPage.jsx:15` 的 `KIND_LABEL`、`PluginsPage.jsx:388-391` 的「提示词 N 条」等）。`core/src/lib.rs:94/596` 的 `agent.persona` / `A 人设` 位于 `#[cfg(test)]` 测试桩；`shell/src/main.rs` Grep 无匹配。`resources/` 只有三个内容为 `Hello YoruPrism` 的诊断文件。
 
 ---
 
 ## 11. 离线脚本中的提示词（不是运行时，但会发给大模型）
 
-`scripts/y30_memory/` 是 11-06 新增的记忆导入管线，离线跑、`deepseek-chat`、经 `{"role":"user","content": prompt}` 发出。
+`scripts/yoruprism_memory/` 是 11-06 新增的记忆导入管线，离线跑、`deepseek-chat`、经 `{"role":"user","content": prompt}` 发出。
 
 **`extract_memories.py:39-62`｜`PROMPT`｜逐字**
 
 ```text
-你是 Y30 的个人记忆提炼器。下面是你（大肥鱼）与用户的聊天记录片段。
+你是 YoruPrism 的个人记忆提炼器。下面是你（大肥鱼）与用户的聊天记录片段。
 
 请提炼出值得**长期记住**的信息，写成一条条独立的第三人称陈述：
 - 主语一律用「用户」
@@ -1015,7 +1015,7 @@ let sec = match p.kind {
 | 饥饿段 / HUNGER_RULE             | `hunger_hidden` = 开（隐藏时不出现）                      | `CharacterStateEngine.kt:142-144` |
 | notifContext                     | `NotifCapturePrefs.enabled` = 开                          | `NotifCapturePrefs.kt:48`         |
 | 模型门 notifSignal               | `NotifCapturePrefs.proactive` = 关                        | `NotifCapturePrefs.kt:58`         |
-| 模型门 / 主动消息                | 心跳概率门抽中；`HB_DENY_BIAS`=1f、`HB_MSG_MAX_CHARS`=50  | `Y30Params.kt:249-260`            |
+| 模型门 / 主动消息                | 心跳概率门抽中；`HB_DENY_BIAS`=1f、`HB_MSG_MAX_CHARS`=50  | `YoruPrismParams.kt:249-260`            |
 | L3 裁决                          | `l3_enabled` = 关                                         | `CharacterStateEngine.kt:119-121` |
 | F3                               | `F3Prefs.enabled` = 关，模型留空跟随主模型                | `F3Prefs.kt:19,22`                |
 | 记忆注入 / 提炼                  | `MemoryPrefs.enabled` = 开、`summary_every`=50            | `MemoryPrefs.kt:16,23`            |
@@ -1031,7 +1031,7 @@ let sec = match p.kind {
 | HOST_BUILTIN_PROMPTS                   | 每轮必注入                     | **只读、不可编辑、不可卸载**                    |
 | `config.role` / `config.system_prompt` | 非空时注入                     | 可经 `core.config.set` 写入；默认空、前端无入口 |
 | `当前本地时间：{}。`                   | `run_agent` 每轮               | 不可配                                          |
-| 离线脚本 2 条 PROMPT                   | 手动运行 `scripts/y30_memory/` | 写死在 `.py`                                    |
+| 离线脚本 2 条 PROMPT                   | 手动运行 `scripts/yoruprism_memory/` | 写死在 `.py`                                    |
 
 ---
 
@@ -1042,12 +1042,12 @@ let sec = match p.kind {
 1. **安卓端全部内置提示词 —— 现在可改**：「设置 → 提示词 → 内置提示词」页列出目录里的每一条，
    可改写正文、单独开关（关掉则该段不注入）、单条或全部恢复默认。改写即时生效，无需重启。
    默认值 = 本文逐字正文，集中在 `data/BuiltinPromptCatalog.kt`（主聊天 / 工具层 / 判定类 / 记忆 / 其它）
-   与 `data/BuiltinBehaviorPrompts.kt`（情绪模拟全部分档句）；覆盖值存 `y30_builtin_prompts`。
+   与 `data/BuiltinBehaviorPrompts.kt`（情绪模拟全部分档句）；覆盖值存 `yoruprism_builtin_prompts`。
    模板变量写作 `{{xxx}}`，保留才会填入对应数据；删掉占位符不会报错，但那段数据不再发送（编辑框会提醒）。
 2. **安卓端用户自撰提示词**：`prompts` 表（初始为空），仍是原来的增删改 + 每条开关，多条并存、按编辑时间升序加入 system。
 3. **桌面端**：只有 `PromptStore` 中 `readonly=false` 的用户条目可改（`core.prompts.add/update`，
    持久化 `{DATA_DIR}/prompts.json`）；插件与宿主条目一律 `readonly=true`，**不受本次安卓改造影响**。
-4. **离线脚本** `scripts/y30_memory/` 的两条 PROMPT 仍写死在 `.py`，不在 App 编辑范围内。
+4. **离线脚本** `scripts/yoruprism_memory/` 的两条 PROMPT 仍写死在 `.py`，不在 App 编辑范围内。
 
 **明确查过、没有提示词的地方**：`android/app/src/main/assets/`（只有 sherpa TTS/ASR 模型与词典、`vmem/tokenizer.json`、ONNX；词典里「唯你是问」等只是分词词条）、`android/vmem/`（纯本地 embedding + Room + AIDL，不调 LLM，`MemoryEngine.kt` 的 KDoc 只提到「提示词」三个字）、`data/Prompt.kt` / `PromptDao.kt` / `ui/prompts/PromptScreen.kt`（实体与增删改 UI，`content` 默认 `""`）、`memory/MemoryMaintainer.kt`（纯调度）、`service/NotifFilter.kt`（脱敏正则与关键词）、`net/PhoneLlm.kt` / `net/LlmClient.kt`（只有请求字段与错误文案）、`test/SeedMemories.kt`（记忆压测种子）、`tts/genie/GenieTtsEngine.kt`（`prompts` 是 ONNX 张量名）、`core/src/lib.rs` 测试桩、`shell/src/main.rs`、`frontend/src/**`、`resources/`。
 

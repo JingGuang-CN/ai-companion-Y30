@@ -5,7 +5,7 @@ import { useDesktop } from '../composables/desktop'
 import { locale, t } from '../i18n'
 const { status, mode, setMode, call, pickBackground } = useDesktop()
 const appearance = computed(() => status.value?.appearance)
-const colors = [
+const colorFields = [
   ['bg', 'theme.bg'],
   ['card', 'theme.card'],
   ['text', 'theme.text'],
@@ -74,7 +74,7 @@ const colors = [
           <h2>{{ t('theme.palette') }}</h2>
           <span class="badge">{{ t(mode === 'dark' ? 'theme.dark' : 'theme.light') }}</span>
         </div>
-        <div v-for="[key, label] in colors" :key="key" class="color-row">
+        <div v-for="[key, label] in colorFields" :key="key" class="color-row">
           <label :for="'color-' + key">{{ t(label) }}</label><code>{{ appearance[mode][key] }}</code
           ><input
             :id="'color-' + key"

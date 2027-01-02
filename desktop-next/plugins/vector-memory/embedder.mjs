@@ -4,111 +4,120 @@ import path from 'node:path'
 export const MAX_LEN = 256
 export const EMBED_DIM = 512
 
-let ortPromise = null
-function loadOrt() {
-  if (!ortPromise) {
-    ortPromise = import('onnxruntime-node').then((mod) => mod.default ?? mod)
+let onnxRuntimePromise = null
+function loadOnnxRuntime() {
+  if (!onnxRuntimePromise) {
+    onnxRuntimePromise = import('onnxruntime-node').then((module) => module.default ?? module)
   }
-  return ortPromise
+  return onnxRuntimePromise
 }
 
-const isCjk = (ch) => {
-  const cp = ch.charCodeAt(0)
-  return (cp >= 0x3400 && cp <= 0x4dbf) || (cp >= 0x4e00 && cp <= 0x9fff)
+const isCjkCharacter = (character) => {
+  const codePoint = character.charCodeAt(0)
+  return (
+    (codePoint >= 0x3400 && codePoint <= 0x4dbf) || (codePoint >= 0x4e00 && codePoint <= 0x9fff)
+  )
 }
-const isControl = (cp) => {
-  if (cp === 0x09 || cp === 0x0a) return false
-  if (cp < 0x20) return true
-  return cp >= 0x7f && cp <= 0x9f
+const isControlCharacter = (codePoint) => {
+  if (codePoint === 0x09 || codePoint === 0x0a) return false
+  if (codePoint < 0x20) return true
+  return codePoint >= 0x7f && codePoint <= 0x9f
 }
-const isPunct = (ch) => {
-  const cp = ch.charCodeAt(0)
-  if ((cp >= 0x21 && cp <= 0x2f) || (cp >= 0x3a && cp <= 0x40) || (cp >= 0x5b && cp <= 0x60) || (cp >= 0x7b && cp <= 0x7e)) return true
-  if (/\s/.test(ch)) return false
-  return !/[\p{L}\p{N}]/u.test(ch) && !isCjk(ch)
+const isPunctuation = (character) => {
+  const codePoint = character.charCodeAt(0)
+  if (
+    (codePoint >= 0x21 && codePoint <= 0x2f) ||
+    (codePoint >= 0x3a && codePoint <= 0x40) ||
+    (codePoint >= 0x5b && codePoint <= 0x60) ||
+    (codePoint >= 0x7b && codePoint <= 0x7e)
+  )
+    return true
+  if (/\s/.test(character)) return false
+  return !/[\p{L}\p{N}]/u.test(character) && !isCjkCharacter(character)
 }
 
 class BertTokenizer {
-  constructor(json) {
-    const vocabTok = json?.model?.vocab
-    if (!vocabTok) throw new Error('tokenizer.json 缺少 model.vocab')
-    this.vocab = vocabTok
-    this.unkId = vocabTok['[UNK]'] ?? -1
-    this.clsId = vocabTok['[CLS]'] ?? -1
-    this.sepId = vocabTok['[SEP]'] ?? -1
+  constructor(tokenizerJson) {
+    const vocab = tokenizerJson?.model?.vocab
+    if (!vocab) throw new Error('tokenizer.json 缺少 model.vocab')
+    this.vocab = vocab
+    this.unkId = vocab['[UNK]'] ?? -1
+    this.clsId = vocab['[CLS]'] ?? -1
+    this.sepId = vocab['[SEP]'] ?? -1
   }
 
   normalizeText(text) {
-    let s = ''
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i]
-      const cp = ch.charCodeAt(0)
-      s += cp === 0 || cp === 0xfffd || isControl(cp) ? ' ' : ch
+    let cleaned = ''
+    for (let index = 0; index < text.length; index++) {
+      const character = text[index]
+      const codePoint = character.charCodeAt(0)
+      cleaned +=
+        codePoint === 0 || codePoint === 0xfffd || isControlCharacter(codePoint) ? ' ' : character
     }
-    let buf = ''
-    for (const ch of s) {
-      buf += isCjk(ch) ? ` ${ch} ` : ch
+    let normalized = ''
+    for (const character of cleaned) {
+      normalized += isCjkCharacter(character) ? ` ${character} ` : character
     }
-    return buf.toLowerCase()
+    return normalized.toLowerCase()
   }
 
   basicTokenize(text) {
-    const out = []
-    let cur = ''
-    for (const ch of this.normalizeText(text)) {
-      if (/\s/.test(ch)) {
-        if (cur) {
-          out.push(cur)
-          cur = ''
+    const tokens = []
+    let current = ''
+    for (const character of this.normalizeText(text)) {
+      if (/\s/.test(character)) {
+        if (current) {
+          tokens.push(current)
+          current = ''
         }
-      } else if (isPunct(ch)) {
-        if (cur) {
-          out.push(cur)
-          cur = ''
+      } else if (isPunctuation(character)) {
+        if (current) {
+          tokens.push(current)
+          current = ''
         }
-        out.push(ch)
+        tokens.push(character)
       } else {
-        cur += ch
+        current += character
       }
     }
-    if (cur) out.push(cur)
-    return out
+    if (current) tokens.push(current)
+    return tokens
   }
 
   wordpiece(word) {
     let start = 0
-    const chars = [...word]
-    const sub = []
-    while (start < chars.length) {
-      let end = chars.length
+    const characters = [...word]
+    const pieces = []
+    while (start < characters.length) {
+      let end = characters.length
       let found = null
       while (start < end) {
-        const cand = (start > 0 ? '##' : '') + chars.slice(start, end).join('')
-        if (Object.prototype.hasOwnProperty.call(this.vocab, cand)) {
-          found = cand
+        const candidate = (start > 0 ? '##' : '') + characters.slice(start, end).join('')
+        if (Object.prototype.hasOwnProperty.call(this.vocab, candidate)) {
+          found = candidate
           break
         }
         end--
       }
       if (found == null) {
-        sub.push('[UNK]')
+        pieces.push('[UNK]')
         break
       }
-      sub.push(found)
+      pieces.push(found)
       start = end
     }
-    return sub
+    return pieces
   }
 
   tokenize(text) {
     const ids = [this.clsId]
-    const cap = MAX_LEN - 1
+    const capacity = MAX_LEN - 1
     outer: for (const word of this.basicTokenize(text)) {
       for (const piece of this.wordpiece(word)) {
         ids.push(this.vocab[piece] ?? this.unkId)
-        if (ids.length >= cap) break outer
+        if (ids.length >= capacity) break outer
       }
-      if (ids.length >= cap) break
+      if (ids.length >= capacity) break
     }
     ids.push(this.sepId)
     return ids
@@ -116,9 +125,13 @@ class BertTokenizer {
 }
 
 export function resolveModelDir(candidates) {
-  for (const dir of candidates) {
-    if (!dir) continue
-    if (fs.existsSync(path.join(dir, 'model.onnx')) && fs.existsSync(path.join(dir, 'tokenizer.json'))) return dir
+  for (const directory of candidates) {
+    if (!directory) continue
+    if (
+      fs.existsSync(path.join(directory, 'model.onnx')) &&
+      fs.existsSync(path.join(directory, 'tokenizer.json'))
+    )
+      return directory
   }
   return null
 }
@@ -143,20 +156,26 @@ export class Embedder {
     this.loading = (async () => {
       try {
         if (!this.modelDir) throw new Error('找不到模型目录（model.onnx / tokenizer.json）')
-        const ort = await loadOrt()
-        const tokJson = JSON.parse(fs.readFileSync(path.join(this.modelDir, 'tokenizer.json'), 'utf8'))
-        const tokenizer = new BertTokenizer(tokJson)
-        const session = await ort.InferenceSession.create(path.join(this.modelDir, 'model.onnx'))
+        const onnxRuntime = await loadOnnxRuntime()
+        const tokenizerJson = JSON.parse(
+          fs.readFileSync(path.join(this.modelDir, 'tokenizer.json'), 'utf8'),
+        )
+        const tokenizer = new BertTokenizer(tokenizerJson)
+        const session = await onnxRuntime.InferenceSession.create(
+          path.join(this.modelDir, 'model.onnx'),
+        )
         this.tokenizer = tokenizer
         this.session = session
         this.error = null
-        console.log(`[${this.tag}] embedder 就绪：bge-small-zh（${EMBED_DIM} 维）· ${this.modelDir}`)
+        console.log(
+          `[${this.tag}] embedder 就绪：bge-small-zh（${EMBED_DIM} 维）· ${this.modelDir}`,
+        )
         return true
-      } catch (err) {
-        this.error = err
+      } catch (error) {
+        this.error = error
         this.session = null
         this.tokenizer = null
-        console.error(`[${this.tag}] embedder 初始化失败：`, err?.message || err)
+        console.error(`[${this.tag}] embedder 初始化失败：`, error?.message || error)
         return false
       } finally {
         this.loading = null
@@ -166,49 +185,52 @@ export class Embedder {
   }
 
   async embed(text) {
-    const t = String(text ?? '').trim()
-    if (!t) return null
+    const trimmed = String(text ?? '').trim()
+    if (!trimmed) return null
     if (!this.ready) {
-      const ok = await this.init()
-      if (!ok) return null
+      const loaded = await this.init()
+      if (!loaded) return null
     }
     try {
-      const ort = await loadOrt()
-      const ids = this.tokenizer.tokenize(t)
-      const n = ids.length
-      const idsArr = new BigInt64Array(n)
-      const maskArr = new BigInt64Array(n)
-      const typeArr = new BigInt64Array(n)
-      for (let i = 0; i < n; i++) {
-        idsArr[i] = BigInt(ids[i])
-        maskArr[i] = 1n
-        typeArr[i] = 0n
+      const onnxRuntime = await loadOnnxRuntime()
+      const ids = this.tokenizer.tokenize(trimmed)
+      const tokenCount = ids.length
+      const inputIds = new BigInt64Array(tokenCount)
+      const attentionMask = new BigInt64Array(tokenCount)
+      const tokenTypeIds = new BigInt64Array(tokenCount)
+      for (let index = 0; index < tokenCount; index++) {
+        inputIds[index] = BigInt(ids[index])
+        attentionMask[index] = 1n
+        tokenTypeIds[index] = 0n
       }
-      const dims = [1, n]
-      const out = await this.session.run({
-        input_ids: new ort.Tensor('int64', idsArr, dims),
-        attention_mask: new ort.Tensor('int64', maskArr, dims),
-        token_type_ids: new ort.Tensor('int64', typeArr, dims),
+      const shape = [1, tokenCount]
+      const outputs = await this.session.run({
+        input_ids: new onnxRuntime.Tensor('int64', inputIds, shape),
+        attention_mask: new onnxRuntime.Tensor('int64', attentionMask, shape),
+        token_type_ids: new onnxRuntime.Tensor('int64', tokenTypeIds, shape),
       })
-      const key = this.session.outputNames?.[0] ?? Object.keys(out)[0]
-      const tensor = out[key] ?? Object.values(out)[0]
+      const outputKey = this.session.outputNames?.[0] ?? Object.keys(outputs)[0]
+      const tensor = outputs[outputKey] ?? Object.values(outputs)[0]
       const data = tensor?.data
-      if (!data || data.length % n !== 0) throw new Error('模型输出形状不符合预期')
-      const dim = data.length / n
-      if (dim !== EMBED_DIM) throw new Error(`模型维度 ${dim} != ${EMBED_DIM}`)
-      const pooled = new Float32Array(dim)
-      for (let i = 0; i < n; i++) {
-        const base = i * dim
-        for (let d = 0; d < dim; d++) pooled[d] += data[base + d]
+      if (!data || data.length % tokenCount !== 0) throw new Error('模型输出形状不符合预期')
+      const dimension = data.length / tokenCount
+      if (dimension !== EMBED_DIM) throw new Error(`模型维度 ${dimension} != ${EMBED_DIM}`)
+      const pooled = new Float32Array(dimension)
+      for (let index = 0; index < tokenCount; index++) {
+        const baseOffset = index * dimension
+        for (let dimensionIndex = 0; dimensionIndex < dimension; dimensionIndex++)
+          pooled[dimensionIndex] += data[baseOffset + dimensionIndex]
       }
       let norm = 0
-      for (let d = 0; d < dim; d++) norm += pooled[d] * pooled[d]
+      for (let dimensionIndex = 0; dimensionIndex < dimension; dimensionIndex++)
+        norm += pooled[dimensionIndex] * pooled[dimensionIndex]
       norm = Math.sqrt(norm)
       if (norm <= 1e-8) return null
-      for (let d = 0; d < dim; d++) pooled[d] /= norm
+      for (let dimensionIndex = 0; dimensionIndex < dimension; dimensionIndex++)
+        pooled[dimensionIndex] /= norm
       return pooled
-    } catch (err) {
-      console.error(`[${this.tag}] embed 失败：`, err?.message || err)
+    } catch (error) {
+      console.error(`[${this.tag}] embed 失败：`, error?.message || error)
       return null
     }
   }

@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="accessibility_service_desc">让 Y30 的 AI 能读取当前屏幕内容，并代替你执行点击、输入文字、返回、滑动等操作。仅在你明确要求时由 AI 触发。此服务可通过系统「无障碍」设置随时关闭。</string>
+    <string name="accessibility_service_desc">让 YoruPrism 的 AI 能读取当前屏幕内容，并代替你执行点击、输入文字、返回、滑动等操作。仅在你明确要求时由 AI 触发。此服务可通过系统「无障碍」设置随时关闭。</string>
 </resources>

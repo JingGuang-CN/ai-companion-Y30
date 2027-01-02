@@ -8,7 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex as StdMutex};
 use tauri::Manager;
 
-const DEFAULT_AREA: &str = ".y30-data";
+const DEFAULT_AREA: &str = ".yoruprism-data";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
@@ -41,18 +41,18 @@ impl HostBridge {
     }
 
     fn resolve_bin(&self) -> String {
-        if let Ok(p) = std::env::var("Y30_HOST_BIN") {
+        if let Ok(p) = std::env::var("YORUPRISM_HOST_BIN") {
             return p;
         }
         if let Some(dir) = &self.resource_dir {
-            let candidate = dir.join("y30-host.exe");
+            let candidate = dir.join("yoruprism-host.exe");
             if candidate.exists() {
                 return candidate.to_string_lossy().to_string();
             }
         }
         if let Ok(exe) = std::env::current_exe() {
             if let Some(bin_dir) = exe.parent() {
-                let candidate = bin_dir.join("resources").join("y30-host.exe");
+                let candidate = bin_dir.join("resources").join("yoruprism-host.exe");
                 if candidate.exists() {
                     return candidate.to_string_lossy().to_string();
                 }
@@ -65,7 +65,7 @@ impl HostBridge {
                     .join("host")
                     .join("target")
                     .join(target)
-                    .join("y30-host.exe");
+                    .join("yoruprism-host.exe");
                 if candidate.exists() {
                     return candidate.to_string_lossy().to_string();
                 }
@@ -73,13 +73,13 @@ impl HostBridge {
         }
         if let Ok(exe) = std::env::current_exe() {
             if let Some(bin_dir) = exe.parent() {
-                let candidate = std::path::PathBuf::from(bin_dir).join("y30-host.exe");
+                let candidate = std::path::PathBuf::from(bin_dir).join("yoruprism-host.exe");
                 if candidate.exists() {
                     return candidate.to_string_lossy().to_string();
                 }
             }
         }
-        "y30-host.exe".to_string()
+        "yoruprism-host.exe".to_string()
     }
 
     fn ensure_started(&mut self) -> Result<(), String> {
@@ -92,7 +92,7 @@ impl HostBridge {
             }
         }
         let bin = self.resolve_bin();
-        eprintln!("[y30-shell] HostBridge::resolve_bin => {}", bin);
+        eprintln!("[yoruprism-shell] HostBridge::resolve_bin => {}", bin);
         let mut cmd = Command::new(&bin);
         cmd.arg(&self.area)
             .stdin(Stdio::piped())
@@ -103,7 +103,9 @@ impl HostBridge {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000);
         }
-        let child = cmd.spawn().map_err(|e| format!("无法启动 y30-host：{e}"))?;
+        let child = cmd
+            .spawn()
+            .map_err(|e| format!("无法启动 yoruprism-host：{e}"))?;
         self.child = Some(child);
         Ok(())
     }
@@ -137,7 +139,7 @@ impl HostBridge {
         let outcome: Result<Value, String> = loop {
             buf.clear();
             match reader.read_line(&mut buf) {
-                Ok(0) => break Err("y30-host 退出（EOF）".to_string()),
+                Ok(0) => break Err("yoruprism-host 退出（EOF）".to_string()),
                 Ok(_) => {
                     let line = buf.trim();
                     if line.is_empty() {
@@ -252,12 +254,12 @@ fn app_exit(app: tauri::AppHandle) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 pub fn run() {
-    let area = std::env::var("Y30_DATA_DIR").unwrap_or_else(|_| {
-        //    Windows: %LOCALAPPDATA%/Y30/.y30-data
-        //    macOS:   ~/Library/Application Support/com.y30.ai-companion/.y30-data
-        //    Linux:   ~/.config/Y30/.y30-data
+    let area = std::env::var("YORUPRISM_DATA_DIR").unwrap_or_else(|_| {
+        //    Windows: %LOCALAPPDATA%/YoruPrism/.yoruprism-data
+        //    macOS:   ~/Library/Application Support/com.yoruprism.ai-companion/.yoruprism-data
+        //    Linux:   ~/.config/YoruPrism/.yoruprism-data
         if let Some(base) = dirs::data_local_dir().or_else(|| dirs::config_dir()) {
-            let data_dir = base.join("Y30");
+            let data_dir = base.join("YoruPrism");
             if data_dir.exists() || std::fs::create_dir_all(&data_dir).is_ok() {
                 return data_dir.join(DEFAULT_AREA).to_string_lossy().to_string();
             }
@@ -298,7 +300,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![core_call, app_exit])
         .build(tauri::generate_context!())
-        .expect("Y30 桌面外壳启动失败")
+        .expect("YoruPrism 桌面外壳启动失败")
         .run(|app_handle, event| {
             if let tauri::RunEvent::Exit = event {
                 let bridge = app_handle.state::<Arc<StdMutex<HostBridge>>>();

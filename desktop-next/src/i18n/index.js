@@ -4,7 +4,7 @@ import { translate } from './messages.mjs'
 
 function initialLocale() {
   try {
-    const saved = localStorage.getItem('y30-locale')
+    const saved = localStorage.getItem('yoruprism-locale')
     if (['zh-CN', 'en-US'].includes(saved)) return saved
   } catch {}
   return navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US'
@@ -22,7 +22,7 @@ watch(
   (value) => {
     document.documentElement.lang = value
     try {
-      localStorage.setItem('y30-locale', value)
+      localStorage.setItem('yoruprism-locale', value)
     } catch {}
   },
   { immediate: true },

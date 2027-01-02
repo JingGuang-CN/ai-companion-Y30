@@ -1,6 +1,6 @@
-use y30_core::seams::extend::{LayoutPriority, LayoutRequest, Region};
-use y30_core::seams::identity::ActivationId;
-use y30_core::seams::layout::LayoutCoordinator;
+use yoruprism_core::seams::extend::{LayoutPriority, LayoutRequest, Region};
+use yoruprism_core::seams::identity::ActivationId;
+use yoruprism_core::seams::layout::LayoutCoordinator;
 
 fn layout_req(region: Region, priority: LayoutPriority) -> LayoutRequest {
     LayoutRequest {

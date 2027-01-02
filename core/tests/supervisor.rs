@@ -1,4 +1,4 @@
-use y30_core::seams::supervisor::{FailurePolicy, FailureSupervisor};
+use yoruprism_core::seams::supervisor::{FailurePolicy, FailureSupervisor};
 
 #[test]
 fn supervisor_emergency_stop_on_first_failure() {

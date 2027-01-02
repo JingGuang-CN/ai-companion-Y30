@@ -11,7 +11,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const walk = (node) => [node, ...(node.children || []).flatMap(walk)]
 
 test('both locales contain every message and the same interpolation values', () => {
-  const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
+  const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort()
   for (const [key, entry] of Object.entries(messages)) {
     assert.equal(entry.length, 2, key)
     assert.ok(
@@ -25,17 +25,17 @@ test('both locales contain every message and the same interpolation values', () 
 })
 
 test('literal UI translation references resolve in both languages', () => {
-  function checkDirectory(dir) {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const file = path.join(dir, entry.name)
+  function checkDirectory(directory) {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const filePath = path.join(directory, entry.name)
       if (entry.isDirectory()) {
-        checkDirectory(file)
+        checkDirectory(filePath)
         continue
       }
-      if (!/\.(vue|js)$/.test(file)) continue
-      const source = fs.readFileSync(file, 'utf8')
+      if (!/\.(vue|js)$/.test(filePath)) continue
+      const source = fs.readFileSync(filePath, 'utf8')
       for (const match of source.matchAll(/\bt\(['"]([\w.-]+)['"]\s*[,)]/g)) {
-        assert.ok(messages[match[1]], path.relative(root, file) + ': ' + match[1])
+        assert.ok(messages[match[1]], path.relative(root, filePath) + ': ' + match[1])
       }
     }
   }
@@ -72,11 +72,11 @@ test('vendored upstream source matches the supplied archive', () => {
   const vendor = path.join(root, 'vendor', 'winui-on-web')
   const manifest = JSON.parse(fs.readFileSync(path.join(vendor, 'upstream-files.json'), 'utf8'))
   assert.ok(Object.keys(manifest.files).length > 100)
-  for (const [name, expected] of Object.entries(manifest.files)) {
-    const content = fs.readFileSync(path.join(vendor, name))
+  for (const [fileName, expected] of Object.entries(manifest.files)) {
+    const content = fs.readFileSync(path.join(vendor, fileName))
     const bytes = expected.text
       ? Buffer.from(content.toString('utf8').replace(/\r\n/g, '\n'))
       : content
-    assert.equal(createHash('sha256').update(bytes).digest('hex'), expected.sha256, name)
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), expected.sha256, fileName)
   }
 })

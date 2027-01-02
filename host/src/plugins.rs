@@ -103,7 +103,7 @@ impl PluginRegistry {
 
     pub fn new_with_log(area: &str, logger: Option<Arc<Mutex<LogManager>>>) -> Self {
         let plugins_dir = if area.is_empty() {
-            let tmp = std::env::temp_dir().join("y30_plugins");
+            let tmp = std::env::temp_dir().join("yoruprism_plugins");
             let _ = fs::create_dir_all(&tmp);
             tmp
         } else {
@@ -458,7 +458,7 @@ mod tests {
     fn tmp_area(tag: &str) -> String {
         let dir = std::env::temp_dir()
             .join(format!(
-                "y30_plugins_test_{tag}_{}",
+                "yoruprism_plugins_test_{tag}_{}",
                 crate::state::now_u64()
             ))
             .to_string_lossy()

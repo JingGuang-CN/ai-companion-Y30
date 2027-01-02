@@ -1,5 +1,7 @@
 use std::collections::HashSet;
-use y30_core::seams::coordinator::{Capability, DependencyCoordinator, PluginSpec, ResolveError};
+use yoruprism_core::seams::coordinator::{
+    Capability, DependencyCoordinator, PluginSpec, ResolveError,
+};
 
 fn spec(id: &str, provides: Vec<&str>, requires: Vec<&str>) -> PluginSpec {
     PluginSpec {

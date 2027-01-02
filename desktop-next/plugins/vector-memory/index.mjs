@@ -18,26 +18,26 @@ const ANCHOR_PROMPT = `## 长期记忆刻录
 - 标记会被系统摘除并写入长期记忆，用户看不到它，你也无需解释标记本身。
 - 一次最多两条；寒暄、一次性请求和临时信息不要刻录。`
 
-const clamp = (v, lo, hi, dflt) => {
-  const n = Number(v)
-  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt
+const clamp = (value, minimum, maximum, fallback) => {
+  const number = Number(value)
+  return Number.isFinite(number) ? Math.min(maximum, Math.max(minimum, number)) : fallback
 }
 
 function parseDrafts(reply) {
-  const s = String(reply ?? '')
-  const start = s.indexOf('[')
-  const end = s.lastIndexOf(']')
+  const text = String(reply ?? '')
+  const start = text.indexOf('[')
+  const end = text.lastIndexOf(']')
   if (start < 0 || end <= start) return []
   try {
-    const arr = JSON.parse(s.slice(start, end + 1))
-    if (!Array.isArray(arr)) return []
-    return arr
-      .map((o) => ({
-        content: String(o?.content ?? '').trim(),
-        type: clamp(o?.type, 0, 2, 0),
-        importance: clamp(o?.importance, 0, 1, 0.5),
+    const parsed = JSON.parse(text.slice(start, end + 1))
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .map((rawDraft) => ({
+        content: String(rawDraft?.content ?? '').trim(),
+        type: clamp(rawDraft?.type, 0, 2, 0),
+        importance: clamp(rawDraft?.importance, 0, 1, 0.5),
       }))
-      .filter((d) => d.content)
+      .filter((draft) => draft.content)
   } catch {
     return []
   }
@@ -47,8 +47,8 @@ export default {
   name: 'vector-memory',
   apply(ctx, config = {}) {
     const dataDir = config.dataDir || '.data'
-    const memDir = path.join(dataDir, 'memory')
-    const settingsFile = path.join(memDir, 'settings.json')
+    const memoryDir = path.join(dataDir, 'memory')
+    const settingsFile = path.join(memoryDir, 'settings.json')
     const log = (...args) => console.log('[vector-memory]', ...args)
 
     ctx.inject(['prompts'], (scoped) => {
@@ -80,42 +80,48 @@ export default {
 
     const saveSettings = () => {
       try {
-        fs.mkdirSync(memDir, { recursive: true })
+        fs.mkdirSync(memoryDir, { recursive: true })
         fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2), 'utf8')
-      } catch (err) {
-        console.error('[vector-memory] 写 settings.json 失败：', err)
+      } catch (error) {
+        console.error('[vector-memory] 写 settings.json 失败：', error)
       }
     }
 
     const modelDir = resolveModelDir(config.modelDirs || [])
     const embedder = config.embedder ?? new Embedder(modelDir)
-    const engine = new MemoryEngine({ file: path.join(memDir, 'memories.json'), embedder })
+    const engine = new MemoryEngine({ file: path.join(memoryDir, 'memories.json'), embedder })
 
     embedder
       .init()
-      .then((ok) => {
-        if (ok) log(`嵌入模型已加载（${modelDir}）；当前记忆 ${engine.items.length} 条`)
+      .then((loaded) => {
+        if (loaded) log(`嵌入模型已加载（${modelDir}）；当前记忆 ${engine.items.length} 条`)
       })
       .catch(() => {})
 
-    const timer = setInterval(() => {
-      try {
-        const r = engine.maintain()
-        if (r.decayed || r.recycled) log(`周期维护：冷却衰减 ${r.decayed} 条，回收过期 ${r.recycled} 条，共 ${r.total} 条`)
-      } catch (err) {
-        console.warn('[vector-memory] 周期维护异常（忽略）：', err?.message || err)
-      }
-    }, 30 * 60 * 1000)
+    const timer = setInterval(
+      () => {
+        try {
+          const result = engine.maintain()
+          if (result.decayed || result.recycled)
+            log(
+              `周期维护：冷却衰减 ${result.decayed} 条，回收过期 ${result.recycled} 条，共 ${result.total} 条`,
+            )
+        } catch (error) {
+          console.warn('[vector-memory] 周期维护异常（忽略）：', error?.message || error)
+        }
+      },
+      30 * 60 * 1000,
+    )
     timer.unref?.()
 
     async function askLlmJson(prompt) {
-      const llm = ctx.get('llm')
-      if (!llm || llm.mode !== 'deepseek') return []
+      const llmService = ctx.get('llm')
+      if (!llmService || llmService.mode !== 'deepseek') return []
       try {
-        const res = await llm.chat([{ role: 'user', content: prompt }], { tools: [] })
-        return parseDrafts(res?.content || '')
-      } catch (err) {
-        console.warn('[vector-memory] 记忆提炼失败（忽略）：', err?.message || err)
+        const response = await llmService.chat([{ role: 'user', content: prompt }], { tools: [] })
+        return parseDrafts(response?.content || '')
+      } catch (error) {
+        console.warn('[vector-memory] 记忆提炼失败（忽略）：', error?.message || error)
         return []
       }
     }
@@ -123,32 +129,54 @@ export default {
     async function extractFacts(userText) {
       const text = String(userText ?? '').trim()
       if (!text) return 0
-      const prompts = ctx.get('prompts')
-      const prompt = prompts?.render ? prompts.render('memory.extract_fact', { user_text: text }) : FB_EXTRACT(text)
+      const promptsService = ctx.get('prompts')
+      const prompt = promptsService?.render
+        ? promptsService.render('memory.extract_fact', { user_text: text })
+        : FB_EXTRACT(text)
       if (!String(prompt).trim()) return 0
       const drafts = await askLlmJson(prompt)
       let wrote = 0
-      for (const d of drafts) {
-        const id = await engine.write({ content: d.content, type: d.type, importance: d.importance, source: MemorySource.CHAT })
+      for (const draft of drafts) {
+        const id = await engine.write({
+          content: draft.content,
+          type: draft.type,
+          importance: draft.importance,
+          source: MemorySource.CHAT,
+        })
         if (id > 0) wrote++
       }
-      if (wrote) log(`即时提取 ${wrote} 条记忆：${drafts.map((d) => d.content.slice(0, 24)).join('；')}`)
+      if (wrote)
+        log(
+          `即时提取 ${wrote} 条记忆：${drafts.map((draft) => draft.content.slice(0, 24)).join('；')}`,
+        )
       return wrote
     }
 
     async function summarize(history) {
       const recent = history
         .slice(-Math.max(1, Number(settings.summaryTop) || 50))
-        .map((m) => `${m.role === 'user' ? '用户' : '你'}：${String(m.content || '').replace(/\s+/g, ' ').slice(0, 200)}`)
+        .map(
+          (message) =>
+            `${message.role === 'user' ? '用户' : '你'}：${String(message.content || '')
+              .replace(/\s+/g, ' ')
+              .slice(0, 200)}`,
+        )
         .join('\n')
       if (!recent.trim()) return 0
-      const prompts = ctx.get('prompts')
-      const prompt = prompts?.render ? prompts.render('memory.summarize', { transcript: recent }) : FB_SUMMARIZE(recent)
+      const promptsService = ctx.get('prompts')
+      const prompt = promptsService?.render
+        ? promptsService.render('memory.summarize', { transcript: recent })
+        : FB_SUMMARIZE(recent)
       if (!String(prompt).trim()) return 0
       const drafts = await askLlmJson(prompt)
       let wrote = 0
-      for (const d of drafts) {
-        const id = await engine.write({ content: d.content, type: d.type, importance: d.importance, source: MemorySource.CHAT })
+      for (const draft of drafts) {
+        const id = await engine.write({
+          content: draft.content,
+          type: draft.type,
+          importance: draft.importance,
+          source: MemorySource.CHAT,
+        })
         if (id > 0) wrote++
       }
       if (wrote) log(`对话总结写入 ${wrote} 条记忆`)
@@ -171,24 +199,27 @@ export default {
 
       async search(query, topK) {
         if (!settings.enabled) return []
-        const q = String(query ?? '').trim()
-        if (!q) return []
-        return engine.search(q, topK || settings.injectTop)
+        const trimmedQuery = String(query ?? '').trim()
+        if (!trimmedQuery) return []
+        return engine.search(trimmedQuery, topK || settings.injectTop)
       },
 
       async probe(query, topK = 5) {
-        const q = String(query ?? '').trim()
-        if (!q) return []
-        const k = topK > 0 ? topK : 5
-        const hits = await engine.search(q, Math.max(k * 2, 10), Date.now(), 0)
-        const needle = q.toLowerCase()
-        const marked = hits.map((h) => ({
-          ...h,
-          literal: h.content.toLowerCase().includes(needle),
-          injectable: (h.sim ?? 0) >= INJECT_SIM_THRESHOLD,
+        const trimmedQuery = String(query ?? '').trim()
+        if (!trimmedQuery) return []
+        const limit = topK > 0 ? topK : 5
+        const hits = await engine.search(trimmedQuery, Math.max(limit * 2, 10), Date.now(), 0)
+        const needle = trimmedQuery.toLowerCase()
+        const marked = hits.map((hit) => ({
+          ...hit,
+          literal: hit.content.toLowerCase().includes(needle),
+          injectable: (hit.sim ?? 0) >= INJECT_SIM_THRESHOLD,
         }))
-        marked.sort((a, b) => Number(b.literal) - Number(a.literal) || b.score - a.score)
-        return marked.slice(0, k)
+        marked.sort(
+          (first, second) =>
+            Number(second.literal) - Number(first.literal) || second.score - first.score,
+        )
+        return marked.slice(0, limit)
       },
 
       async write(input = {}) {
@@ -203,7 +234,7 @@ export default {
 
       listAll: () => engine.listAll(),
       delete: (id) => engine.delete(Number(id)),
-      setImportance: (id, imp) => engine.setImportance(Number(id), Number(imp)),
+      setImportance: (id, importance) => engine.setImportance(Number(id), Number(importance)),
       maintain: () => engine.maintain(),
       clearAll: () => engine.clear(),
 
@@ -216,40 +247,54 @@ export default {
 
       async recallForTurn(userText) {
         if (!settings.enabled) return null
-        const q = String(userText ?? '').trim()
-        if (!q) return null
-        const hits = await engine.search(q, settings.injectTop)
+        const trimmedQuery = String(userText ?? '').trim()
+        if (!trimmedQuery) return null
+        const hits = await engine.search(trimmedQuery, settings.injectTop)
         if (!hits.length) return null
-        const prompts = ctx.get('prompts')
-        const memoriesText = hits.map((h) => `- ${h.content}`).join('\n')
-        const text = prompts?.render ? prompts.render('memory.inject', { memories: memoriesText, user_text: userText }) : FB_INJECT(memoriesText, userText)
+        const promptsService = ctx.get('prompts')
+        const memoriesText = hits.map((hit) => `- ${hit.content}`).join('\n')
+        const text = promptsService?.render
+          ? promptsService.render('memory.inject', {
+              memories: memoriesText,
+              user_text: userText,
+            })
+          : FB_INJECT(memoriesText, userText)
         if (!String(text).trim()) {
           log(`命中 ${hits.length} 条记忆但 memory.inject 模板为空，本轮不注入、不确认命中`)
           return null
         }
-        engine.confirmHit(hits.map((h) => h.id))
-        log(`命中 ${hits.length} 条记忆（已加权 +0.02/条）：${hits.map((h) => `#${h.id} ${h.content.slice(0, 12)} sim=${h.sim.toFixed(2)}`).join('、')}`)
+        engine.confirmHit(hits.map((hit) => hit.id))
+        log(
+          `命中 ${hits.length} 条记忆（已加权 +0.02/条）：${hits.map((hit) => `#${hit.id} ${hit.content.slice(0, 12)} sim=${hit.sim.toFixed(2)}`).join('、')}`,
+        )
         return { text, hits }
       },
 
       ingestReply(replyText) {
         const raw = String(replyText ?? '')
         const anchors = []
-        let m
+        let match
         ANCHOR_RE.lastIndex = 0
-        while ((m = ANCHOR_RE.exec(raw))) {
-          const a = m[1].trim()
-          if (a) anchors.push(a)
+        while ((match = ANCHOR_RE.exec(raw))) {
+          const anchor = match[1].trim()
+          if (anchor) anchors.push(anchor)
         }
         const cleaned = raw.replace(ANCHOR_RE, '').trim()
         if (anchors.length && settings.enabled) {
-          for (const a of anchors) {
+          for (const anchor of anchors) {
             engine
-              .write({ content: a, type: MemoryType.PREF, importance: 0.7, source: MemorySource.CHAT })
-              .then((id) => {
-                if (id > 0) log(`意图刻录 #${id}：${a.slice(0, 24)}`)
+              .write({
+                content: anchor,
+                type: MemoryType.PREF,
+                importance: 0.7,
+                source: MemorySource.CHAT,
               })
-              .catch((err) => console.warn('[vector-memory] 意图刻录失败：', err?.message || err))
+              .then((id) => {
+                if (id > 0) log(`意图刻录 #${id}：${anchor.slice(0, 24)}`)
+              })
+              .catch((error) =>
+                console.warn('[vector-memory] 意图刻录失败：', error?.message || error),
+              )
           }
         }
         return cleaned
@@ -262,16 +307,16 @@ export default {
         if (settings.autoExtract) {
           try {
             await extractFacts(userText)
-          } catch (err) {
-            console.warn('[vector-memory] 即时提取异常（忽略）：', err?.message || err)
+          } catch (error) {
+            console.warn('[vector-memory] 即时提取异常（忽略）：', error?.message || error)
           }
         }
-        const every = Number(settings.summaryEvery) || 0
-        if (every > 0 && settings.turnCount % every === 0) {
+        const summaryInterval = Number(settings.summaryEvery) || 0
+        if (summaryInterval > 0 && settings.turnCount % summaryInterval === 0) {
           try {
             await summarize(history)
-          } catch (err) {
-            console.warn('[vector-memory] 对话总结异常（忽略）：', err?.message || err)
+          } catch (error) {
+            console.warn('[vector-memory] 对话总结异常（忽略）：', error?.message || error)
           }
         }
       },

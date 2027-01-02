@@ -1,5 +1,5 @@
 {
-  "name": "@y30/prompts",
+  "name": "@yoruprism/prompts",
   "version": "0.1.0",
   "description": "提示词中心：内置提示词可自定义并持久化覆盖；插件自带的提示词只读汇总渲染"
 }

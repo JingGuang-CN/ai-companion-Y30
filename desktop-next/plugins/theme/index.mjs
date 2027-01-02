@@ -14,16 +14,16 @@ const MODE_TOKENS = ['bg', 'card', 'text', 'textSecondary']
 const IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp']
 const HEX = /^#[0-9a-fA-F]{6}$/
 
-const normHex = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '')
-const isHex = (v) => HEX.test(v)
-const clone = (o) => JSON.parse(JSON.stringify(o))
+const normalizeHex = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '')
+const isHexColor = (value) => HEX.test(value)
+const cloneData = (value) => JSON.parse(JSON.stringify(value))
 
 function hexToRgba(hex, alpha) {
-  const n = parseInt(hex.slice(1), 16)
-  const r = (n >> 16) & 255
-  const g = (n >> 8) & 255
-  const b = n & 255
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+  const numeric = parseInt(hex.slice(1), 16)
+  const red = (numeric >> 16) & 255
+  const green = (numeric >> 8) & 255
+  const blue = numeric & 255
+  return `rgba(${red}, ${green}, ${blue}, ${alpha})`
 }
 
 export default {
@@ -32,32 +32,37 @@ export default {
   apply(ctx, config = {}) {
     const themeDir = path.join(config.dataDir, 'theme')
     const jsonFile = path.join(themeDir, 'theme.json')
-    const data = clone(DEFAULTS)
+    const themeData = cloneData(DEFAULTS)
     let mode = config.mode === 'dark' ? 'dark' : 'light'
     let saveTimer = null
-    let disposeVars = null
+    let disposeThemeVariables = null
 
     try {
       const saved = JSON.parse(fs.readFileSync(jsonFile, 'utf8'))
-      if (isHex(normHex(saved?.accent))) data.accent = normHex(saved.accent)
-      for (const m of MODES) {
-        for (const k of MODE_TOKENS) {
-          const v = normHex(saved?.[m]?.[k])
-          if (isHex(v)) data[m][k] = v
+      if (isHexColor(normalizeHex(saved?.accent))) themeData.accent = normalizeHex(saved.accent)
+      for (const modeName of MODES) {
+        for (const token of MODE_TOKENS) {
+          const value = normalizeHex(saved?.[modeName]?.[token])
+          if (isHexColor(value)) themeData[modeName][token] = value
         }
       }
-      if (typeof saved?.background === 'string' && saved.background && !saved.background.includes('/') && !saved.background.includes('\\')) {
-        if (fs.existsSync(path.join(themeDir, saved.background))) data.background = saved.background
+      if (
+        typeof saved?.background === 'string' &&
+        saved.background &&
+        !saved.background.includes('/') &&
+        !saved.background.includes('\\')
+      ) {
+        if (fs.existsSync(path.join(themeDir, saved.background)))
+          themeData.background = saved.background
       }
-    } catch {
-    }
+    } catch {}
 
     const saveNow = () => {
       try {
         fs.mkdirSync(themeDir, { recursive: true })
-        fs.writeFileSync(jsonFile, JSON.stringify(data, null, 2), 'utf8')
-      } catch (err) {
-        console.error('[theme] 写 theme.json 失败：', err)
+        fs.writeFileSync(jsonFile, JSON.stringify(themeData, null, 2), 'utf8')
+      } catch (error) {
+        console.error('[theme] 写 theme.json 失败：', error)
       }
     }
     const scheduleSave = () => {
@@ -69,50 +74,51 @@ export default {
     }
 
     const toVars = () => {
-      const p = data[mode]
+      const palette = themeData[mode]
       return {
-        '--accent': data.accent,
-        '--bg': p.bg,
-        '--bg-secondary': p.bg,
-        '--bg-card': hexToRgba(p.card, 0.78),
-        '--bg-input': hexToRgba(p.card, 0.72),
-        '--nav-bg': hexToRgba(p.bg, 0.96),
-        '--text': p.text,
-        '--text-secondary': p.textSecondary,
+        '--accent': themeData.accent,
+        '--bg': palette.bg,
+        '--bg-secondary': palette.bg,
+        '--bg-card': hexToRgba(palette.card, 0.78),
+        '--bg-input': hexToRgba(palette.card, 0.72),
+        '--nav-bg': hexToRgba(palette.bg, 0.96),
+        '--text': palette.text,
+        '--text-secondary': palette.textSecondary,
       }
     }
 
     const applyVars = () => {
-      disposeVars?.()
-      disposeVars = ctx.theme.apply(toVars())
+      disposeThemeVariables?.()
+      disposeThemeVariables = ctx.theme.apply(toVars())
     }
 
-    const backgroundPath = () => (data.background ? path.join(themeDir, data.background) : null)
+    const backgroundPath = () =>
+      themeData.background ? path.join(themeDir, themeData.background) : null
     const backgroundUrl = () => {
-      const p = backgroundPath()
-      return p && fs.existsSync(p) ? pathToFileURL(p).href : null
+      const filePath = backgroundPath()
+      return filePath && fs.existsSync(filePath) ? pathToFileURL(filePath).href : null
     }
 
     const view = () => ({
       mode,
-      accent: data.accent,
-      light: { ...data.light },
-      dark: { ...data.dark },
-      background: data.background || null,
+      accent: themeData.accent,
+      light: { ...themeData.light },
+      dark: { ...themeData.dark },
+      background: themeData.background || null,
       backgroundUrl: backgroundUrl(),
     })
 
     ctx.provide('appearance', {
       view,
-      setMode(next) {
-        mode = next === 'dark' ? 'dark' : 'light'
+      setMode(nextMode) {
+        mode = nextMode === 'dark' ? 'dark' : 'light'
         applyVars()
         return view()
       },
       setAccent(hex) {
-        const v = normHex(hex)
-        if (!isHex(v)) throw new Error(`颜色格式不对：${hex}（要 #rrggbb）`)
-        data.accent = v
+        const normalized = normalizeHex(hex)
+        if (!isHexColor(normalized)) throw new Error(`颜色格式不对：${hex}（要 #rrggbb）`)
+        themeData.accent = normalized
         applyVars()
         scheduleSave()
         return view()
@@ -120,51 +126,53 @@ export default {
       setColor(targetMode, token, hex) {
         if (!MODES.includes(targetMode)) throw new Error(`未知模式：${targetMode}`)
         if (!MODE_TOKENS.includes(token)) throw new Error(`未知颜色项：${token}`)
-        const v = normHex(hex)
-        if (!isHex(v)) throw new Error(`颜色格式不对：${hex}（要 #rrggbb）`)
-        data[targetMode][token] = v
+        const normalized = normalizeHex(hex)
+        if (!isHexColor(normalized)) throw new Error(`颜色格式不对：${hex}（要 #rrggbb）`)
+        themeData[targetMode][token] = normalized
         applyVars()
         scheduleSave()
         return view()
       },
       resetColors() {
-        data.accent = DEFAULTS.accent
-        data.light = { ...DEFAULTS.light }
-        data.dark = { ...DEFAULTS.dark }
+        themeData.accent = DEFAULTS.accent
+        themeData.light = { ...DEFAULTS.light }
+        themeData.dark = { ...DEFAULTS.dark }
         applyVars()
         scheduleSave()
         return view()
       },
       setBackground(filePath) {
-        const src = String(filePath ?? '')
-        if (!src || !fs.existsSync(src) || !fs.statSync(src).isFile()) {
+        const sourcePath = String(filePath ?? '')
+        if (!sourcePath || !fs.existsSync(sourcePath) || !fs.statSync(sourcePath).isFile()) {
           throw new Error('背景图片文件不存在')
         }
-        const ext = path.extname(src).toLowerCase()
-        if (!IMAGE_EXT.includes(ext)) {
-          throw new Error(`不支持的图片格式：${ext || '(无后缀)'}（支持 ${IMAGE_EXT.join(' / ')}）`)
+        const extension = path.extname(sourcePath).toLowerCase()
+        if (!IMAGE_EXT.includes(extension)) {
+          throw new Error(
+            `不支持的图片格式：${extension || '(无后缀)'}（支持 ${IMAGE_EXT.join(' / ')}）`,
+          )
         }
         fs.mkdirSync(themeDir, { recursive: true })
-        const name = `bg-${Date.now()}${ext}`
-        fs.copyFileSync(src, path.join(themeDir, name))
-        const old = data.background
-        data.background = name
+        const fileName = `bg-${Date.now()}${extension}`
+        fs.copyFileSync(sourcePath, path.join(themeDir, fileName))
+        const previousBackground = themeData.background
+        themeData.background = fileName
         saveNow()
-        if (old && old !== name) {
+        if (previousBackground && previousBackground !== fileName) {
           try {
-            fs.unlinkSync(path.join(themeDir, old))
+            fs.unlinkSync(path.join(themeDir, previousBackground))
           } catch {}
         }
         applyVars()
         return view()
       },
       clearBackground() {
-        const old = data.background
-        delete data.background
+        const previousBackground = themeData.background
+        delete themeData.background
         saveNow()
-        if (old) {
+        if (previousBackground) {
           try {
-            fs.unlinkSync(path.join(themeDir, old))
+            fs.unlinkSync(path.join(themeDir, previousBackground))
           } catch {}
         }
         applyVars()
@@ -175,8 +183,8 @@ export default {
     ctx.effect(() => {
       applyVars()
       return () => {
-        disposeVars?.()
-        disposeVars = null
+        disposeThemeVariables?.()
+        disposeThemeVariables = null
         if (saveTimer) {
           clearTimeout(saveTimer)
           saveTimer = null

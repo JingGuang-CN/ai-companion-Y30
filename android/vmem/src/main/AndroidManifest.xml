@@ -2,16 +2,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application
-        android:label="Y30 向量记忆"
+        android:label="YoruPrism 向量记忆"
         android:icon="@android:drawable/ic_dialog_info"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Y30Vmem">
+        android:theme="@style/Theme.YoruPrismVmem">
 
         <!-- No launcher intent: keep this activity available only for explicit debugging. -->
         <activity
             android:name=".ui.MemoryListActivity"
             android:exported="false"
-            android:theme="@style/Theme.Y30Vmem" />
+            android:theme="@style/Theme.YoruPrismVmem" />
 
         <!-- The companion application binds this process through AIDL. -->
         <service
@@ -19,7 +19,7 @@
             android:exported="true"
             android:process=":vmem">
             <intent-filter>
-                <action android:name="com.y30.vmem.IMemoryService" />
+                <action android:name="com.yoruprism.vmem.IMemoryService" />
             </intent-filter>
         </service>
     </application>

@@ -1,45 +1,46 @@
-//
-//
-
 export function isTauri() {
-  return typeof window !== 'undefined' && window.__TAURI_INTERNALS__ != null;
+  return typeof window !== 'undefined' && window.__TAURI_INTERNALS__ != null
 }
 
 export async function rpc(method, params = {}) {
   if (isTauri()) {
-    const { invoke } = await import('@tauri-apps/api/core');
-    return invoke('core_call', { method, params });
+    const { invoke } = await import('@tauri-apps/api/core')
+    return invoke('core_call', { method, params })
   }
-  const res = await fetch('/rpc', {
+  const response = await fetch('/rpc', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ method, params }),
-  });
-  if (!res.ok) {
-    let body = '';
-    try { body = await res.text() } catch {}
-    throw new Error(`RPC HTTP ${res.status}: ${body}`);
+  })
+  if (!response.ok) {
+    let errorBody = ''
+    try {
+      errorBody = await response.text()
+    } catch {}
+    throw new Error(`RPC HTTP ${response.status}: ${errorBody}`)
   }
-  return res.json();
+  return response.json()
 }
 
 export async function rpcSoft(method, params = {}, fallback = null) {
   try {
-    return await rpc(method, params);
-  } catch (e) {
-    console.warn(`[rpcSoft] ${method} 不可用`, e);
-    return fallback;
+    return await rpc(method, params)
+  } catch (error) {
+    console.warn(`[rpcSoft] ${method} 不可用`, error)
+    return fallback
   }
 }
 
 export function probe(tag, phase, detail) {
-  let line;
+  let detailText
   try {
-    line = typeof detail === "string" ? detail : JSON.stringify(detail);
+    detailText = typeof detail === 'string' ? detail : JSON.stringify(detail)
   } catch {
-    line = String(detail);
+    detailText = String(detail)
   }
-  const msg = `Y30PROBE:${tag}:${phase}:${line}`;
-  try { console.warn(msg); } catch {}
-  rpc("core.log.probe", { tag, stat: phase, data: line }).catch(() => {});
+  const probeMessage = `YORUPRISM_PROBE:${tag}:${phase}:${detailText}`
+  try {
+    console.warn(probeMessage)
+  } catch {}
+  rpc('core.log.probe', { tag, stat: phase, data: detailText }).catch(() => {})
 }

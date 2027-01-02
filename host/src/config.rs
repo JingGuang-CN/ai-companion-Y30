@@ -341,7 +341,7 @@ mod tests {
     #[test]
     fn set_and_get() {
         let area = std::env::temp_dir()
-            .join("y30_config_test")
+            .join("yoruprism_config_test")
             .to_string_lossy()
             .into_owned();
         let _ = fs::create_dir_all(&area);
@@ -364,7 +364,7 @@ mod tests {
     #[test]
     fn reset_restores_defaults() {
         let area = std::env::temp_dir()
-            .join("y30_config_reset")
+            .join("yoruprism_config_reset")
             .to_string_lossy()
             .into_owned();
         let _ = fs::create_dir_all(&area);
@@ -385,7 +385,7 @@ mod tests {
     #[test]
     fn ns_set_get_and_isolated_per_plugin() {
         let area = std::env::temp_dir()
-            .join("y30_config_ns_set_get")
+            .join("yoruprism_config_ns_set_get")
             .to_string_lossy()
             .into_owned();
         let _ = fs::create_dir_all(&area);
@@ -423,7 +423,7 @@ mod tests {
     #[test]
     fn ns_set_partial_merge_and_persist() {
         let area = std::env::temp_dir()
-            .join("y30_config_ns_persist")
+            .join("yoruprism_config_ns_persist")
             .to_string_lossy()
             .into_owned();
         let _ = fs::create_dir_all(&area);

@@ -6,7 +6,7 @@ const DEFAULT_BASE_URL = 'https://api.deepseek.com'
 const DEFAULT_MODEL = 'deepseek-chat'
 const MODEL_RE = /^[A-Za-z0-9._:/-]{1,80}$/
 
-const trimSlash = (s) => String(s || '').replace(/\/+$/, '')
+const trimTrailingSlash = (value) => String(value || '').replace(/\/+$/, '')
 
 function maskKey(key) {
   if (!key) return ''
@@ -16,52 +16,62 @@ function maskKey(key) {
 export default {
   name: 'llm-deepseek',
   apply(ctx, config = {}) {
-    const file = path.join(config.dataDir || '.data', 'llm.json')
-    let saved = {}
+    const configFile = path.join(config.dataDir || '.data', 'llm.json')
+    let savedSettings = {}
     try {
-      const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
-      if (raw && typeof raw === 'object') {
-        if (typeof raw.baseUrl === 'string' && raw.baseUrl) saved.baseUrl = raw.baseUrl
-        if (typeof raw.model === 'string' && raw.model) saved.model = raw.model
-        if (typeof raw.apiKey === 'string' && raw.apiKey) saved.apiKey = raw.apiKey
-        if (API_FORMATS.includes(raw.apiFormat)) saved.apiFormat = raw.apiFormat
+      const rawSettings = JSON.parse(fs.readFileSync(configFile, 'utf8'))
+      if (rawSettings && typeof rawSettings === 'object') {
+        if (typeof rawSettings.baseUrl === 'string' && rawSettings.baseUrl)
+          savedSettings.baseUrl = rawSettings.baseUrl
+        if (typeof rawSettings.model === 'string' && rawSettings.model)
+          savedSettings.model = rawSettings.model
+        if (typeof rawSettings.apiKey === 'string' && rawSettings.apiKey)
+          savedSettings.apiKey = rawSettings.apiKey
+        if (API_FORMATS.includes(rawSettings.apiFormat))
+          savedSettings.apiFormat = rawSettings.apiFormat
       }
     } catch {
-      saved = {}
+      savedSettings = {}
     }
 
-    const envKey = process.env.DEEPSEEK_API_KEY || ''
+    const environmentKey = process.env.DEEPSEEK_API_KEY || ''
 
     const resolve = () => {
-      const savedKey = (saved.apiKey || '').trim()
-      const apiKey = savedKey || envKey
-      const baseUrl = trimSlash(saved.baseUrl || process.env.DEEPSEEK_BASE_URL || DEFAULT_BASE_URL)
-      const model = saved.model || process.env.DEEPSEEK_MODEL || DEFAULT_MODEL
-      const keySource = savedKey ? 'saved' : envKey ? 'env' : 'none'
-      const apiFormat = saved.apiFormat || 'chat-completions'
+      const storedKey = (savedSettings.apiKey || '').trim()
+      const apiKey = storedKey || environmentKey
+      const baseUrl = trimTrailingSlash(
+        savedSettings.baseUrl || process.env.DEEPSEEK_BASE_URL || DEFAULT_BASE_URL,
+      )
+      const model = savedSettings.model || process.env.DEEPSEEK_MODEL || DEFAULT_MODEL
+      const keySource = storedKey ? 'saved' : environmentKey ? 'env' : 'none'
+      const apiFormat = savedSettings.apiFormat || 'chat-completions'
       return { apiKey, baseUrl, model, keySource, apiFormat }
     }
 
     const save = () => {
       try {
-        fs.mkdirSync(path.dirname(file), { recursive: true })
-        fs.writeFileSync(file, JSON.stringify(saved, null, 2), 'utf8')
-      } catch (err) {
-        console.error('[llm-deepseek] 写 llm.json 失败：', err)
+        fs.mkdirSync(path.dirname(configFile), { recursive: true })
+        fs.writeFileSync(configFile, JSON.stringify(savedSettings, null, 2), 'utf8')
+      } catch (error) {
+        console.error('[llm-deepseek] 写 llm.json 失败：', error)
       }
     }
 
     const view = () => {
-      const r = resolve()
+      const resolved = resolve()
       return {
-        mode: r.apiKey ? 'deepseek' : 'mock',
-        model: r.model,
-        baseUrl: r.baseUrl,
-        apiFormat: r.apiFormat,
-        hasKey: !!r.apiKey,
-        keyHint: maskKey(r.apiKey),
-        keySource: r.keySource,
-        defaults: { baseUrl: DEFAULT_BASE_URL, model: DEFAULT_MODEL, apiFormat: 'chat-completions' },
+        mode: resolved.apiKey ? 'deepseek' : 'mock',
+        model: resolved.model,
+        baseUrl: resolved.baseUrl,
+        apiFormat: resolved.apiFormat,
+        hasKey: !!resolved.apiKey,
+        keyHint: maskKey(resolved.apiKey),
+        keySource: resolved.keySource,
+        defaults: {
+          baseUrl: DEFAULT_BASE_URL,
+          model: DEFAULT_MODEL,
+          apiFormat: 'chat-completions',
+        },
       }
     }
 
@@ -70,84 +80,90 @@ export default {
         if (!API_FORMATS.includes(patch.apiFormat)) throw new Error('不支持的 API 格式')
       }
       if ('baseUrl' in patch) {
-        const v = trimSlash(String(patch.baseUrl ?? '').trim())
-        if (v && !/^https?:\/\/[^\s]+$/i.test(v)) throw new Error('Base URL 需要以 http:// 或 https:// 开头')
-        if (v) saved.baseUrl = v
-        else delete saved.baseUrl
+        const baseUrl = trimTrailingSlash(String(patch.baseUrl ?? '').trim())
+        if (baseUrl && !/^https?:\/\/[^\s]+$/i.test(baseUrl))
+          throw new Error('Base URL 需要以 http:// 或 https:// 开头')
+        if (baseUrl) savedSettings.baseUrl = baseUrl
+        else delete savedSettings.baseUrl
       }
       if ('model' in patch) {
-        const v = String(patch.model ?? '').trim()
-        if (v && !MODEL_RE.test(v)) throw new Error('模型名只能包含字母、数字和 . _ : / -（最多 80 字符）')
-        if (v) saved.model = v
-        else delete saved.model
+        const model = String(patch.model ?? '').trim()
+        if (model && !MODEL_RE.test(model))
+          throw new Error('模型名只能包含字母、数字和 . _ : / -（最多 80 字符）')
+        if (model) savedSettings.model = model
+        else delete savedSettings.model
       }
       if ('apiKey' in patch) {
-        const v = String(patch.apiKey ?? '').trim()
-        if (v) {
-          if (v.length < 8 || /\s/.test(v)) throw new Error('API Key 格式看起来不对（至少 8 位、不含空白）')
-          saved.apiKey = v
+        const apiKey = String(patch.apiKey ?? '').trim()
+        if (apiKey) {
+          if (apiKey.length < 8 || /\s/.test(apiKey))
+            throw new Error('API Key 格式看起来不对（至少 8 位、不含空白）')
+          savedSettings.apiKey = apiKey
         } else {
-          delete saved.apiKey
+          delete savedSettings.apiKey
         }
       }
-      if ('apiFormat' in patch) saved.apiFormat = patch.apiFormat
+      if ('apiFormat' in patch) savedSettings.apiFormat = patch.apiFormat
       save()
       return view()
     }
 
-    async function remote(messages, opts = {}) {
-      const r = resolve()
-      if (!r.apiKey) throw new Error('未配置 API Key')
-      const body = requestBody(messages, { ...r, tools: opts.tools })
+    async function remote(messages, options = {}) {
+      const resolved = resolve()
+      if (!resolved.apiKey) throw new Error('未配置 API Key')
+      const body = requestBody(messages, { ...resolved, tools: options.tools })
 
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), 30000)
       try {
-        const res = await fetch(endpointUrl(r.baseUrl, r.apiFormat), {
+        const response = await fetch(endpointUrl(resolved.baseUrl, resolved.apiFormat), {
           method: 'POST',
-          headers: { 'content-type': 'application/json', authorization: `Bearer ${r.apiKey}` },
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${resolved.apiKey}`,
+          },
           body: JSON.stringify(body),
           signal: controller.signal,
         })
-        const text = await res.text()
-        if (!res.ok) {
+        const text = await response.text()
+        if (!response.ok) {
           let detail = text.slice(0, 300)
           try {
             detail = JSON.parse(text)?.error?.message || detail
           } catch {}
-          throw new Error(`模型接口返回 ${res.status}：${detail}`)
+          throw new Error(`模型接口返回 ${response.status}：${detail}`)
         }
-        let json
+        let payload
         try {
-          json = JSON.parse(text)
+          payload = JSON.parse(text)
         } catch {
           throw new Error('模型接口返回的不是 JSON')
         }
-        return responseMessage(json, r.apiFormat)
-      } catch (err) {
-        if (err?.name === 'AbortError') throw new Error('模型接口超时（30s）')
-        throw err
+        return responseMessage(payload, resolved.apiFormat)
+      } catch (error) {
+        if (error?.name === 'AbortError') throw new Error('模型接口超时（30s）')
+        throw error
       } finally {
         clearTimeout(timer)
       }
     }
 
-    function mock(messages, opts = {}) {
-      const tools = opts.tools ?? []
-      const last = messages[messages.length - 1]
-      const canShell = tools.some((t) => t.name === 'shell_exec')
+    function mock(messages, options = {}) {
+      const tools = options.tools ?? []
+      const lastMessage = messages[messages.length - 1]
+      const canUseShell = tools.some((tool) => tool.name === 'shell_exec')
 
-      if (last?.role === 'tool') {
-        const txt = String(last.content ?? '').trim()
+      if (lastMessage?.role === 'tool') {
+        const toolOutput = String(lastMessage.content ?? '').trim()
         return {
           role: 'assistant',
-          content: `工具跑完了，结果是：${txt.length > 300 ? txt.slice(0, 300) + '…' : txt}`,
+          content: `工具跑完了，结果是：${toolOutput.length > 300 ? toolOutput.slice(0, 300) + '…' : toolOutput}`,
         }
       }
 
-      const text = String(last?.content ?? '')
+      const text = String(lastMessage?.content ?? '')
       if (/markdown|排版/i.test(text)) {
-        const md = [
+        const markdown = [
           '### Markdown 渲染演示',
           '',
           '**加粗**、*斜体*、~~删除线~~、`行内代码`，还有 [DeepSeek 链接](https://www.deepseek.com)。',
@@ -170,18 +186,18 @@ export default {
           '| 表格 | 支持 |',
           '| 代码块 | 支持 |',
         ].join('\n')
-        return { role: 'assistant', content: md }
+        return { role: 'assistant', content: markdown }
       }
-      const m = text.match(/(?:执行|运行|跑一下|run)\s*[:：]?\s*(.+)$/i)
-      let cmd = m ? m[1].trim() : null
+      const commandMatch = text.match(/(?:执行|运行|跑一下|run)\s*[:：]?\s*(.+)$/i)
+      let command = commandMatch ? commandMatch[1].trim() : null
       if (/语音|朗读|说句|读一下|\btts\b/i.test(text)) {
         return {
           role: 'assistant',
           content: `好呀，我用语音回你一句。\n<tts>你好呀，我在这儿呢，今天也请多关照。</tts>`,
         }
       }
-      if (!cmd && /(版本|version)/i.test(text)) cmd = 'node --version'
-      if (cmd && canShell) {
+      if (!command && /(版本|version)/i.test(text)) command = 'node --version'
+      if (command && canUseShell) {
         return {
           role: 'assistant',
           content: null,
@@ -189,7 +205,7 @@ export default {
             {
               id: `call_${Date.now()}`,
               type: 'function',
-              function: { name: 'shell_exec', arguments: JSON.stringify({ cmd }) },
+              function: { name: 'shell_exec', arguments: JSON.stringify({ cmd: command }) },
             },
           ],
         }
@@ -201,37 +217,62 @@ export default {
     }
 
     async function test() {
-      const r = resolve()
-      if (!r.apiKey) {
-        return { ok: false, error: '未配置 API Key（当前是离线演示模式）', latencyMs: 0, model: r.model }
+      const resolved = resolve()
+      if (!resolved.apiKey) {
+        return {
+          ok: false,
+          error: '未配置 API Key（当前是离线演示模式）',
+          latencyMs: 0,
+          model: resolved.model,
+        }
       }
-      const started = Date.now()
+      const startedAt = Date.now()
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), 12000)
       try {
-        const res = await fetch(endpointUrl(r.baseUrl, r.apiFormat), {
+        const response = await fetch(endpointUrl(resolved.baseUrl, resolved.apiFormat), {
           method: 'POST',
-          headers: { 'content-type': 'application/json', authorization: `Bearer ${r.apiKey}` },
-          body: JSON.stringify(requestBody([{ role: 'user', content: 'ping' }], r)),
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${resolved.apiKey}`,
+          },
+          body: JSON.stringify(requestBody([{ role: 'user', content: 'ping' }], resolved)),
           signal: controller.signal,
         })
-        const text = await res.text()
-        if (!res.ok) {
+        const text = await response.text()
+        if (!response.ok) {
           let detail = text.slice(0, 200)
           try {
             detail = JSON.parse(text)?.error?.message || detail
           } catch {}
-          return { ok: false, status: res.status, latencyMs: Date.now() - started, model: r.model, error: `接口返回 ${res.status}：${detail}` }
+          return {
+            ok: false,
+            status: response.status,
+            latencyMs: Date.now() - startedAt,
+            model: resolved.model,
+            error: `接口返回 ${response.status}：${detail}`,
+          }
         }
-        const json = JSON.parse(text)
-        const reply = String(responseMessage(json, r.apiFormat).content).trim().slice(0, 80)
-        return { ok: true, status: res.status, latencyMs: Date.now() - started, model: json?.model || r.model, reply }
-      } catch (err) {
+        const payload = JSON.parse(text)
+        const reply = String(responseMessage(payload, resolved.apiFormat).content)
+          .trim()
+          .slice(0, 80)
+        return {
+          ok: true,
+          status: response.status,
+          latencyMs: Date.now() - startedAt,
+          model: payload?.model || resolved.model,
+          reply,
+        }
+      } catch (error) {
         return {
           ok: false,
-          latencyMs: Date.now() - started,
-          model: r.model,
-          error: err?.name === 'AbortError' ? '连接超时（12s）' : err?.cause?.code || err?.message || String(err),
+          latencyMs: Date.now() - startedAt,
+          model: resolved.model,
+          error:
+            error?.name === 'AbortError'
+              ? '连接超时（12s）'
+              : error?.cause?.code || error?.message || String(error),
         }
       } finally {
         clearTimeout(timer)
@@ -245,7 +286,8 @@ export default {
       view,
       configure,
       test,
-      chat: (messages, opts) => (resolve().apiKey ? remote(messages, opts) : mock(messages, opts)),
+      chat: (messages, options) =>
+        resolve().apiKey ? remote(messages, options) : mock(messages, options),
     })
   },
 }

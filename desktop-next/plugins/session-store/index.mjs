@@ -5,33 +5,33 @@ export default {
   name: 'session-store',
   apply(ctx, config = {}) {
     const file = config.file || path.resolve('.data/sessions.json')
-    const cid = config.cid || 'default'
+    const defaultConversationId = config.cid || 'default'
 
-    let data = {}
+    let sessions = {}
     try {
-      data = JSON.parse(fs.readFileSync(file, 'utf8'))
+      sessions = JSON.parse(fs.readFileSync(file, 'utf8'))
     } catch {
-      data = {}
+      sessions = {}
     }
 
     const save = () => {
       fs.mkdirSync(path.dirname(file), { recursive: true })
-      fs.writeFileSync(file, JSON.stringify(data, null, 2), 'utf8')
+      fs.writeFileSync(file, JSON.stringify(sessions, null, 2), 'utf8')
     }
 
     ctx.effect(() => () => save(), 'session:flush')
 
     ctx.provide('session', {
-      history(id = cid) {
-        return data[id] ?? []
+      history(id = defaultConversationId) {
+        return sessions[id] ?? []
       },
-      append(msg, id = cid) {
-        ;(data[id] ??= []).push({ at: Date.now(), ...msg })
+      append(message, id = defaultConversationId) {
+        ;(sessions[id] ??= []).push({ at: Date.now(), ...message })
         save()
-        return msg
+        return message
       },
-      clear(id = cid) {
-        data[id] = []
+      clear(id = defaultConversationId) {
+        sessions[id] = []
         save()
       },
     })

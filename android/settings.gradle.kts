@@ -18,6 +18,6 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Y30"
+rootProject.name = "YoruPrism"
 include(":app")
 include(":vmem")

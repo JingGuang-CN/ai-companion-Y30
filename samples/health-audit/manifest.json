@@ -1,9 +1,9 @@
 {
-  "id": "com.y30.health.audit",
+  "id": "com.yoruprism.health.audit",
   "name": "健康体检 (Path/Read Audit)",
   "version": "1.0.0",
   "description": "读取宿主全程日志(app.ndjson)，自动判断插件文件读取成功与路径/读取错误，输出体检报告。",
-  "author": "Y30",
+  "author": "YoruPrism",
   "kind": "python",
   "depends": [],
   "runtime": {
