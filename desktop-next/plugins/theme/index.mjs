@@ -1,9 +1,5 @@
-// theme（主题插件）：负责「修改并持久化主题颜色」与「修改并持久化背景（先只支持图片）」。
-// - 注入 theme（由 ui-bridge 提供）：theme.apply(vars) 把当前模式的整套颜色写成 CSS 变量
-// - 提供 appearance 服务，宿主把渲染层的操作转过来：
 //     setMode(mode) / setAccent(hex) / setColor(mode, token, hex) / resetColors()
 //     setBackground(absPath) / clearBackground() / view()
-// - 持久化：{dataDir}/theme/theme.json（颜色）、{dataDir}/theme/bg-*.ext（背景图副本）
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -41,7 +37,6 @@ export default {
     let saveTimer = null
     let disposeVars = null
 
-    // 读入持久化（逐字段校验，坏值回退默认）
     try {
       const saved = JSON.parse(fs.readFileSync(jsonFile, 'utf8'))
       if (isHex(normHex(saved?.accent))) data.accent = normHex(saved.accent)
@@ -55,7 +50,6 @@ export default {
         if (fs.existsSync(path.join(themeDir, saved.background))) data.background = saved.background
       }
     } catch {
-      // 没有历史存档：用默认主题
     }
 
     const saveNow = () => {
@@ -88,7 +82,6 @@ export default {
       }
     }
 
-    // 把当前模式的整套变量写进 ui-bridge 的 theme（每次整体替换；同时触发状态同步给渲染层）
     const applyVars = () => {
       disposeVars?.()
       disposeVars = ctx.theme.apply(toVars())

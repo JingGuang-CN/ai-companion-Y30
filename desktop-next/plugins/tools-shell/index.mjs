@@ -1,7 +1,3 @@
-// tools-shell：提供 `tools` 服务（注册表 + 内置 shell_exec）。
-// 卸载本插件 => tools 服务消失 => 依赖它的 agent-loop 自动进入「等待依赖」。
-// 工具说明同时以只读提示词 `tool.shell_exec` 注册到 prompts 插件（只汇总展示、不可改），
-// 实际发给模型的 description 也从那里取，保证「展示的 = 生效的」。
 import { exec } from 'node:child_process'
 
 const SHELL_DESC =
@@ -26,7 +22,6 @@ export default {
     const registry = new Map()
     const describe = () => ctx.get('prompts')?.get?.('tool.shell_exec') || SHELL_DESC
 
-    // 插件自带提示词（只读）：prompts 插件可用时注册，prompts 被卸载/重载会自动跟着来去
     ctx.inject(['prompts'], (scoped) => {
       scoped.effect(
         () =>

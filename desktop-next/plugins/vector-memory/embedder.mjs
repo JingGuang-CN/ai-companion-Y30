@@ -1,9 +1,3 @@
-// vector-memory 的本地嵌入层：bge-small-zh-v1.5（512 维）+ 手写 Bert WordPiece 分词。
-// 算法与安卓端 vmem（BertTokenizer.kt / Embedder.kt）保持同一口径：
-//   clean → CJK 逐字空格化 → 小写 → 空白/标点切分 → 贪心最长匹配 WordPiece → [CLS]...[SEP]（上限 256）
-//   ONNX 输入 input_ids / attention_mask / token_type_ids（int64 [1, seq]）
-//   输出 last_hidden_state 做 mean-pool + L2 归一化，得到 512 维余弦可比向量。
-// 任何加载/推理失败都返回 null，不把异常抛给调用方。
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -171,7 +165,6 @@ export class Embedder {
     return this.loading
   }
 
-  /** 返回 L2 归一化 Float32Array(512)；空文本 / 失败返回 null。 */
   async embed(text) {
     const t = String(text ?? '').trim()
     if (!t) return null

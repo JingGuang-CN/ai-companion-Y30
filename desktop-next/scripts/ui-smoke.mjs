@@ -1,7 +1,3 @@
-// 界面场景自检：起 Electron（离屏渲染），自动走一遍「聊天 → 主题页改色/换背景 → 记忆 → 启动TTS/语音气泡/语音页 → 提示词 → API → 插件页关插件 → 深色模式」，
-// 截图落到 screenshots/。每次用全新的临时数据目录，不碰用户 .data。
-// 语音部分用假 Python worker（scripts/fake-genie-worker.cjs，由 Node 执行、同 JSON 行协议）验证预热 / 启动TTS / 合成 / 试听整条链路，
-// 不依赖本机 Python / 模型，也不需要起任何 HTTP 服务。
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import zlib from 'node:zlib'
@@ -17,7 +13,6 @@ const tmp = path.join(root, '.tmp')
 fs.mkdirSync(shots, { recursive: true })
 fs.mkdirSync(tmp, { recursive: true })
 
-// ── 纯 node 生成一张柔和的渐变示例图当背景（不依赖任何图像库） ──────────────
 const CRC_TABLE = (() => {
   const t = new Int32Array(256)
   for (let n = 0; n < 256; n++) {
@@ -74,7 +69,6 @@ function makeGradientPng(file, w = 1280, h = 720) {
 const bgPath = path.join(tmp, 'bg-sample-gradient.png')
 makeGradientPng(bgPath)
 
-// 每次全新数据目录（plugins.json / sessions.json / theme.json / ui-mode.json / tts 都在里面）
 const dataDir = fs.mkdtempSync(path.join(tmp, 'ui-smoke-data-'))
 const fakeWorkerDir = fs.mkdtempSync(path.join(tmp, 'ui-smoke-fakeworker-'))
 
@@ -83,7 +77,6 @@ const env = {
   Y30_SMOKE_DIR: shots,
   Y30_SMOKE_BG: bgPath,
   Y30_DATA_DIR: dataDir,
-  // 语音：用假 Python worker（Node 执行）代替真实 Python，验证预热/启动/合成/试听整条链路
   Y30_TTS_PYTHON: process.execPath,
   Y30_TTS_WORKER: path.join(root, 'scripts', 'fake-genie-worker.cjs'),
   Y30_FAKE_WORKER_DIR: fakeWorkerDir,
@@ -94,7 +87,6 @@ const env = {
 delete env.ELECTRON_RUN_AS_NODE
 delete env.Y30_SMOKE_PNG
 
-// 用异步 spawn（不用 spawnSync，避免阻断事件循环 / 避免子进程等待）
 const code = await new Promise((resolve) => {
   const child = spawn(electronPath, ['.', '--disable-gpu', '--disable-gpu-compositing', '--no-sandbox', '--in-process-gpu'], {
     cwd: root,

@@ -1,12 +1,6 @@
-// vector-memory 引擎：对齐安卓端 com.y30.vmem.service.MemoryEngine（2026-10 版）。
-// 打分：S = Sim × w_m × T；T = e^(-λ·Δt)，λ = ln2 / 半衰期
-// 类型半衰期：FACT 180 天 / PREF 30 天 / EVENT 1 小时
-// 三态：ACTIVE → DORMANT（T<0.5）→ OVER（kp<0.01）；DORMANT 强相关（Sim>0.9）可唤醒
-// 检索：Sim ≥ 0.55 才进候选，topK×4 池内叠加词面重合（最高 +35%）重排，DORMANT ×0.3
-// 反馈：confirmHit 命中才 imp += 0.02（上限 1）、hitCount+1、刷新 touchedAt、DORMANT 顺手唤醒
-// 维护：maintain() 独立推进三态 + decayImp（闲置 >7 天每天 ×0.995，地板 0.05）+ 回收 OVER（30 天后物理删）
 import fs from 'node:fs'
 import path from 'node:path'
+import { TopK } from './top-k.mjs'
 
 export const MemoryState = { ACTIVE: 0, DORMANT: 1, OVER: 2 }
 export const MemoryType = { FACT: 0, PREF: 1, EVENT: 2 }
@@ -29,7 +23,6 @@ export function decayT(type, deltaMs) {
   return Math.exp(-lambda * deltaS)
 }
 
-/** 词面比对 token：英文/数字整词（>=2 位小写）+ 中文连续段二元组 */
 export function lexicalTokens(s) {
   const out = new Set()
   const text = String(s ?? '')
@@ -58,6 +51,7 @@ const b64ToVec = (b64) => {
   return new Float32Array(copy.buffer)
 }
 
+/** Persisted vector memory with time decay and feedback applied only on actual prompt use. */
 export class MemoryEngine {
   constructor({ file, embedder }) {
     this.file = file
@@ -69,6 +63,7 @@ export class MemoryEngine {
   }
 
   load() {
+    this.vecCache.clear()
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'))
       if (raw && Array.isArray(raw.items)) {
@@ -125,7 +120,6 @@ export class MemoryEngine {
     return s
   }
 
-  /** 写入：embedding 后存为 ACTIVE。返回新 id；embedding 失败返回 -1。 */
   async write({ content, type = 0, importance = 0.5, source = MemorySource.CHAT, now = Date.now() }) {
     const text = String(content ?? '').trim()
     if (!text) return -1
@@ -150,16 +144,14 @@ export class MemoryEngine {
     return item.id
   }
 
-  /**
-   * 检索：不改权重。返回按综合分降序、Sim ≥ minSim（默认 0.55 注入线）的 Top-K（带 sim / score 供诊断）。
-   * minSim 传 0 用于「管理检索」：不设门槛，把所有候选交出去给页面判断（probe）。
-   */
   async search(query, topK = 5, now = Date.now(), minSim = INJECT_SIM_THRESHOLD) {
     const qv = await this.embedder.embed(query)
     this.advanceStates(now)
     if (!qv) return []
-    const k = topK > 0 ? topK : 5
-    const scored = []
+    const requested = Number(topK)
+    const k = Number.isFinite(requested) && requested > 0 ? Math.max(1, Math.floor(requested)) : 5
+    const candidates = new TopK(Math.min(this.items.length, k * CANDIDATE_FACTOR), (a, b) => b.s - a.s || a.index - b.index)
+    let index = 0
     for (const e of this.items) {
       if (e.state === MemoryState.OVER) continue
       const ev = this.vec(e)
@@ -168,10 +160,11 @@ export class MemoryEngine {
       if (sim < minSim) continue
       const t = decayT(e.type, now - e.touchedAt)
       const weight = e.state === MemoryState.DORMANT ? 0.3 : 1
-      scored.push({ e, sim, s: sim * e.imp * t * weight })
+      candidates.add({ e, sim, s: sim * e.imp * t * weight, index: index++ })
     }
-    if (!scored.length) return []
-    const pool = scored.length > k * CANDIDATE_FACTOR ? [...scored].sort((a, b) => b.s - a.s).slice(0, k * CANDIDATE_FACTOR) : scored
+    if (!candidates.count) return []
+    // Preserve insertion order when the original algorithm would skip coarse sorting.
+    const pool = candidates.count > candidates.limit ? candidates.sorted() : candidates.heap.sort((a, b) => a.index - b.index)
     const qTokens = lexicalTokens(query)
     const reranked = pool.map(({ e, sim, s }) => {
       const lex = lexicalOverlap(qTokens, e.content)
@@ -181,7 +174,7 @@ export class MemoryEngine {
     return reranked.slice(0, k).map(({ e, sim, score }) => this.toHit(e, { sim, score }))
   }
 
-  /** 反馈更新：记忆真的被采用（进了提示词）后调用。 */
+  // Searching alone must not reinforce a memory.
   confirmHit(ids, now = Date.now()) {
     if (!ids?.length) return 0
     const set = new Set(ids)
@@ -201,7 +194,6 @@ export class MemoryEngine {
     return n
   }
 
-  /** 冷却衰减：闲置超过 7 天的记忆 imp 缓慢回落（地板 0.05）。 */
   decayImp(now = Date.now()) {
     let changed = 0
     for (const e of this.items) {
@@ -222,7 +214,6 @@ export class MemoryEngine {
     return changed
   }
 
-  /** 周期维护：推进三态 → 冷却衰减 → 回收过期 OVER。 */
   maintain(now = Date.now()) {
     this.advanceStates(now)
     const decayed = this.decayImp(now)
@@ -230,19 +221,19 @@ export class MemoryEngine {
     return { decayed, recycled, total: this.items.length }
   }
 
-  /** 回收：OVER 且超过 30 天没被触碰的记忆，物理删除。 */
   recycleOver(now = Date.now()) {
     const before = now - OVER_KEEP_DAYS * 86400000
     const keep = this.items.filter((e) => !(e.state === MemoryState.OVER && e.touchedAt < before))
     const removed = this.items.length - keep.length
     if (removed) {
+      const retained = new Set(keep.map((e) => e.id))
+      for (const id of this.vecCache.keys()) if (!retained.has(id)) this.vecCache.delete(id)
       this.items = keep
       this.save()
     }
     return removed
   }
 
-  /** 无 query 依赖，仅按时间推进 ACTIVE → DORMANT → OVER。 */
   advanceStates(now = Date.now()) {
     let dirty = false
     for (const e of this.items) {
@@ -268,7 +259,6 @@ export class MemoryEngine {
     return dirty
   }
 
-  /** 唤醒检查：DORMANT 记忆与 query 强相关（Sim > 0.9）→ 重置为 ACTIVE。 */
   async awakenIfStronglyRelevant(query, now = Date.now()) {
     const qv = await this.embedder.embed(query)
     if (!qv) return 0
@@ -313,7 +303,11 @@ export class MemoryEngine {
 
   clearBySource(source) {
     const before = this.items.length
-    this.items = this.items.filter((e) => e.source !== source)
+    this.items = this.items.filter((e) => {
+      if (e.source !== source) return true
+      this.vecCache.delete(e.id)
+      return false
+    })
     const removed = before - this.items.length
     if (removed) this.save()
     return removed

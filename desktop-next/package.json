@@ -10,7 +10,10 @@
     "build": "vite build",
     "start": "electron .",
     "smoke": "node scripts/smoke.mjs",
-    "smoke:ui": "node scripts/ui-smoke.mjs"
+    "smoke:ui": "node scripts/ui-smoke.mjs",
+    "test": "npm run test:unit && npm run smoke",
+    "test:unit": "node --test tests/*.test.mjs",
+    "bench": "node scripts/benchmark.mjs"
   },
   "dependencies": {
     "cordis": "^4.0.0-rc.15",

@@ -1,6 +1,3 @@
-// runtime/host.mjs —— 整个桌面端唯一的运行时真相。
-// 职责只有四件：扫插件目录、挂/卸 Cordis 组件、提供一问一答与 UI 动作的入口、把状态抛给外壳。
-// 这里没有 manifest schema，没有手写字段转换，没有「原生拦截」。
 import { Context } from 'cordis'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -8,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 
 const STATE_NAMES = ['等待依赖', '加载中', '运行中', '失败', '已卸载', '卸载中', '更新中']
 
-export async function createHost({ pluginsDir, dataDir, onUiState, onEvent }) {
+export async function createHost({ pluginsDir, dataDir, onUiState, onEvent, pluginConfig = {} }) {
   const ctx = new Context()
   fs.mkdirSync(dataDir, { recursive: true })
   const stateFile = path.join(dataDir, 'plugins.json')
@@ -20,7 +17,6 @@ export async function createHost({ pluginsDir, dataDir, onUiState, onEvent }) {
     wanted = {}
   }
 
-  // 深浅色模式由渲染层上报并落盘：主题插件按当前模式挑调色板，壳也用它选窗口底色
   const modeFile = path.join(dataDir, 'ui-mode.json')
   let currentMode = 'light'
   try {
@@ -28,7 +24,6 @@ export async function createHost({ pluginsDir, dataDir, onUiState, onEvent }) {
     if (savedMode === 'dark' || savedMode === 'light') currentMode = savedMode
   } catch {}
 
-  // 扫 plugins/<id>/{package.json, index.mjs}：package.json 只做展示信息，行为全在 index.mjs
   const entries = new Map()
   for (const dirent of fs.readdirSync(pluginsDir, { withFileTypes: true })) {
     if (!dirent.isDirectory()) continue
@@ -57,8 +52,6 @@ export async function createHost({ pluginsDir, dataDir, onUiState, onEvent }) {
   const notify = (type, payload = {}) => onEvent?.({ type, ...payload })
   const log = (...args) => console.log('[host]', ...args)
 
-  // 当前 UI 状态：CSS 变量（theme）+ 页面目标节点（ui slots）+ 主题视图（appearance）+ 模型配置视图（llm）。
-  // theme / ui 由 ui-bridge 提供，appearance 由 theme 插件提供，llm 由 llm-deepseek 提供；对应插件没开时各自为空。
   const uiState = () => {
     const themeSvc = ctx.get('theme')
     const ui = ctx.get('ui')
@@ -78,7 +71,7 @@ export async function createHost({ pluginsDir, dataDir, onUiState, onEvent }) {
     }
   }
 
-  const configFor = (id) => {
+  const defaultConfigFor = (id) => {
     if (id === 'session-store') return { file: path.join(dataDir, 'sessions.json'), cid: 'default' }
     if (id === 'ui-bridge') return { onState: () => onUiState?.(uiState()) }
     if (id === 'theme') return { dataDir, mode: currentMode }
@@ -96,6 +89,8 @@ export async function createHost({ pluginsDir, dataDir, onUiState, onEvent }) {
     }
     return {}
   }
+
+  const configFor = (id) => ({ ...defaultConfigFor(id), ...pluginConfig[id] })
 
   async function load(id) {
     const entry = entries.get(id)
@@ -164,7 +159,6 @@ export async function createHost({ pluginsDir, dataDir, onUiState, onEvent }) {
     return status()
   }
 
-  // 一行摘要：运行中/等待依赖/失败 + 当前挂出的 UI 槽位目标 + 主色
   function summary() {
     const st = status()
     const running = st.plugins.filter((p) => p.state === 2).length
@@ -182,7 +176,6 @@ export async function createHost({ pluginsDir, dataDir, onUiState, onEvent }) {
     )
   }
 
-  // 渲染层切换深浅色 → 通知主题插件按模式换调色板
   function setMode(mode) {
     currentMode = mode === 'dark' ? 'dark' : 'light'
     try {
@@ -195,7 +188,6 @@ export async function createHost({ pluginsDir, dataDir, onUiState, onEvent }) {
     return status()
   }
 
-  // 渲染层对模型配置的修改：持久化由 llm-deepseek 插件负责，key 只回传掩码
   function llmConfigure(patch = {}) {
     const svc = ctx.get('llm')
     if (!svc?.configure) throw new Error('llm-deepseek 插件未运行：请先在插件管理里开启')
@@ -213,7 +205,6 @@ export async function createHost({ pluginsDir, dataDir, onUiState, onEvent }) {
     return res
   }
 
-  // 渲染层对提示词中心的读写（list/get/render 只读不推状态；set/reset/resetAll 推一次）
   const PROMPTS_METHODS = ['list', 'get', 'render', 'set', 'reset', 'resetAll']
   const PROMPTS_READONLY = ['list', 'get', 'render']
 
@@ -231,7 +222,6 @@ export async function createHost({ pluginsDir, dataDir, onUiState, onEvent }) {
     return { ok: true, result, status: status() }
   }
 
-  // 渲染层对向量记忆的操作（列表 / 检索 / 写入 / 删除 / 维护 / 开关）
   const MEMORY_METHODS = ['listAll', 'search', 'probe', 'write', 'delete', 'setImportance', 'maintain', 'clearAll', 'updateSettings']
   const MEMORY_READONLY = ['listAll', 'search', 'probe']
 
@@ -241,7 +231,6 @@ export async function createHost({ pluginsDir, dataDir, onUiState, onEvent }) {
     if (!MEMORY_METHODS.includes(method)) throw new Error(`未知记忆操作：${method}`)
     const list = Array.isArray(args) ? args : []
     const result = await svc[method](...list)
-    // 读操作（列表 / 检索）不推全局状态；写操作推一次，让记忆页计数刷新
     if (!MEMORY_READONLY.includes(method)) {
       onUiState?.(uiState())
       const brief = method === 'search' ? '' : `；当前 ${ctx.get('memory')?.view?.().stats?.total ?? '?'} 条`
@@ -250,7 +239,6 @@ export async function createHost({ pluginsDir, dataDir, onUiState, onEvent }) {
     return { ok: true, result, status: status() }
   }
 
-  // 渲染层对语音插件的操作（设置 / 引擎配置 / 启动TTS / 关闭TTS / 朗读 / 取音频数据 URL / 清空文件）
   const TTS_METHODS = ['view', 'updateSettings', 'upsertEngine', 'removeEngine', 'setActiveEngine', 'startModel', 'stopModel', 'speak', 'audioUrl', 'clearAudio']
   const TTS_READONLY = ['view', 'audioUrl']
 
@@ -268,7 +256,6 @@ export async function createHost({ pluginsDir, dataDir, onUiState, onEvent }) {
     return { ok: true, result, status: status() }
   }
 
-  // 渲染层对主题插件的操作（改色 / 背景图）统一从这里转给 appearance 服务
   const APPEARANCE_METHODS = ['setAccent', 'setColor', 'resetColors', 'setBackground', 'clearBackground']
 
   function appearanceInvoke(method, args = []) {
@@ -298,7 +285,6 @@ export async function createHost({ pluginsDir, dataDir, onUiState, onEvent }) {
     return session ? session.history() : []
   }
 
-  // 渲染层交互回调：把点击送回 Cordis 事件总线，由注册该节点的插件响应
   function uiAction(payload) {
     log(`ui.action ← ${payload?.action ?? '(空)'}`)
     ctx.emit('ui.action', payload ?? {})
@@ -315,7 +301,6 @@ export async function createHost({ pluginsDir, dataDir, onUiState, onEvent }) {
     }
   }
 
-  // 启动：按启用意图挂载全部插件（依赖关系交给 Cordis 的 inject 自己处理）
   log(`运行时启动（Cordis 4）· 插件目录 ${ids.length} 个：${ids.join(', ')}`)
   for (const id of ids) {
     if (wanted[id] !== false) await load(id)

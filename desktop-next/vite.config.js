@@ -6,7 +6,6 @@ export default defineConfig({
   base: './',
   server: { port: 5317, strictPort: true },
   build: {
-    // 本机沙箱里批量删除 dist 会被拦，构建时直接覆盖文件即可
     emptyOutDir: false,
   },
 })

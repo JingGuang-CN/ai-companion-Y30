@@ -1,10 +1,5 @@
-// 假 Genie Python worker（Node 写，同 JSON 行协议）—— 供 smoke.mjs / ui-smoke 快速、确定性地验证
-// tts 插件的 worker 驱动、分段状态机（预热 → 启动TTS → 关闭TTS）、busy 忽略与音频落盘；不加载真模型。
 //
-// 控制面（可选，环境变量 Y30_FAKE_WORKER_DIR 指向目录）：
 //   control.json  { loadDelayMs, unloadDelayMs, ttsDelayMs, failLoad, failUnload, failTts,
-//                   sampleRate, channels, ms }   —— 每次命令实时读取，测试可中途改
-//   worker.log    每行一条 JSON：{"cmd":"load"|"unload"|"tts", ...}（测试断言调用序列/次数）
 const fs = require('node:fs')
 const path = require('node:path')
 const readline = require('node:readline')

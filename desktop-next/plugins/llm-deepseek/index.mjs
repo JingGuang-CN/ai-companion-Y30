@@ -1,8 +1,3 @@
-// llm-deepseek：提供 `llm` 服务（OpenAI 兼容 chat/completions，默认 DeepSeek）。
-// - 有 Key（「API 设置」页保存到 {dataDir}/llm.json，或环境变量 DEEPSEEK_API_KEY）→ 走真实接口，支持 tool_calls。
-// - 没 Key → 离线演示 mock：按关键词决定是否发起一次 shell_exec tool_call。
-// - configure(patch) 修改并持久化 baseUrl / model / apiKey（apiKey 传空串 = 清除）；view() 只暴露掩码。
-// - test() 发一次最小请求验证连通性（12s 超时），永远不抛异常，返回 { ok, latencyMs, error? }。
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -190,7 +185,6 @@ export default {
       const m = text.match(/(?:执行|运行|跑一下|run)\s*[:：]?\s*(.+)$/i)
       let cmd = m ? m[1].trim() : null
       if (/语音|朗读|说句|读一下|\btts\b/i.test(text)) {
-        // 语音演示：mock 也走 <tts>…</tts> 标签，配合 tts 插件在没有 Key 时看完整语音气泡链路
         return {
           role: 'assistant',
           content: `好呀，我用语音回你一句。\n<tts>你好呀，我在这儿呢，今天也请多关照。</tts>`,

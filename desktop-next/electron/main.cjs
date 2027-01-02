@@ -1,14 +1,10 @@
-// electron/main.cjs —— 薄壳：窗口 + IPC 转发 + 启动 Cordis 运行时（CJS 入口最稳）。
-// 壳里不认识任何插件名，不写业务逻辑。
 const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 
 const root = path.join(__dirname, '..')
 
-// 本机（远程/沙箱会话）GPU 进程不可用时也能跑；有独显的普通机器上软件渲染同样够用
-app.disableHardwareAcceleration()
-// 语音自动播放：渲染层在收到回复后直接 new Audio().play()，不依赖用户手势
+if (process.env.Y30_DISABLE_GPU === '1' || process.env.Y30_SMOKE_DIR) app.disableHardwareAcceleration()
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 
 let win = null
@@ -18,7 +14,6 @@ function broadcast(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
 }
 
-// 开窗底色跟持久化的模式 / 主题背景色对齐，避免深色模式开窗闪一下浅灰
 function resolveWindowBg(dataDir) {
   let mode = 'light'
   try {
@@ -71,7 +66,6 @@ async function boot() {
     return { ok: true }
   })
 
-  // 自检模式下用离屏渲染：窗口不弹出，capturePage 也能稳定拿到最新帧
   const offscreen = !!(process.env.Y30_SMOKE_DIR || process.env.Y30_SMOKE_PNG)
 
   win = new BrowserWindow({
@@ -92,7 +86,6 @@ async function boot() {
     },
   })
 
-  // 截图自检模式：Y30_SMOKE_PNG=<路径> 时等界面稳定后截一张图再退出
   const shot = process.env.Y30_SMOKE_PNG
   const devUrl = process.env.VITE_DEV_SERVER_URL
   console.log('[shell] 窗口已创建 1120x740，加载 ' + (devUrl || 'dist/index.html'))
@@ -111,7 +104,6 @@ async function boot() {
     app.quit()
   }
 
-  // 场景自检：Y30_SMOKE_DIR=<目录> 时自动走完整交互流程并逐步截图
   const smokeDir = process.env.Y30_SMOKE_DIR
   if (smokeDir) {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -133,12 +125,10 @@ async function boot() {
       await sleep(1400)
       await snap('shot-1-chat-empty.png')
 
-      // 打开侧边栏（抽屉）
       await js(`document.querySelector('.sidebar-float-toggle').click()`)
       await sleep(450)
       await snap('shot-2-sidebar.png')
 
-      // 关掉侧边栏，发一条会调工具的消息
       await js(`document.querySelector('.sidebar-backdrop').click()`)
       await sleep(400)
       await js(`(() => {
@@ -152,7 +142,6 @@ async function boot() {
       await sleep(2400)
       await snap('shot-3-chat-tool.png')
 
-      // 再发一条触发 markdown 演示回复
       await js(`(() => {
         const input = document.querySelector('.composer input')
         const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
@@ -164,14 +153,12 @@ async function boot() {
       await sleep(1500)
       await snap('shot-4-markdown.png')
 
-      // 进主题页
       await js(`document.querySelector('.sidebar-float-toggle').click()`)
       await sleep(350)
       await js(`document.querySelector('[data-nav="theme"]').click()`)
       await sleep(550)
       await snap('shot-5-theme-page.png')
 
-      // 通过 IPC 改主题色 / 浅色页面背景 / 设置背景图（走真实 appearance 通路，dialog 不弹）
       const bgPath = process.env.Y30_SMOKE_BG || ''
       const ops = await js(`(async () => {
         await window.y30.appearance('setAccent', ['#e11d48'])
@@ -183,14 +170,12 @@ async function boot() {
       await sleep(700)
       await snap('shot-6-theme-custom.png')
 
-      // 回对话页看背景图 + 新主色
       await js(`document.querySelector('.sidebar-float-toggle').click()`)
       await sleep(300)
       await js(`document.querySelector('[data-nav="chat"]').click()`)
       await sleep(600)
       await snap('shot-7-chat-with-bg.png')
 
-      // 记忆页：空态 → 写入三条 + 检索（真实本地 bge-small-zh 嵌入）
       await js(`document.querySelector('.sidebar-float-toggle').click()`)
       await sleep(300)
       await js(`document.querySelector('[data-nav="memory"]').click()`)
@@ -218,7 +203,6 @@ async function boot() {
       await sleep(800)
       await snap('shot-9-memory.png')
 
-      // 语音：应用启动已用假 Python worker 完成预热（ready）；这里点「启动TTS」加载模型，再让 mock 回复带 <tts> 触发语音气泡
       const ttsStart = await js(`(async () => {
         const r = await window.y30.tts('startModel', [])
         return JSON.stringify({
@@ -256,14 +240,12 @@ async function boot() {
       await sleep(400)
       await snap('shot-10-chat-voice.png')
 
-      // 语音页：引擎配置 + 开关与概率/语速 + 试听
       await js(`document.querySelector('.sidebar-float-toggle').click()`)
       await sleep(300)
       await js(`document.querySelector('[data-nav="voice"]').click()`)
       await sleep(600)
       await snap('shot-11-voice-page.png')
 
-      // 试听：改输入框 + 点真实按钮 → 合成并播放
       await js(`(() => {
         const input = document.querySelector('[data-tts="preview-input"]')
         const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
@@ -282,7 +264,6 @@ async function boot() {
       await sleep(400)
       await snap('shot-12-voice-preview.png')
 
-      // 提示词页：默认汇总 → 自定义 agent.system 覆盖 → 截图 → 恢复默认
       await js(`document.querySelector('.sidebar-float-toggle').click()`)
       await sleep(300)
       await js(`document.querySelector('[data-nav="prompts"]').click()`)
@@ -302,7 +283,6 @@ async function boot() {
       await js(`window.y30.prompts('reset', ['agent.system'])`)
       await sleep(350)
 
-      // API 设置页：默认离线演示态 → 填演示 key 后切到在线态（不点测试，避免真的发网络请求）
       await js(`document.querySelector('.sidebar-float-toggle').click()`)
       await sleep(300)
       await js(`document.querySelector('[data-nav="api"]').click()`)
@@ -316,7 +296,6 @@ async function boot() {
       await sleep(600)
       await snap('shot-16-api-saved.png')
 
-      // 插件管理页：关掉 tools-shell 看依赖传播
       await js(`document.querySelector('.sidebar-float-toggle').click()`)
       await sleep(300)
       await js(`document.querySelector('[data-nav="plugins"]').click()`)
@@ -326,7 +305,6 @@ async function boot() {
       await sleep(1200)
       await snap('shot-18-dep-waiting.png')
 
-      // 深色模式（主题插件按 dark 调色板整体换色）
       await js(`document.querySelector('.sidebar-float-toggle').click()`)
       await sleep(350)
       await js(`document.querySelector('[data-action="theme"]').click()`)

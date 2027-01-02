@@ -1,13 +1,3 @@
-// vector-memory（向量记忆插件）——对齐安卓端 vmem + MemoryEngine 的口径：
-// - 本地 bge-small-zh-v1.5（ONNX，512 维）做嵌入，不联网
-// - 写入：embedding → ACTIVE；检索：Sim≥0.55，S=Sim×w_m×T 粗排 + 词面重合重排，DORMANT×0.3
-// - 命中即加权：confirmHit（+0.02/条，hitCount+1，刷新 touchedAt，DORMANT 唤醒）
-// - 维护：每 30 分钟推进三态 + 冷却衰减 + 回收过期 OVER；也可手动 maintain()
-// - 对话接入（agent-loop 通过 ctx.get('memory') 软依赖调用）：
-//     recallForTurn(userText) → 命中则返回「已知相关记忆：…」注入文本并确认命中
-//     ingestReply(replyText) → 摘除并写入 %W^…^W% 意图刻录，返回干净正文
-//     afterReply({userText, history}) → 真实模型模式下的即时事实提取 + 每 N 轮总结（mock 不发请求）
-// - 持久化：{dataDir}/memory/memories.json（含 base64 向量）、{dataDir}/memory/settings.json
 import fs from 'node:fs'
 import path from 'node:path'
 import { Embedder, resolveModelDir } from './embedder.mjs'
@@ -15,14 +5,12 @@ import { INJECT_SIM_THRESHOLD, MemoryEngine, MemorySource, MemoryType } from './
 
 const ANCHOR_RE = /%W\^([\s\S]*?)\^W%/g
 
-// prompts 插件不可用时的兜底（正式文本在 plugins/prompts 的内置目录里，可被用户自定义）
 const FB_INJECT = (memories, userText) => `已知相关记忆：\n${memories}\n\n${userText}`
 const FB_EXTRACT = (userText) =>
   `从下面用户说的话里提炼值得长期记住的稳定事实/偏好，输出严格 JSON 数组：[{"content":"第三人称陈述（主语用用户）","type":0|1|2,"importance":0~1}]，没有就输出 []。\n\n用户说的话：\n${userText}`
 const FB_SUMMARIZE = (transcript) =>
   `阅读下面的对话，提炼值得长期记住的稳定事实、偏好与重要事件，输出严格 JSON 数组：[{"content":"第三人称陈述（主语用用户）","type":0|1|2,"importance":0~1}]，没有就输出 []。\n\n对话：\n${transcript}`
 
-// 插件自带提示词（只读）：记忆刻录协议的语法 %W^…^W% 与本插件 ANCHOR_RE 绑定，由插件拥有
 const ANCHOR_PROMPT = `## 长期记忆刻录
 
 当用户明确希望你长期记住某条信息（身份、职业、偏好、习惯、重要事实）时，在回复正文里加入标记：%W^第三人称陈述^W% 。
@@ -35,7 +23,6 @@ const clamp = (v, lo, hi, dflt) => {
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt
 }
 
-/** 解析 AI 返回中的 JSON 数组；容错截取 [ ... ]。 */
 function parseDrafts(reply) {
   const s = String(reply ?? '')
   const start = s.indexOf('[')
@@ -64,7 +51,6 @@ export default {
     const settingsFile = path.join(memDir, 'settings.json')
     const log = (...args) => console.log('[vector-memory]', ...args)
 
-    // 插件自带提示词（只读）：prompts 可用时注册；prompts 卸载/重载会自动跟着来去
     ctx.inject(['prompts'], (scoped) => {
       scoped.effect(
         () =>
@@ -102,10 +88,9 @@ export default {
     }
 
     const modelDir = resolveModelDir(config.modelDirs || [])
-    const embedder = new Embedder(modelDir)
+    const embedder = config.embedder ?? new Embedder(modelDir)
     const engine = new MemoryEngine({ file: path.join(memDir, 'memories.json'), embedder })
 
-    // 后台预热嵌入模型（失败会记在 embedder.error，view() 可见，调用时返回 null 不抛）
     embedder
       .init()
       .then((ok) => {
@@ -113,7 +98,6 @@ export default {
       })
       .catch(() => {})
 
-    // 周期维护：每 30 分钟推进三态 + 冷却衰减 + 回收过期 OVER
     const timer = setInterval(() => {
       try {
         const r = engine.maintain()
@@ -192,10 +176,6 @@ export default {
         return engine.search(q, topK || settings.injectTop)
       },
 
-      // 管理检索（记忆页的检索测试）：不设 0.55 注入门槛，返回 Top 候选并标注
-      //   injectable: sim ≥ 0.55（达到对话注入线）
-      //   literal:    查询词在记忆里字面出现（短词/专名直接命中，排最前）
-      // 对话注入仍走 search() 的严格口径，probe 只用于人看，不参与注入。
       async probe(query, topK = 5) {
         const q = String(query ?? '').trim()
         if (!q) return []
@@ -234,7 +214,6 @@ export default {
         return view()
       },
 
-      /** agent-loop 每轮调用：命中则返回注入文本（已确认命中加权）。 */
       async recallForTurn(userText) {
         if (!settings.enabled) return null
         const q = String(userText ?? '').trim()
@@ -253,7 +232,6 @@ export default {
         return { text, hits }
       },
 
-      /** 摘除 %W^…^W% 意图刻录并异步写入（默认按「偏好」0.7）；只返回干净正文。 */
       ingestReply(replyText) {
         const raw = String(replyText ?? '')
         const anchors = []
@@ -277,7 +255,6 @@ export default {
         return cleaned
       },
 
-      /** 回复落库后调用：即时事实提取（真实模型）+ 每 N 轮对话总结。 */
       async afterReply({ userText = '', history = [] } = {}) {
         if (!settings.enabled) return
         settings.turnCount = (Number(settings.turnCount) || 0) + 1

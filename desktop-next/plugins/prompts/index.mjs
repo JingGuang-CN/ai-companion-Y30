@@ -1,8 +1,3 @@
-// prompts（提示词中心）：
-// - 内置提示词（source=builtin）：可被用户自定义，覆盖内容持久化到 {dataDir}/prompts/prompts.json
-// - 插件自带提示词（source=plugin）：由插件经 ctx.prompts.register() 注册，只读，仅汇总渲染，不提供修改
-// - 提供 prompts 服务：list() / get(key) / render(key, vars) / set(key, text) / reset(key) / resetAll() / register(spec) / view()
-// 用法：主助手系统提示、工具调用规则、记忆注入模板与记忆提炼提示词都从这里取，插件关闭时调用方各有兜底。
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -97,7 +92,6 @@ export default {
     const log = (...args) => console.log('[prompts]', ...args)
 
     const builtinByKey = new Map(BUILTIN.map((b) => [b.key, b]))
-    /** 用户覆盖：只存与默认不同的内置提示词文本 */
     let overrides = {}
     try {
       const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -110,7 +104,6 @@ export default {
       overrides = {}
     }
 
-    // 插件自带提示词（只读）：key → { key, group, title, note, text, vars, plugin }
     const pluginPrompts = new Map()
 
     const save = () => {

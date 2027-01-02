@@ -1,4 +1,3 @@
-// preload：唯一允许渲染层碰主进程的窗口，只转发调用。
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('y30', {
