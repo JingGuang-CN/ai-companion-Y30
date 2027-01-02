@@ -22,9 +22,16 @@ desktop-next/
 │   ├── theme           主题插件：修改并持久化主题颜色与背景图片（先只支持图片）
 │   └── vector-memory   向量记忆：bge-small-zh 本地嵌入 + 三态衰减 + 命中加权 + 对话注入（对齐安卓 vmem）
 ├── models/vmem/        bge-small-zh-v1.5 model.onnx（约 95MB，从 android assets 复制）+ tokenizer.json
-├── src/                React 渲染层（Vite）：对话 / 记忆 / 提示词 / 语音 / API 设置 / 主题 / 插件管理 / 关于
-├── scripts/smoke.mjs   契约冒烟测试（纯 node，不需要 Electron，177 项；语音用 scripts/fake-genie-worker.cjs 假 worker）
-└── scripts/ui-smoke.mjs  Electron 离屏界面自检（生成 19 张截图到 screenshots/；假 Python worker 验证预热/启动TTS/语音气泡/试听）
+├── src/                Vue 3 + Vite 渲染层（8 个页面）
+│   ├── pages/          对话 / 记忆 / 提示词 / 语音 / API 设置 / 设置 / 插件管理 / 关于
+│   ├── components/     Markdown、插件槽位、确认框与服务状态
+│   ├── composables/    IPC、状态订阅、聊天与音频生命周期
+│   ├── i18n/           简体中文 / English 文案与格式化
+│   └── ui.js           WinUIonWeb 按需导入与控件注册
+├── vendor/winui-on-web/ 用户提供的组件库源码、文档、许可与完整性清单
+├── scripts/smoke.mjs   契约冒烟测试（含独立记忆引擎测试；语音使用假 worker）
+├── scripts/renderer.test.mjs  双语键、Markdown 安全与上游源码完整性检查
+└── scripts/ui-smoke.mjs  Electron 离屏交互检查；截图保存在忽略目录 screenshots/
 ```
 
 ## 五条铁律
@@ -37,28 +44,44 @@ desktop-next/
 
 ## 运行
 
-```bash
-npm install
-npm run smoke      # 纯 node 契约测试（177 项）
-npm run build && npm start   # 构建渲染层后用 Electron 启动
-npm run smoke:ui   # Electron 离屏跑完整交互并往 screenshots/ 出 19 张图（独立临时数据目录 + 假 Python worker）
-npm run dev        # 只起 Vite；配合 VITE_DEV_SERVER_URL=http://localhost:5317 npm start
+要求 Node.js >= 22.12.0；CI 使用 Node.js 24。以下命令在本目录执行，首次安装无需原始压缩包。
+
+```powershell
+npm ci
+npm run build
+npm start
 ```
+
+```powershell
+npm run check:renderer  # 双语字典、Markdown 与 vendor 完整性
+npm run format:check    # 新渲染层与界面场景的格式检查
+npm run smoke          # 纯 Node 运行时契约；缺失嵌入模型时明确跳过真实模型场景
+npm run smoke:ui       # 构建后运行 Electron 离屏交互检查
+npm run format         # 格式化维护中的渲染层，不改上游源码
+```
+
+无嵌入模型环境下，运行时检查为 185 项通过、2 个真实模型场景跳过，其中独立记忆引擎覆盖 26 项确定性用例；有模型时继续验证真实嵌入集成。UI 自检使用独立临时数据目录和假 Python worker，覆盖聊天、八页导航、提示词、语音、API、插件依赖、双语、深浅色、重载和紧凑布局，不读取用户的 `.data`。它不替代真实 API、ONNX 语义或真实语音模型验证。
+
+开发时先运行 `npm run dev`，再在另一个 PowerShell 终端设置 `$env:VITE_DEV_SERVER_URL = 'http://localhost:5317'` 后运行 `npm start`。单独打开浏览器只展示界面，无法使用 Electron 的本地桥接。
 
 接真实模型：在应用内「API 设置」页填 Base URL / 模型 / API Key 即可（也认环境变量 `DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL` / `DEEPSEEK_BASE_URL`）；不配置则走离线演示模式，仍可完整体验「工具调用 → 结果回流 → 落库」。
 
 ## 界面与设计
 
-- 视觉沿用旧桌面端 `frontend/src/App.css`：Fluent 风格、默认主色 `#009faa`、浅/深色切换（`data-theme`）、抽屉式侧边栏（默认收起，左上浮动按钮展开）、`page-header / card / plugin-card / badge / toggle-switch` 等类名与变量保持一致。
-- 页面：`对话`（chat）、`记忆`（memory）、`提示词`（prompts）、`语音`（voice）、`API 设置`（api）、`主题`（theme）、`插件管理`（plugins）、`关于`（about）。
-- 对话气泡走 Markdown 渲染（`src/Markdown.jsx`：react-markdown + remark-gfm）：标题 / 粗体斜体删除线 / 有序无序与任务列表 / 行内代码与代码块 / 引用 / 表格 / 链接 / 图片；原始 HTML 一律转义不执行。链接点击交给系统浏览器（IPC `shell:open-external`，只放行 http(s)），不把应用窗口带走。离线 mock 下发「来段 markdown 排版演示」可看到完整示例。
-- 颜色来源分两层：`src/app.css` 保留整套默认 token 作兜底（theme 插件未运行时就是这套）；theme 插件运行后通过 `theme.apply()` 写内联 CSS 变量整体覆盖当前模式的调色板（`--accent` `--bg` `--bg-card` `--bg-input` `--nav-bg` `--text` `--text-secondary`）。
-- 深浅色模式由渲染层上报 `ui:mode`，host 落盘 `.data/ui-mode.json` 并通知 theme 插件换调色板；壳开窗时读同一份存档 + `theme.json` 的背景色避免闪白。渲染层 `localStorage['y30-theme']` 只做快速首帧，最终以数据目录里的存档为准。
+- 渲染层采用 Vue 3 和提供的 WinUIonWeb 原始控件：NavigationView、TextBox、SettingsCard、ToggleSwitch、ContentDialog 等；通过 `src/ui.js` 按需注册，保留 Electron + Cordis 单运行时与既有插件接口。
+- 八个页面均可使用简体中文或 English；在「设置」页立即切换语言与显示模式，`localStorage['y30-locale']` 保存选择。首次启动根据系统语言选择中文或英文，并同步 `html.lang`、WinUI 控件辅助标签、数字和时间格式。
+- 应用按钮、状态、占位、确认框、提示词标题及说明、语音语言选项和背景文件选择框均已双语化。用户消息、模型输出、提示词正文、引擎自定义名称和插件原始诊断保持原文。切换界面语言不改写数据或模型系统提示词。
+- 文案集中在 `src/i18n/messages.mjs`，每个键同时维护两种语言。新增界面文案需补齐两列、保持插值变量一致，再运行 `check:renderer`。操作反馈保存文案键与参数，切换时重新翻译。
+- Markdown 通过 `src/markdown-tree.mjs` 的 unified / remark-gfm 语法树转为 Vue 元素，支持标题、代码、任务列表、表格、链接与图片。原始 HTML 不执行，链接和图片仅允许 http(s)，外链通过白名单 IPC 交给系统浏览器。
+- `src/app.css` 提供 Fluent 风格布局与主题变量映射；theme 插件更新颜色和背景图片。NavigationView 随窗口宽度切换布局，最低窗口为 860×560。
+- 深浅色模式通过 `ui:mode` 落盘 `.data/ui-mode.json`，壳开窗读取主题背景以避免闪白；`localStorage['y30-theme']` 负责首帧，最终以 host 存档为准。
+
+组件来源、许可和适配见 [集成说明](vendor/winui-on-web/README.y30.md) 与 [第三方声明](../THIRD_PARTY_NOTICES.md)。`check:renderer` 会对上游源码清单逐项校验，修改应用集成时不格式化 vendor。
 
 ## 模型 API 对接（llm-deepseek）
 
 - 协议：OpenAI 兼容 `POST {baseUrl}/chat/completions`，默认 `https://api.deepseek.com` + `deepseek-chat`；支持标准 `tools` / `tool_calls` 回流，30s 超时；错误信息会带 HTTP 状态和接口返回的 `error.message`。
-- 配置入口：「API 设置」页（侧边栏顶部）：Base URL、模型、API Key（password 输入框，界面上只显示掩码 `sk-…尾4`）。按钮：保存配置（立即生效）、测试连接（发一条 `ping` 最小请求，12s 超时，返回 成功/失败 · 模型 · 耗时 · 回复或错误）、清除已保存的 Key（回到离线演示）。
+- 配置入口：「API 设置」页（侧边栏底部）：Base URL、模型、API Key（password 输入框，界面上只显示掩码 `sk-…尾4`）。按钮：保存配置（立即生效）、测试连接（发一条 `ping` 最小请求，12s 超时，返回 成功/失败 · 模型 · 耗时 · 回复或错误）、清除已保存的 Key（回到离线演示）。
 - 优先级：`.data/llm.json` 保存值 > 环境变量 `DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL` / `DEEPSEEK_BASE_URL` > 默认值。没 Key = `mock` 离线演示模式，不发任何网络请求。
 - 持久化：`.data/llm.json`（`{ baseUrl?, model?, apiKey? }`，明文保存在本机数据目录；写入日志/回传渲染层的永远只有掩码，日志形如 `模型配置更新 → 模式 deepseek；模型 …；Base …；Key sk-…7890（saved）`）。
 - 校验：Base URL 必须是 http(s)；模型名仅允许字母数字和 `._:/-`（≤80 字符）；API Key 至少 8 位且不含空白。传空串 = 清除该项回默认（Key 传空串 = 清 Key）。
@@ -119,7 +142,7 @@ npm run dev        # 只起 Vite；配合 VITE_DEV_SERVER_URL=http://localhost:5
 - 合成与音频：worker `tts` 命令调 `genie.tts(..., play=False, split_sentence=False, save_path=<out>)` 写 WAV 到 `.data/tts/tmp/worker-out.wav`（本机实测首句约 8.1s → 32kHz/mono/16bit、3.12s、199KB），Node 侧用 `audio.mjs` 解析 WAV（采样率 / 声道 / 位深 / 时长）后落盘 `.data/tts/audio/tts_c_<sha1>.wav`（同文本 + 同引擎指纹命中缓存；`tts_<ts>_<rand>` 为非缓存形态）；超过 200 个自动裁最旧；`audioUrl` 提供 `data:audio/wav;base64` 给渲染层 `new Audio()` 播放。`audio.mjs` 仍保留多采样率 WAV / 裸 PCM / MP3 / OGG / FLAC 适配能力（本机 worker 产出 WAV，单测覆盖各格式分支）。
 - 对话接线（agent-loop 软依赖）：与之前一致 —— 拼 `tts.voice_hint`（总闸开时）、`wantsVoice()` 概率闸门仅真实模型模式抽签命中加 `tts.forced_voice`、`stripMarkup()` 剥离 `<tts>…</tts>`、真实模型下 `pickSpokenPhrase()` 补选口语、`speak()` 合成后把 `reply.voice` 随回复落库；<tts> 语音气泡 / 朗读按钮 / 自动播放 / 播放语速等渲染层行为不变。
 - 服务与 IPC：`tts` 服务方法 `view / updateSettings / upsertEngine / removeEngine / setActiveEngine / startModel / stopModel / speak / audioUrl / clearAudio`（去掉了 HTTP 版的 `testEngine`）+ 对内 `wantsVoice / voiceHint / forcedHint / stripMarkup / pickSpokenPhrase`；host 暴露 `ttsInvoke` 与 IPC `tts:invoke`，`uiState.tts` 推视图；tts 把 `onState` 回调接到 host 的 `onUiState`，预热/启动/关闭的状态变化实时推给渲染层。
-- 语音页（精简版）：头部只留标题 + 三个状态徽标（Python / 模型 / 音频数）；「TTS 模型」卡 = 启动TTS / 关闭TTS + 当前引擎与加载状态 + 一行 Python 运行时信息；「开关与播放」= 启用语音 / 自动播放 / 语音概率 / 播放语速；「引擎配置」= 引擎下拉 + 新增 / 删除 + 表单（名称 / 角色名 / 语言 / 模型目录 / 参考音频 / 参考音频文本，去掉了只读 ID 框与占位提示）；「试听」= 输入框 + 合成并播放（未就绪时按钮禁用并用 title 提示原因）+ 一行已合成结果；「语音文件」= 数量 / 体积 + 清空。说明性长段落与底部 section-desc 已删除，模型/Python 报错只在出错时显示。
+- 语音页：服务卡展示 Python / 模型状态、启动和关闭按钮；播放设置包含启用、自动播放、概率、语速；引擎区包含选择、新增、删除、编辑与激活；试听区包含合成播放、结果元信息、文件统计和清空。模型未就绪时禁用合成，错误保留插件原始诊断。
 - 提示词：`tts.voice_hint` / `tts.forced_voice` / `tts.spoken_phrase` 仍由 tts 插件只读注册（语法与插件正则绑定）。
 
 ## 主题插件（theme）
@@ -138,7 +161,7 @@ npm run dev        # 只起 Vite；配合 VITE_DEV_SERVER_URL=http://localhost:5
 - 持久化落点：`.data/theme/theme.json`（颜色 + 当前背景文件名）、`.data/theme/bg-*.png|jpg|webp|gif|bmp`；改色做 160ms 防抖写盘，卸载/关闭时强制 flush。重启后 `theme` 插件按存档恢复颜色与背景图。
 - 背景图先只支持图片：`png / jpg / jpeg / webp / gif / bmp`，其它后缀直接拒绝。
 - 依赖：`inject: ['theme']`。卸载 `theme` → `appearance` 置空、内联变量撤销、页面回到 CSS 默认；卸载 `ui-bridge` → `theme` 自动退回「等待依赖」，重挂后自动恢复。
-- 主题页只编辑**当前模式**的配色（`浅色配色` / `深色配色` 标题跟随顶部徽标）：要改另一套就在侧边栏切深浅色后再改；已删除页内的浅色/深色编辑切换按钮。
+- 设置页编辑当前模式的配色：通过设置页内模式开关切换深浅色后再编辑；该页同时提供语言选择。
 - 不再注册任何全局徽标（原 `workspace.header` 的「主题 #rrggbb」已删除，`workspace.header` 槽位仍可用，当前无插件挂载）。
 
 ## 插件写 UI（ui 服务）
@@ -180,13 +203,16 @@ plugins/<id>/index.mjs      export default { name, inject: [...], apply(ctx, con
 
 ## 已知边界
 
+本次验证以运行时契约、双语字典和 Electron 场景为准；下文保留的历史模型耗时与相似度示例不代表本次已重测。
+
+
 - 真实 DeepSeek 链路未实测（本机无 Key）；无 Key 时是离线演示 mock。填上 Key 后请先在「API 设置」点一次「测试连接」再聊天。
 - API Key 明文存在本机 `.data/llm.json`，没有系统凭据库加密。
 - 背景只支持图片，不支持纯色/渐变/视频；未做图片裁剪。
 - 边框、次要灰色（`--text-muted`）、状态色、阴影仍来自 `app.css` 静态 token，theme 插件暂不管。
 - 插件还不能新增整页页面（只有宿主内建页 + 槽位节点）。
 - 向量记忆：即时提取 / 周期总结只在真实模型模式生效（本机无 Key 未实测真实模型输出）；模型 95MB 在 `models/vmem/`（已 gitignore，需从安卓 assets 复制）。
-- 语音：已用本机 Python 3.13.14 + genie_tts 2.0.2 实测整条进程内链路（预热 7.3s / Yuki 加载 31.2s / 首句合成 8.1s→32kHz·mono·16bit·3.12s / 关闭 1.03s），**不再需要 HTTP 服务端**；真实模型下的概率闸门「抽签→强制语音 / 补选口语」仍需 API Key 才能在真实 LLM 下验证（本机无 Key，只验证 mock 关闭路径与提示词注册）。
+- 语音：历史记录曾用 Python 3.13.14 + genie_tts 2.0.2 验证进程内链路（预热 7.3s / Yuki 加载 31.2s / 首句合成 8.1s / 关闭 1.03s）。本次重写使用假 worker 检查，未重跑真实语音模型；真实 LLM 语音概率路径仍需配置 API Key 后验证。
 - 语音：当前 worker 只内置 genie_tts 驱动，多模型靠切换引擎配置并由 worker 一次只加载一个角色模型；`scripts/genie-local-server.py` 与旧的 HTTP 客户端方式已废弃（脚本仅留作手动调试）。
 - 语音：合成失败 / 关闭失败 / 启动失败 / Python 崩溃等异常路径由假 worker 覆盖；真 Python 的异常路径未逐一造故障实测。
 - 语音：清空音频依赖本机文件删除权限；若被安全软件/沙箱拦截，`clearAudio` 会返回 `failed` + 错误码，不会假装清空。
