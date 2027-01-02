@@ -13,9 +13,9 @@ const selectedId = ref(''),
   draft = ref(null),
   saving = ref(false),
   speaking = ref(false),
-  acting = ref(false)
+  modelActing = ref(false)
 const previewText = ref(t('voice.defaultPreview')),
-  lastSpeak = ref(null),
+  lastSpeech = ref(null),
   note = ref(null),
   confirm = ref(null)
 const selected = computed(() => engines.value.find((engine) => engine.id === selectedId.value))
@@ -39,7 +39,7 @@ const languageIndex = computed({
     if (draft.value) draft.value.language = languages.value[index]
   },
 })
-const busy = computed(() => !!tts.value?.model?.busy || acting.value)
+const busy = computed(() => !!tts.value?.model?.busy || modelActing.value)
 const canSpeak = computed(
   () =>
     !!tts.value?.enabled &&
@@ -65,15 +65,15 @@ watch(
   },
   { immediate: true },
 )
-const settings = (patch) => call('tts', 'updateSettings', [patch])
+const updateTtsSettings = (patch) => call('tts', 'updateSettings', [patch])
 async function modelAction(method) {
   if (busy.value) return
-  acting.value = true
+  modelActing.value = true
   note.value = ''
   stopAudio()
-  lastSpeak.value = null
+  lastSpeech.value = null
   await call('tts', method)
-  acting.value = false
+  modelActing.value = false
 }
 async function saveEngine() {
   if (!selected.value || saving.value) return
@@ -83,14 +83,14 @@ async function saveEngine() {
   saving.value = false
 }
 async function addEngine() {
-  const used = new Set(engines.value.map((engine) => engine.id))
-  let n = engines.value.length + 1
-  while (used.has('engine-' + n)) n++
-  const base =
+  const usedIds = new Set(engines.value.map((engine) => engine.id))
+  let suffix = engines.value.length + 1
+  while (usedIds.has('engine-' + suffix)) suffix++
+  const baseEngine =
     engines.value.find((engine) => engine.id === tts.value.activeEngine) || engines.value[0]
-  const id = 'engine-' + n
+  const id = 'engine-' + suffix
   const result = await call('tts', 'upsertEngine', [
-    { ...base, id, name: t('voice.newEngine', { n }) },
+    { ...baseEngine, id, name: t('voice.newEngine', { n: suffix }) },
   ])
   if (result?.ok) selectedId.value = id
 }
@@ -105,10 +105,10 @@ async function removeEngine() {
 async function preview() {
   if (!canSpeak.value || speaking.value || !previewText.value.trim()) return
   speaking.value = true
-  lastSpeak.value = null
+  lastSpeech.value = null
   const result = await call('tts', 'speak', [previewText.value.trim(), { cache: true }])
   if (result?.result?.audio) {
-    lastSpeak.value = result.result
+    lastSpeech.value = result.result
     await playAudio(result.result.audio)
   }
   speaking.value = false
@@ -172,7 +172,7 @@ async function clearAudio() {
         :OffContent="t('common.disabled')"
         :aria-label="t('voice.enable')"
         data-tts="enabled"
-        @update:IsOn="settings({ enabled: $event })"
+        @update:IsOn="updateTtsSettings({ enabled: $event })"
     /></SettingsCard>
     <SettingsCard
       :Header="t('voice.autoplay')"
@@ -184,7 +184,7 @@ async function clearAudio() {
         :OffContent="t('common.disabled')"
         :aria-label="t('voice.autoplay')"
         data-tts="autoplay"
-        @update:IsOn="settings({ autoPlay: $event })"
+        @update:IsOn="updateTtsSettings({ autoPlay: $event })"
     /></SettingsCard>
     <div class="two-column">
       <section class="card">
@@ -198,7 +198,7 @@ async function clearAudio() {
           :Maximum="1"
           :StepFrequency="0.05"
           :aria-label="t('voice.probability')"
-          @update:Value="settings({ voiceProb: $event })"
+          @update:Value="updateTtsSettings({ voiceProb: $event })"
         />
       </section>
       <section class="card">
@@ -212,7 +212,7 @@ async function clearAudio() {
           :Maximum="2"
           :StepFrequency="0.1"
           :aria-label="t('voice.rate')"
-          @update:Value="settings({ playbackRate: $event })"
+          @update:Value="updateTtsSettings({ playbackRate: $event })"
         />
       </section>
     </div>
@@ -298,12 +298,12 @@ async function clearAudio() {
           >{{ t(speaking ? 'voice.speaking' : 'voice.speak') }}</Button
         >
       </form>
-      <p v-if="lastSpeak" class="field-note" data-tts="preview-result">
+      <p v-if="lastSpeech" class="field-note" data-tts="preview-result">
         {{
           t('voice.generated', {
-            format: lastSpeak.container?.toUpperCase(),
-            rate: lastSpeak.sampleRate,
-            duration: formatDuration(lastSpeak.durationMs),
+            format: lastSpeech.container?.toUpperCase(),
+            rate: lastSpeech.sampleRate,
+            duration: formatDuration(lastSpeech.durationMs),
           })
         }}
       </p>

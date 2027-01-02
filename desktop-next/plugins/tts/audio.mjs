@@ -1,4 +1,3 @@
-
 export const AUDIO_FORMATS = ['auto', 'pcm', 'wav', 'mp3', 'ogg', 'flac']
 export const DEFAULT_PCM = Object.freeze({ sampleRate: 32000, channels: 1, bitDepth: 16 })
 
@@ -11,71 +10,89 @@ const MIME = {
 const EXT = { wav: 'wav', mp3: 'mp3', ogg: 'ogg', flac: 'flac' }
 
 export const mimeOfFile = (name) => {
-  const ext = String(name || '').split('.').pop().toLowerCase()
-  return MIME[ext] || 'application/octet-stream'
+  const extension = String(name || '')
+    .split('.')
+    .pop()
+    .toLowerCase()
+  return MIME[extension] || 'application/octet-stream'
 }
 
 export function normalizePcmHints(hints = {}) {
-  const int = (v, lo, hi, dflt) => {
-    const n = Number(v)
-    return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : dflt
+  const clampInt = (value, minimum, maximum, fallback) => {
+    const number = Number(value)
+    return Number.isFinite(number)
+      ? Math.min(maximum, Math.max(minimum, Math.round(number)))
+      : fallback
   }
   return {
-    sampleRate: int(hints.sampleRate, 8000, 192000, DEFAULT_PCM.sampleRate),
-    channels: int(hints.channels, 1, 2, DEFAULT_PCM.channels),
-    bitDepth: [8, 16, 24, 32].includes(Number(hints.bitDepth)) ? Number(hints.bitDepth) : DEFAULT_PCM.bitDepth,
+    sampleRate: clampInt(hints.sampleRate, 8000, 192000, DEFAULT_PCM.sampleRate),
+    channels: clampInt(hints.channels, 1, 2, DEFAULT_PCM.channels),
+    bitDepth: [8, 16, 24, 32].includes(Number(hints.bitDepth))
+      ? Number(hints.bitDepth)
+      : DEFAULT_PCM.bitDepth,
   }
 }
 
 export function detectContainer(input) {
-  const buf = Buffer.isBuffer(input) ? input : Buffer.from(input)
-  if (buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WAVE') return 'wav'
-  if (buf.length >= 4 && buf.toString('ascii', 0, 4) === 'OggS') return 'ogg'
-  if (buf.length >= 4 && buf.toString('ascii', 0, 4) === 'fLaC') return 'flac'
-  if (buf.length >= 3 && buf.toString('ascii', 0, 3) === 'ID3') return 'mp3'
-  if (buf.length >= 2 && buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0) {
-    const layerBits = (buf[1] >> 1) & 3
-    const versionBits = (buf[1] >> 3) & 3
+  const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input)
+  if (
+    buffer.length >= 12 &&
+    buffer.toString('ascii', 0, 4) === 'RIFF' &&
+    buffer.toString('ascii', 8, 12) === 'WAVE'
+  )
+    return 'wav'
+  if (buffer.length >= 4 && buffer.toString('ascii', 0, 4) === 'OggS') return 'ogg'
+  if (buffer.length >= 4 && buffer.toString('ascii', 0, 4) === 'fLaC') return 'flac'
+  if (buffer.length >= 3 && buffer.toString('ascii', 0, 3) === 'ID3') return 'mp3'
+  if (buffer.length >= 2 && buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0) {
+    const layerBits = (buffer[1] >> 1) & 3
+    const versionBits = (buffer[1] >> 3) & 3
     if (layerBits !== 0 && versionBits !== 1) return 'mp3'
   }
   return null
 }
 
 export function parseWav(input) {
-  const buf = Buffer.isBuffer(input) ? input : Buffer.from(input)
-  if (buf.length < 12 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') return null
-  let off = 12
-  let fmt = null
+  const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input)
+  if (
+    buffer.length < 12 ||
+    buffer.toString('ascii', 0, 4) !== 'RIFF' ||
+    buffer.toString('ascii', 8, 12) !== 'WAVE'
+  )
+    return null
+  let offset = 12
+  let format = null
   let dataOffset = -1
   let dataSize = 0
-  while (off + 8 <= buf.length) {
-    const id = buf.toString('ascii', off, off + 4)
-    const size = buf.readUInt32LE(off + 4)
-    const body = off + 8
-    if (id === 'fmt ' && size >= 16 && body + 16 <= buf.length) {
-      fmt = {
-        formatTag: buf.readUInt16LE(body),
-        channels: buf.readUInt16LE(body + 2),
-        sampleRate: buf.readUInt32LE(body + 4),
-        byteRate: buf.readUInt32LE(body + 8),
-        blockAlign: buf.readUInt16LE(body + 12),
-        bitsPerSample: buf.readUInt16LE(body + 14),
+  while (offset + 8 <= buffer.length) {
+    const chunkId = buffer.toString('ascii', offset, offset + 4)
+    const chunkSize = buffer.readUInt32LE(offset + 4)
+    const bodyOffset = offset + 8
+    if (chunkId === 'fmt ' && chunkSize >= 16 && bodyOffset + 16 <= buffer.length) {
+      format = {
+        formatTag: buffer.readUInt16LE(bodyOffset),
+        channels: buffer.readUInt16LE(bodyOffset + 2),
+        sampleRate: buffer.readUInt32LE(bodyOffset + 4),
+        byteRate: buffer.readUInt32LE(bodyOffset + 8),
+        blockAlign: buffer.readUInt16LE(bodyOffset + 12),
+        bitsPerSample: buffer.readUInt16LE(bodyOffset + 14),
       }
-    } else if (id === 'data') {
-      dataOffset = body
-      dataSize = Math.min(size || buf.length - body, buf.length - body)
-      if (fmt) break
+    } else if (chunkId === 'data') {
+      dataOffset = bodyOffset
+      dataSize = Math.min(chunkSize || buffer.length - bodyOffset, buffer.length - bodyOffset)
+      if (format) break
     }
-    off = body + size + (size % 2)
+    offset = bodyOffset + chunkSize + (chunkSize % 2)
   }
-  if (!fmt || dataOffset < 0 || !fmt.sampleRate) return null
-  const blockAlign = fmt.blockAlign || Math.max(1, Math.round((fmt.channels * fmt.bitsPerSample) / 8))
+  if (!format || dataOffset < 0 || !format.sampleRate) return null
+  const blockAlign =
+    format.blockAlign || Math.max(1, Math.round((format.channels * format.bitsPerSample) / 8))
   const frames = blockAlign > 0 ? dataSize / blockAlign : 0
   return {
-    ...fmt,
+    ...format,
     dataOffset,
     dataSize,
-    durationMs: fmt.sampleRate > 0 ? Math.round((frames / fmt.sampleRate) * 1000) : null,
+    durationMs: format.sampleRate > 0 ? Math.round((frames / format.sampleRate) * 1000) : null,
   }
 }
 
@@ -88,56 +105,67 @@ const MP3_RATES = {
 }
 
 export function parseMp3(input) {
-  const buf = Buffer.isBuffer(input) ? input : Buffer.from(input)
-  let start = 0
-  if (buf.length >= 10 && buf.toString('ascii', 0, 3) === 'ID3') {
-    const size = ((buf[6] & 0x7f) << 21) | ((buf[7] & 0x7f) << 14) | ((buf[8] & 0x7f) << 7) | (buf[9] & 0x7f)
-    start = Math.min(buf.length, 10 + size)
+  const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input)
+  let audioStart = 0
+  if (buffer.length >= 10 && buffer.toString('ascii', 0, 3) === 'ID3') {
+    const tagSize =
+      ((buffer[6] & 0x7f) << 21) |
+      ((buffer[7] & 0x7f) << 14) |
+      ((buffer[8] & 0x7f) << 7) |
+      (buffer[9] & 0x7f)
+    audioStart = Math.min(buffer.length, 10 + tagSize)
   }
-  for (let i = start; i + 4 <= Math.min(buf.length, start + 4096); i++) {
-    if (buf[i] !== 0xff || (buf[i + 1] & 0xe0) !== 0xe0) continue
-    const versionBits = (buf[i + 1] >> 3) & 3
-    const layerBits = (buf[i + 1] >> 1) & 3
+  for (let index = audioStart; index + 4 <= Math.min(buffer.length, audioStart + 4096); index++) {
+    if (buffer[index] !== 0xff || (buffer[index + 1] & 0xe0) !== 0xe0) continue
+    const versionBits = (buffer[index + 1] >> 3) & 3
+    const layerBits = (buffer[index + 1] >> 1) & 3
     if (versionBits === 1 || layerBits === 0) continue
-    const bitrateIdx = (buf[i + 2] >> 4) & 0xf
-    const rateIdx = (buf[i + 2] >> 2) & 3
-    if (bitrateIdx === 0 || bitrateIdx === 15 || rateIdx === 3) continue
-    const mpeg1 = versionBits === 3
-    const table = mpeg1 ? MP3_BITRATE_V1_L3 : MP3_BITRATE_V2_L3
-    const bitrate = table[bitrateIdx] * 1000
-    const sampleRate = MP3_RATES[versionBits][rateIdx]
-    const channels = ((buf[i + 3] >> 6) & 3) === 3 ? 1 : 2
-    const durationMs = bitrate > 0 ? Math.round((((buf.length - start) * 8) / bitrate) * 1000) : null
+    const bitrateIndex = (buffer[index + 2] >> 4) & 0xf
+    const sampleRateIndex = (buffer[index + 2] >> 2) & 3
+    if (bitrateIndex === 0 || bitrateIndex === 15 || sampleRateIndex === 3) continue
+    const isMpeg1 = versionBits === 3
+    const bitrateTable = isMpeg1 ? MP3_BITRATE_V1_L3 : MP3_BITRATE_V2_L3
+    const bitrate = bitrateTable[bitrateIndex] * 1000
+    const sampleRate = MP3_RATES[versionBits][sampleRateIndex]
+    const channels = ((buffer[index + 3] >> 6) & 3) === 3 ? 1 : 2
+    const durationMs =
+      bitrate > 0 ? Math.round((((buffer.length - audioStart) * 8) / bitrate) * 1000) : null
     return { sampleRate, channels, bitrate, durationMs, bitsPerSample: null }
   }
   return null
 }
 
 function parseOgg(input) {
-  const buf = input
-  const idx = buf.indexOf(Buffer.from('vorbis', 'ascii'))
-  if (idx > 0 && idx + 16 <= buf.length) {
-    const body = idx + 6 + 4 // "vorbis" + version(4)
-    const channels = buf[body]
-    const sampleRate = buf.readUInt32LE(body + 1)
-    if (channels >= 1 && sampleRate >= 8000 && sampleRate <= 192000) return { channels, sampleRate, durationMs: null, bitsPerSample: null }
+  const buffer = input
+  const vorbisIndex = buffer.indexOf(Buffer.from('vorbis', 'ascii'))
+  if (vorbisIndex > 0 && vorbisIndex + 16 <= buffer.length) {
+    const bodyOffset = vorbisIndex + 6 + 4 // "vorbis" + version(4)
+    const channels = buffer[bodyOffset]
+    const sampleRate = buffer.readUInt32LE(bodyOffset + 1)
+    if (channels >= 1 && sampleRate >= 8000 && sampleRate <= 192000)
+      return { channels, sampleRate, durationMs: null, bitsPerSample: null }
   }
-  const opus = buf.indexOf(Buffer.from('OpusHead', 'ascii'))
-  if (opus > 0 && opus + 19 <= buf.length) {
-    return { channels: buf[opus + 9], sampleRate: 48000, durationMs: null, bitsPerSample: null }
+  const opusIndex = buffer.indexOf(Buffer.from('OpusHead', 'ascii'))
+  if (opusIndex > 0 && opusIndex + 19 <= buffer.length) {
+    return {
+      channels: buffer[opusIndex + 9],
+      sampleRate: 48000,
+      durationMs: null,
+      bitsPerSample: null,
+    }
   }
   return { channels: null, sampleRate: null, durationMs: null, bitsPerSample: null }
 }
 
 function parseFlac(input) {
-  const buf = input
-  if (buf.length < 8 + 18 || buf.toString('ascii', 0, 4) !== 'fLaC') return null
-  const b = buf.subarray(8, 26)
-  const hi = b.readUInt32BE(10)
-  const sampleRate = hi >>> 12
-  const channels = ((hi >>> 9) & 0x7) + 1
-  const bitsPerSample = ((hi >>> 4) & 0x1f) + 1
-  const totalSamples = (hi & 0xf) * 2 ** 32 + b.readUInt32BE(14)
+  const buffer = input
+  if (buffer.length < 8 + 18 || buffer.toString('ascii', 0, 4) !== 'fLaC') return null
+  const header = buffer.subarray(8, 26)
+  const high = header.readUInt32BE(10)
+  const sampleRate = high >>> 12
+  const channels = ((high >>> 9) & 0x7) + 1
+  const bitsPerSample = ((high >>> 4) & 0x1f) + 1
+  const totalSamples = (high & 0xf) * 2 ** 32 + header.readUInt32BE(14)
   if (!sampleRate) return null
   return {
     sampleRate,
@@ -176,97 +204,97 @@ export function pcmDurationMs(byteLength, hints = {}) {
 }
 
 export function analyzeAudio(input, hints = {}, declared = 'auto') {
-  const buf = Buffer.isBuffer(input) ? input : Buffer.from(input)
-  if (!buf.length) throw new Error('语音服务返回了空响应')
-  const head = buf.subarray(0, Math.min(96, buf.length)).toString('utf8').trimStart()
-  if (head.startsWith('{') || head.startsWith('[')) {
-    throw new Error(`语音服务返回的不是音频（${head.replace(/\s+/g, ' ').slice(0, 120)}）`)
+  const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input)
+  if (!buffer.length) throw new Error('语音服务返回了空响应')
+  const previewText = buffer.subarray(0, Math.min(96, buffer.length)).toString('utf8').trimStart()
+  if (previewText.startsWith('{') || previewText.startsWith('[')) {
+    throw new Error(`语音服务返回的不是音频（${previewText.replace(/\s+/g, ' ').slice(0, 120)}）`)
   }
-  const want = AUDIO_FORMATS.includes(String(declared)) ? String(declared) : 'auto'
-  let container = want
-  if (want === 'auto') container = detectContainer(buf) || 'pcm'
-  else if (container !== 'pcm' && detectContainer(buf) !== container) {
+  const requestedFormat = AUDIO_FORMATS.includes(String(declared)) ? String(declared) : 'auto'
+  let container = requestedFormat
+  if (requestedFormat === 'auto') container = detectContainer(buffer) || 'pcm'
+  else if (container !== 'pcm' && detectContainer(buffer) !== container) {
     if (container === 'wav') throw new Error('响应被声明为 WAV，但字节里没有 RIFF/WAVE 头')
   }
 
   if (container === 'pcm') {
-    const norm = normalizePcmHints(hints)
-    const wav = pcmToWav(buf, norm)
+    const normalizedHints = normalizePcmHints(hints)
+    const wavBuffer = pcmToWav(buffer, normalizedHints)
     return {
-      buffer: wav,
+      buffer: wavBuffer,
       container: 'wav',
       ext: EXT.wav,
       mime: MIME.wav,
-      sampleRate: norm.sampleRate,
-      channels: norm.channels,
-      bitsPerSample: norm.bitDepth,
-      durationMs: pcmDurationMs(wav.length - 44, norm),
-      bytes: wav.length,
+      sampleRate: normalizedHints.sampleRate,
+      channels: normalizedHints.channels,
+      bitsPerSample: normalizedHints.bitDepth,
+      durationMs: pcmDurationMs(wavBuffer.length - 44, normalizedHints),
+      bytes: wavBuffer.length,
       source: 'pcm',
     }
   }
 
   if (container === 'wav') {
-    const w = parseWav(buf)
-    if (!w) throw new Error('响应是 WAV 但解析 fmt/data 失败')
+    const wavInfo = parseWav(buffer)
+    if (!wavInfo) throw new Error('响应是 WAV 但解析 fmt/data 失败')
     return {
-      buffer: buf,
+      buffer: buffer,
       container: 'wav',
       ext: EXT.wav,
       mime: MIME.wav,
-      sampleRate: w.sampleRate,
-      channels: w.channels,
-      bitsPerSample: w.bitsPerSample,
-      durationMs: w.durationMs,
-      bytes: buf.length,
+      sampleRate: wavInfo.sampleRate,
+      channels: wavInfo.channels,
+      bitsPerSample: wavInfo.bitsPerSample,
+      durationMs: wavInfo.durationMs,
+      bytes: buffer.length,
       source: 'wav',
     }
   }
 
   if (container === 'mp3') {
-    const m = parseMp3(buf) || {}
+    const mp3Info = parseMp3(buffer) || {}
     return {
-      buffer: buf,
+      buffer: buffer,
       container: 'mp3',
       ext: EXT.mp3,
       mime: MIME.mp3,
-      sampleRate: m.sampleRate ?? null,
-      channels: m.channels ?? null,
+      sampleRate: mp3Info.sampleRate ?? null,
+      channels: mp3Info.channels ?? null,
       bitsPerSample: null,
-      durationMs: m.durationMs ?? null,
-      bytes: buf.length,
+      durationMs: mp3Info.durationMs ?? null,
+      bytes: buffer.length,
       source: 'mp3',
     }
   }
 
   if (container === 'ogg') {
-    const o = parseOgg(buf)
+    const oggInfo = parseOgg(buffer)
     return {
-      buffer: buf,
+      buffer: buffer,
       container: 'ogg',
       ext: EXT.ogg,
       mime: MIME.ogg,
-      sampleRate: o.sampleRate,
-      channels: o.channels,
-      bitsPerSample: o.bitsPerSample ?? null,
-      durationMs: o.durationMs,
-      bytes: buf.length,
+      sampleRate: oggInfo.sampleRate,
+      channels: oggInfo.channels,
+      bitsPerSample: oggInfo.bitsPerSample ?? null,
+      durationMs: oggInfo.durationMs,
+      bytes: buffer.length,
       source: 'ogg',
     }
   }
 
   // flac
-  const f = parseFlac(buf) || {}
+  const flacInfo = parseFlac(buffer) || {}
   return {
-    buffer: buf,
+    buffer: buffer,
     container: 'flac',
     ext: EXT.flac,
     mime: MIME.flac,
-    sampleRate: f.sampleRate ?? null,
-    channels: f.channels ?? null,
-    bitsPerSample: f.bitsPerSample ?? null,
-    durationMs: f.durationMs ?? null,
-    bytes: buf.length,
+    sampleRate: flacInfo.sampleRate ?? null,
+    channels: flacInfo.channels ?? null,
+    bitsPerSample: flacInfo.bitsPerSample ?? null,
+    durationMs: flacInfo.durationMs ?? null,
+    bytes: buffer.length,
     source: 'flac',
   }
 }

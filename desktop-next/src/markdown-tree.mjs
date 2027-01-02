@@ -9,12 +9,12 @@ const tags = new Set(
     ' ',
   ),
 )
-export function safeUrl(value) {
-  const url = String(value || '').trim()
+export function safeUrl(urlValue) {
+  const url = String(urlValue || '').trim()
   return /^https?:\/\//i.test(url) ? url : undefined
 }
 export function markdownTree(content) {
-  function clean(node) {
+  function convertNode(node) {
     if (node.type === 'text') return { text: node.value }
     if (node.type !== 'root' && (node.type !== 'element' || !tags.has(node.tagName))) return null
     const props = {}
@@ -29,7 +29,9 @@ export function markdownTree(content) {
       props.loading = 'lazy'
     }
     if (node.tagName === 'code' && original.className)
-      props.class = original.className.filter((c) => /^language-[\w-]+$/.test(c)).join(' ')
+      props.class = original.className
+        .filter((className) => /^language-[\w-]+$/.test(className))
+        .join(' ')
     if (node.tagName === 'ol' && original.start) props.start = Number(original.start)
     if (node.tagName === 'input')
       Object.assign(props, { type: 'checkbox', disabled: true, checked: !!original.checked })
@@ -39,8 +41,8 @@ export function markdownTree(content) {
     return {
       tag: node.tagName || 'div',
       props,
-      children: (node.children || []).map(clean).filter(Boolean),
+      children: (node.children || []).map(convertNode).filter(Boolean),
     }
   }
-  return clean(processor.runSync(processor.parse(String(content ?? ''))))
+  return convertNode(processor.runSync(processor.parse(String(content ?? ''))))
 }

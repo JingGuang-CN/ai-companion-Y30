@@ -3,15 +3,19 @@ import { exec } from 'node:child_process'
 const SHELL_DESC =
   '在本机执行一条 shell 命令并返回输出（约 8 秒超时；非交互式；单条命令，输出过长会截断）。'
 
-function runShell(cmd) {
+function runShell(command) {
   return new Promise((resolve) => {
-    exec(cmd, { timeout: 8000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) {
-        resolve(`exit=${err.code ?? 'error'} stderr=${String(stderr || err.message).trim().slice(0, 400)}`)
+    exec(command, { timeout: 8000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
+      if (error) {
+        resolve(
+          `exit=${error.code ?? 'error'} stderr=${String(stderr || error.message)
+            .trim()
+            .slice(0, 400)}`,
+        )
         return
       }
-      const out = `${stdout || ''}${stderr || ''}`.trim()
-      resolve(out ? out.slice(0, 2000) : '(无输出)')
+      const output = `${stdout || ''}${stderr || ''}`.trim()
+      resolve(output ? output.slice(0, 2000) : '(无输出)')
     })
   })
 }
@@ -61,7 +65,7 @@ export default {
           properties: { cmd: { type: 'string', description: '要执行的命令' } },
           required: ['cmd'],
         },
-        run: ({ cmd }) => runShell(String(cmd ?? '')).then((out) => `$ ${cmd}\n${out}`),
+        run: ({ cmd }) => runShell(String(cmd ?? '')).then((output) => `$ ${cmd}\n${output}`),
       })
       return () => registry.delete('shell_exec')
     }, 'tools:shell_exec')

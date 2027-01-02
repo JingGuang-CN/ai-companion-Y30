@@ -44,7 +44,7 @@ Model connections support Chat Completions and Responses with a saved API format
 
 ## Checks
 
-`npm test` runs unit, renderer, and runtime contracts; `npm run test:unit` runs retrieval and model API unit tests. `npm run check:renderer` checks locale keys, Markdown handling, and vendored source integrity. `npm run format:check` checks maintained renderer formatting. `npm run smoke:ui` exercises Electron after a build, using separate temporary data and a fake voice worker. `npm run bench` measures candidate selection.
+`npm test` runs unit, renderer, and runtime contracts; `npm run test:unit` runs retrieval and model API unit tests. `npm run check:renderer` checks locale keys, Markdown handling, and vendored source integrity. `npm run format:check` checks formatting of maintained desktop-next code (renderer, Electron, runtime, plugins, scripts, and tests). `npm run smoke:ui` exercises Electron after a build, using separate temporary data and a fake voice worker. `npm run bench` measures candidate selection.
 
 Memory engine contracts use explicit test vectors. Runtime contracts report real-model scenarios as skipped when weights are absent and verify unavailable-model behavior. Real semantic quality and model latency require the corresponding resources.
 

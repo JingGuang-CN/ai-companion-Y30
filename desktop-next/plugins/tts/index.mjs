@@ -32,12 +32,14 @@ const SPOKEN_HINT = `你在和用户聊天。现在请用一句口语、自然�
 用户刚才说：{{user_text}}
 你刚才的文字回复：{{reply_text}}`
 
-const clamp = (v, lo, hi, dflt) => {
-  const n = Number(v)
-  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt
+const clamp = (value, minimum, maximum, fallback) => {
+  const number = Number(value)
+  return Number.isFinite(number) ? Math.min(maximum, Math.max(minimum, number)) : fallback
 }
-const fillVars = (tpl, vars = {}) =>
-  String(tpl ?? '').replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_m, k) => (vars[k] === undefined || vars[k] === null ? '' : String(vars[k])))
+const fillVars = (template, variables = {}) =>
+  String(template ?? '').replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_match, key) =>
+    variables[key] === undefined || variables[key] === null ? '' : String(variables[key]),
+  )
 
 function baseSettings() {
   return {
@@ -52,41 +54,51 @@ function baseSettings() {
   }
 }
 
-function loadSettings(file, log) {
-  const s = baseSettings()
+function loadSettings(settingsFile, log) {
+  const settings = baseSettings()
   let raw = null
   try {
-    raw = JSON.parse(fs.readFileSync(file, 'utf8'))
+    raw = JSON.parse(fs.readFileSync(settingsFile, 'utf8'))
   } catch {
-    return s
+    return settings
   }
-  if (!raw || typeof raw !== 'object') return s
-  if (typeof raw.enabled === 'boolean') s.enabled = raw.enabled
-  if (typeof raw.autoPlay === 'boolean') s.autoPlay = raw.autoPlay
-  s.voiceProb = clamp(raw.voiceProb, 0, 1, s.voiceProb)
-  s.playbackRate = clamp(raw.playbackRate, 0.5, 2, s.playbackRate)
-  if (typeof raw.pythonExe === 'string') s.pythonExe = raw.pythonExe
-  if (typeof raw.genieDataDir === 'string' && raw.genieDataDir.trim()) s.genieDataDir = raw.genieDataDir.trim()
-  const engines = []
-  const seen = new Set()
-  for (const e of Array.isArray(raw.engines) ? raw.engines : []) {
+  if (!raw || typeof raw !== 'object') return settings
+  if (typeof raw.enabled === 'boolean') settings.enabled = raw.enabled
+  if (typeof raw.autoPlay === 'boolean') settings.autoPlay = raw.autoPlay
+  settings.voiceProb = clamp(raw.voiceProb, 0, 1, settings.voiceProb)
+  settings.playbackRate = clamp(raw.playbackRate, 0.5, 2, settings.playbackRate)
+  if (typeof raw.pythonExe === 'string') settings.pythonExe = raw.pythonExe
+  if (typeof raw.genieDataDir === 'string' && raw.genieDataDir.trim())
+    settings.genieDataDir = raw.genieDataDir.trim()
+  const validEngines = []
+  const seenIds = new Set()
+  for (const savedEngine of Array.isArray(raw.engines) ? raw.engines : []) {
     try {
-      const n = normalizeEngine(e)
-      if (seen.has(n.id)) continue
-      seen.add(n.id)
-      engines.push(n)
-      if (engines.length >= MAX_ENGINES) break
-    } catch (err) {
-      log(`忽略存档里的非法引擎配置：${err?.message || err}`)
+      const normalizedEngine = normalizeEngine(savedEngine)
+      if (seenIds.has(normalizedEngine.id)) continue
+      seenIds.add(normalizedEngine.id)
+      validEngines.push(normalizedEngine)
+      if (validEngines.length >= MAX_ENGINES) break
+    } catch (error) {
+      log(`忽略存档里的非法引擎配置：${error?.message || error}`)
     }
   }
-  if (engines.length) s.engines = engines
-  s.activeEngine = s.engines.some((e) => e.id === raw.activeEngine) ? raw.activeEngine : s.engines[0].id
-  return s
+  if (validEngines.length) settings.engines = validEngines
+  settings.activeEngine = settings.engines.some((engine) => engine.id === raw.activeEngine)
+    ? raw.activeEngine
+    : settings.engines[0].id
+  return settings
 }
 
 function initialModelState() {
-  return { state: 'unloaded', engineId: null, engineName: null, error: null, loadedAt: null, loadMs: null }
+  return {
+    state: 'unloaded',
+    engineId: null,
+    engineName: null,
+    error: null,
+    loadedAt: null,
+    loadMs: null,
+  }
 }
 
 export default {
@@ -96,17 +108,17 @@ export default {
     const ttsDir = path.join(dataDir, 'tts')
     const audioDir = path.join(ttsDir, 'audio')
     const tmpDir = path.join(ttsDir, 'tmp')
-    const tmpOut = path.join(tmpDir, 'worker-out.wav')
+    const tmpOutputPath = path.join(tmpDir, 'worker-out.wav')
     const settingsFile = path.join(ttsDir, 'settings.json')
     const log = (...args) => console.log('[tts]', ...args)
     fs.mkdirSync(audioDir, { recursive: true })
 
     let settings = loadSettings(settingsFile, log)
     let disposed = false
-    const cache = new Map()
+    const audioCache = new Map()
     let worker = null
     let prewarmPromise = null
-    let loaded = null
+    let loadedModel = null
 
     const runtime = {
       python: {
@@ -126,8 +138,8 @@ export default {
       if (disposed) return
       try {
         config.onState?.()
-      } catch (err) {
-        console.warn('[tts] onState 回调异常（忽略）：', err?.message || err)
+      } catch (error) {
+        console.warn('[tts] onState 回调异常（忽略）：', error?.message || error)
       }
     }
 
@@ -135,8 +147,8 @@ export default {
       try {
         fs.mkdirSync(ttsDir, { recursive: true })
         fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2), 'utf8')
-      } catch (err) {
-        console.error('[tts] 写 settings.json 失败：', err)
+      } catch (error) {
+        console.error('[tts] 写 settings.json 失败：', error)
       }
     }
     saveSettings()
@@ -151,41 +163,43 @@ export default {
       return run
     }
 
-    const activeEngine = () => settings.engines.find((e) => e.id === settings.activeEngine) || settings.engines[0]
+    const currentEngine = () =>
+      settings.engines.find((engine) => engine.id === settings.activeEngine) || settings.engines[0]
 
     const listAudio = () => {
-      let names = []
+      let fileNames = []
       try {
-        names = fs.readdirSync(audioDir)
+        fileNames = fs.readdirSync(audioDir)
       } catch {
         return []
       }
-      const out = []
-      for (const file of names) {
+      const audioFiles = []
+      for (const file of fileNames) {
         if (!AUDIO_FILE_RE.test(file)) continue
         try {
-          const st = fs.statSync(path.join(audioDir, file))
-          out.push({ file, bytes: st.size, mtimeMs: st.mtimeMs })
+          const stats = fs.statSync(path.join(audioDir, file))
+          audioFiles.push({ file, bytes: stats.size, mtimeMs: stats.mtimeMs })
         } catch {}
       }
-      return out
+      return audioFiles
     }
-    const dropCacheValue = (file) => {
-      for (const [k, v] of cache) if (v === file) cache.delete(k)
+    const dropCacheEntries = (file) => {
+      for (const [cacheKey, cachedFile] of audioCache)
+        if (cachedFile === file) audioCache.delete(cacheKey)
     }
     const prune = () => {
-      const files = listAudio()
-      if (files.length <= MAX_AUDIO_FILES) return 0
-      files.sort((a, b) => a.mtimeMs - b.mtimeMs)
-      let removed = 0
-      for (const f of files.slice(0, files.length - MAX_AUDIO_FILES)) {
+      const audioFiles = listAudio()
+      if (audioFiles.length <= MAX_AUDIO_FILES) return 0
+      audioFiles.sort((first, second) => first.mtimeMs - second.mtimeMs)
+      let removedCount = 0
+      for (const file of audioFiles.slice(0, audioFiles.length - MAX_AUDIO_FILES)) {
         try {
-          fs.unlinkSync(path.join(audioDir, f.file))
-          dropCacheValue(f.file)
-          removed++
+          fs.unlinkSync(path.join(audioDir, file.file))
+          dropCacheEntries(file.file)
+          removedCount++
         } catch {}
       }
-      return removed
+      return removedCount
     }
 
     function ensureWorker() {
@@ -199,83 +213,100 @@ export default {
           } catch {}
           worker = null
         }
-        runtime.python = { ...runtime.python, state: 'starting', error: null, genieDataDir: settings.genieDataDir }
+        runtime.python = {
+          ...runtime.python,
+          state: 'starting',
+          error: null,
+          genieDataDir: settings.genieDataDir,
+        }
         notify()
         try {
-          const overrideWorker = process.env.YORUPRISM_TTS_WORKER
-          let exe = ''
+          const overrideWorkerPath = process.env.YORUPRISM_TTS_WORKER
+          let pythonExe = ''
           let scriptPath = ''
-          if (overrideWorker) {
-            exe = process.env.YORUPRISM_TTS_PYTHON || process.execPath
-            scriptPath = overrideWorker
+          if (overrideWorkerPath) {
+            pythonExe = process.env.YORUPRISM_TTS_PYTHON || process.execPath
+            scriptPath = overrideWorkerPath
           } else {
             scriptPath = fileURLToPath(new URL('./genie_worker.py', import.meta.url))
             if (!fs.existsSync(settings.genieDataDir)) {
-              throw new Error(`GenieData 目录不存在：${settings.genieDataDir}（在 .data/tts/settings.json 改 genieDataDir，或确认 Y10 的 genie-data 还在）`)
+              throw new Error(
+                `GenieData 目录不存在：${settings.genieDataDir}（在 .data/tts/settings.json 改 genieDataDir，或确认 Y10 的 genie-data 还在）`,
+              )
             }
-            const found = await discoverPython({ saved: settings.pythonExe, genieDataDir: settings.genieDataDir, log })
-            if (!found) {
-              throw new Error('找不到装了 genie_tts + onnxruntime 的 Python 解释器（可设环境变量 YORUPRISM_GENIE_PYTHON，或在 .data/tts/settings.json 填 pythonExe）')
+            const discoveredPython = await discoverPython({
+              saved: settings.pythonExe,
+              genieDataDir: settings.genieDataDir,
+              log,
+            })
+            if (!discoveredPython) {
+              throw new Error(
+                '找不到装了 genie_tts + onnxruntime 的 Python 解释器（可设环境变量 YORUPRISM_GENIE_PYTHON，或在 .data/tts/settings.json 填 pythonExe）',
+              )
             }
-            exe = found.exe
-            if (exe !== settings.pythonExe) {
-              settings.pythonExe = exe
+            pythonExe = discoveredPython.exe
+            if (pythonExe !== settings.pythonExe) {
+              settings.pythonExe = pythonExe
               saveSettings()
             }
           }
-          runtime.python = { ...runtime.python, interpreter: exe }
+          runtime.python = { ...runtime.python, interpreter: pythonExe }
           notify()
 
-          const w = new GenieWorker({
-            pythonExe: exe,
+          const nextWorker = new GenieWorker({
+            pythonExe: pythonExe,
             scriptPath,
             genieDataDir: settings.genieDataDir,
-            log: (msg) => log(msg),
-            onExit: (evt) => {
-              if (disposed || worker !== w) return
+            log: (message) => log(message),
+            onExit: (event) => {
+              if (disposed || worker !== nextWorker) return
               worker = null
               runtime.python = {
                 ...runtime.python,
                 state: 'error',
-                interpreter: exe,
-                error: `Python 进程已退出（code=${evt?.code ?? '?'}）`,
+                interpreter: pythonExe,
+                error: `Python 进程已退出（code=${event?.code ?? '?'}）`,
               }
               if (runtime.model.state !== 'unloaded') {
-                loaded = null
+                loadedModel = null
                 runtime.model = initialModelState()
               }
               notify()
             },
           })
-          worker = w
-          const ready = await w.start()
-          if (worker !== w) throw new Error('Python worker 已被替换')
+          worker = nextWorker
+          const readyInfo = await nextWorker.start()
+          if (worker !== nextWorker) throw new Error('Python worker 已被替换')
           runtime.python = {
             state: 'ready',
-            interpreter: exe,
-            version: ready.python ?? null,
-            genieTts: ready.genieTts ?? null,
-            onnxruntime: ready.onnxruntime ?? null,
-            prewarmMs: ready.prewarmMs ?? null,
+            interpreter: pythonExe,
+            version: readyInfo.python ?? null,
+            genieTts: readyInfo.genieTts ?? null,
+            onnxruntime: readyInfo.onnxruntime ?? null,
+            prewarmMs: readyInfo.prewarmMs ?? null,
             error: null,
             genieDataDir: settings.genieDataDir,
           }
           notify()
           log(
-            `Python 预热完成（${ready.prewarmMs ?? '?'}ms）：Python ${ready.python ?? '?'} · genie_tts ${ready.genieTts ?? '?'} · onnxruntime ${ready.onnxruntime ?? '?'}；解释器 ${exe}`,
+            `Python 预热完成（${readyInfo.prewarmMs ?? '?'}ms）：Python ${readyInfo.python ?? '?'} · genie_tts ${readyInfo.genieTts ?? '?'} · onnxruntime ${readyInfo.onnxruntime ?? '?'}；解释器 ${pythonExe}`,
           )
-          return w
-        } catch (err) {
+          return nextWorker
+        } catch (error) {
           if (worker) {
             try {
               worker.kill()
             } catch {}
             worker = null
           }
-          runtime.python = { ...runtime.python, state: 'error', error: String(err?.message || err) }
+          runtime.python = {
+            ...runtime.python,
+            state: 'error',
+            error: String(error?.message || error),
+          }
           notify()
           log(`Python 预热失败：${runtime.python.error}`)
-          throw err
+          throw error
         }
       })().finally(() => {
         prewarmPromise = null
@@ -284,16 +315,22 @@ export default {
     }
 
     const view = () => {
-      const files = listAudio()
-      const active = activeEngine()
+      const audioFiles = listAudio()
+      const activeEngine = currentEngine()
       return {
         enabled: !!settings.enabled,
         voiceProb: settings.voiceProb,
         autoPlay: !!settings.autoPlay,
         playbackRate: settings.playbackRate,
         activeEngine: settings.activeEngine,
-        engines: settings.engines.map((e) => ({ ...e, active: e.id === settings.activeEngine })),
-        stats: { files: files.length, bytes: files.reduce((n, f) => n + f.bytes, 0) },
+        engines: settings.engines.map((engine) => ({
+          ...engine,
+          active: engine.id === settings.activeEngine,
+        })),
+        stats: {
+          files: audioFiles.length,
+          bytes: audioFiles.reduce((total, file) => total + file.bytes, 0),
+        },
         python: { ...runtime.python },
         model: {
           ...runtime.model,
@@ -301,67 +338,81 @@ export default {
         },
         defaults: {
           preview: '你好，我是 YoruPrism 的语音助手。',
-          loadedMatches: loaded ? loaded.engineId === active.id && loaded.fp === engineFingerprint(active) : false,
+          loadedMatches: loadedModel
+            ? loadedModel.engineId === activeEngine.id &&
+              loadedModel.fp === engineFingerprint(activeEngine)
+            : false,
         },
         languages: [...ENGINE_LANGUAGES],
       }
     }
 
     const metaOfFile = (file, engine, text, base) => {
-      const buf = fs.readFileSync(path.join(audioDir, file))
-      const info = analyzeAudio(buf, {}, 'auto')
+      const buffer = fs.readFileSync(path.join(audioDir, file))
+      const audioInfo = analyzeAudio(buffer, {}, 'auto')
       return {
         audio: file,
         spoken: text,
-        container: info.container,
-        mime: info.mime,
-        sampleRate: info.sampleRate,
-        channels: info.channels,
-        bitsPerSample: info.bitsPerSample,
-        durationMs: info.durationMs,
-        bytes: buf.length,
+        container: audioInfo.container,
+        mime: audioInfo.mime,
+        sampleRate: audioInfo.sampleRate,
+        channels: audioInfo.channels,
+        bitsPerSample: audioInfo.bitsPerSample,
+        durationMs: audioInfo.durationMs,
+        bytes: buffer.length,
         engineId: engine.id,
         engine: engine.name,
         ...base,
       }
     }
 
-    async function synthesize(engine, fp, text, { cache: useCache = false } = {}) {
+    async function synthesize(engine, fingerprint, text, { cache: useCache = false } = {}) {
       return serialize(async () => {
-        const t0 = Date.now()
-        const key = crypto.createHash('sha1').update([fp, text].join('\u0000')).digest('hex').slice(0, 16)
+        const startedAt = Date.now()
+        const cacheKey = crypto
+          .createHash('sha1')
+          .update([fingerprint, text].join('\u0000'))
+          .digest('hex')
+          .slice(0, 16)
         if (useCache) {
-          const hit = cache.get(key)
-          if (hit && fs.existsSync(path.join(audioDir, hit))) {
-            return metaOfFile(hit, engine, text, { latencyMs: 0, cached: true })
+          const cachedFile = audioCache.get(cacheKey)
+          if (cachedFile && fs.existsSync(path.join(audioDir, cachedFile))) {
+            return metaOfFile(cachedFile, engine, text, { latencyMs: 0, cached: true })
           }
         }
-        const w = worker
-        if (!w || w.state !== 'ready') throw new Error('Python 进程未就绪：请重新「启动TTS」')
+        const currentWorker = worker
+        if (!currentWorker || currentWorker.state !== 'ready')
+          throw new Error('Python 进程未就绪：请重新「启动TTS」')
         fs.mkdirSync(tmpDir, { recursive: true })
-        const res = await w.request('tts', { text, out: tmpOut }, { timeoutMs: TTS_TIMEOUT_MS })
-        const raw = fs.readFileSync(tmpOut)
-        const info = analyzeAudio(raw, {}, 'auto')
-        const fileName = useCache ? `tts_c_${key}.${info.ext}` : `tts_${Date.now()}_${crypto.randomBytes(2).toString('hex')}.${info.ext}`
-        fs.writeFileSync(path.join(audioDir, fileName), info.buffer)
-        if (useCache) cache.set(key, fileName)
+        const response = await currentWorker.request(
+          'tts',
+          { text, out: tmpOutputPath },
+          { timeoutMs: TTS_TIMEOUT_MS },
+        )
+        const rawAudio = fs.readFileSync(tmpOutputPath)
+        const audioInfo = analyzeAudio(rawAudio, {}, 'auto')
+        const fileName = useCache
+          ? `tts_c_${cacheKey}.${audioInfo.ext}`
+          : `tts_${Date.now()}_${crypto.randomBytes(2).toString('hex')}.${audioInfo.ext}`
+        fs.writeFileSync(path.join(audioDir, fileName), audioInfo.buffer)
+        if (useCache) audioCache.set(cacheKey, fileName)
         prune()
-        const latencyMs = Date.now() - t0
+        const latencyMs = Date.now() - startedAt
         const brief = text.length > 24 ? `${text.slice(0, 24)}…` : text
         log(
-          `合成「${brief}」→ ${engine.name} · ${info.container.toUpperCase()} · ${info.sampleRate ?? '?'}Hz/${info.channels ?? '?'}ch/${info.bitsPerSample ?? '?'}bit · ` +
-            `${info.durationMs ?? '?'}ms · ${(info.bytes / 1024).toFixed(0)}KB · ${latencyMs}ms（worker ${res?.ms ?? '?'}ms）`,
+          `合成「${brief}」→ ${engine.name} · ${audioInfo.container.toUpperCase()} · ${audioInfo.sampleRate ?? '?'}Hz/${audioInfo.channels ?? '?'}ch/${audioInfo.bitsPerSample ?? '?'}bit · ` +
+            `${audioInfo.durationMs ?? '?'}ms · ${(audioInfo.bytes / 1024).toFixed(0)}KB · ${latencyMs}ms（worker ${response?.ms ?? '?'}ms）`,
         )
         return {
           audio: fileName,
           spoken: text,
-          container: info.container,
-          mime: info.mime,
-          sampleRate: info.sampleRate,
-          channels: info.channels,
-          bitsPerSample: info.bitsPerSample,
-          durationMs: info.durationMs,
-          bytes: info.bytes,
+          container: audioInfo.container,
+          mime: audioInfo.mime,
+          sampleRate: audioInfo.sampleRate,
+          channels: audioInfo.channels,
+          bitsPerSample: audioInfo.bitsPerSample,
+          durationMs: audioInfo.durationMs,
+          bytes: audioInfo.bytes,
           latencyMs,
           engineId: engine.id,
           engine: engine.name,
@@ -371,16 +422,16 @@ export default {
       })
     }
 
-    const promptText = (key, fallback, vars = {}) => {
-      const prompts = ctx.get('prompts')
+    const promptText = (key, fallback, variables = {}) => {
+      const promptsService = ctx.get('prompts')
       let text = ''
       try {
-        text = prompts?.render ? prompts.render(key, vars) : ''
+        text = promptsService?.render ? promptsService.render(key, variables) : ''
       } catch {}
-      return text && String(text).trim() ? text : fillVars(fallback, vars)
+      return text && String(text).trim() ? text : fillVars(fallback, variables)
     }
 
-    const svc = {
+    const service = {
       get enabled() {
         return !!settings.enabled
       },
@@ -390,71 +441,95 @@ export default {
         if ('enabled' in patch) settings.enabled = !!patch.enabled
         if ('autoPlay' in patch) settings.autoPlay = !!patch.autoPlay
         if ('voiceProb' in patch) {
-          const n = Number(patch.voiceProb)
-          if (!Number.isFinite(n) || n < 0 || n > 1) throw new Error('语音概率需在 0–1 之间')
-          settings.voiceProb = Math.round(n * 100) / 100
+          const probability = Number(patch.voiceProb)
+          if (!Number.isFinite(probability) || probability < 0 || probability > 1)
+            throw new Error('语音概率需在 0–1 之间')
+          settings.voiceProb = Math.round(probability * 100) / 100
         }
         if ('playbackRate' in patch) {
-          const n = Number(patch.playbackRate)
-          if (!Number.isFinite(n) || n < 0.5 || n > 2) throw new Error('播放语速需在 0.5–2 之间')
-          settings.playbackRate = Math.round(n * 20) / 20
+          const rate = Number(patch.playbackRate)
+          if (!Number.isFinite(rate) || rate < 0.5 || rate > 2)
+            throw new Error('播放语速需在 0.5–2 之间')
+          settings.playbackRate = Math.round(rate * 20) / 20
         }
         saveSettings()
-        log(`设置更新 → 启用=${settings.enabled} 概率=${settings.voiceProb} 自动播放=${settings.autoPlay} 播放语速=${settings.playbackRate}`)
+        log(
+          `设置更新 → 启用=${settings.enabled} 概率=${settings.voiceProb} 自动播放=${settings.autoPlay} 播放语速=${settings.playbackRate}`,
+        )
         return view()
       },
 
-      upsertEngine(raw = {}) {
-        const engine = normalizeEngine(raw)
-        const idx = settings.engines.findIndex((e) => e.id === engine.id)
-        if (idx < 0 && settings.engines.length >= MAX_ENGINES) throw new Error(`最多保存 ${MAX_ENGINES} 个语音引擎`)
-        if (idx >= 0) settings.engines[idx] = engine
+      upsertEngine(rawEngine = {}) {
+        const engine = normalizeEngine(rawEngine)
+        const existingIndex = settings.engines.findIndex((existing) => existing.id === engine.id)
+        if (existingIndex < 0 && settings.engines.length >= MAX_ENGINES)
+          throw new Error(`最多保存 ${MAX_ENGINES} 个语音引擎`)
+        if (existingIndex >= 0) settings.engines[existingIndex] = engine
         else settings.engines.push(engine)
         saveSettings()
-        const mismatch = loaded && loaded.engineId === engine.id && loaded.fp !== engineFingerprint(engine)
-        log(`保存引擎 ${engine.id}（${engine.name}）→ ${engine.character} / ${engine.language} · 模型目录 ${engine.modelDir}${mismatch ? '；与内存里已加载的模型不一致，需关闭并重启 TTS' : ''}`)
+        const mismatch =
+          loadedModel &&
+          loadedModel.engineId === engine.id &&
+          loadedModel.fp !== engineFingerprint(engine)
+        log(
+          `保存引擎 ${engine.id}（${engine.name}）→ ${engine.character} / ${engine.language} · 模型目录 ${engine.modelDir}${mismatch ? '；与内存里已加载的模型不一致，需关闭并重启 TTS' : ''}`,
+        )
         return view()
       },
 
       removeEngine(id) {
-        const key = String(id ?? '')
-        if (!settings.engines.some((e) => e.id === key)) throw new Error(`未知引擎：${key}`)
+        const engineId = String(id ?? '')
+        if (!settings.engines.some((engine) => engine.id === engineId))
+          throw new Error(`未知引擎：${engineId}`)
         if (settings.engines.length <= 1) throw new Error('至少保留一个语音引擎')
-        settings.engines = settings.engines.filter((e) => e.id !== key)
-        if (settings.activeEngine === key) settings.activeEngine = settings.engines[0].id
+        settings.engines = settings.engines.filter((engine) => engine.id !== engineId)
+        if (settings.activeEngine === engineId) settings.activeEngine = settings.engines[0].id
         saveSettings()
-        log(`删除引擎 ${key}，当前引擎 ${settings.activeEngine}`)
+        log(`删除引擎 ${engineId}，当前引擎 ${settings.activeEngine}`)
         return view()
       },
 
       setActiveEngine(id) {
-        const key = String(id ?? '')
-        if (!settings.engines.some((e) => e.id === key)) throw new Error(`未知引擎：${key}`)
-        settings.activeEngine = key
+        const engineId = String(id ?? '')
+        if (!settings.engines.some((engine) => engine.id === engineId))
+          throw new Error(`未知引擎：${engineId}`)
+        settings.activeEngine = engineId
         saveSettings()
-        log(`切换当前引擎 → ${key}`)
+        log(`切换当前引擎 → ${engineId}`)
         return view()
       },
 
       async startModel() {
-        const cur = runtime.model.state
-        if (cur === 'starting' || cur === 'stopping') {
-          log(`过渡中（${cur === 'starting' ? '启动中' : '关闭中'}），忽略本次「启动TTS」`)
+        const currentState = runtime.model.state
+        if (currentState === 'starting' || currentState === 'stopping') {
+          log(`过渡中（${currentState === 'starting' ? '启动中' : '关闭中'}），忽略本次「启动TTS」`)
           return view()
         }
-        const engine = activeEngine()
-        const fp = engineFingerprint(engine)
-        if (cur === 'loaded' && loaded && loaded.engineId === engine.id && loaded.fp === fp) {
+        const engine = currentEngine()
+        const fingerprint = engineFingerprint(engine)
+        if (
+          currentState === 'loaded' &&
+          loadedModel &&
+          loadedModel.engineId === engine.id &&
+          loadedModel.fp === fingerprint
+        ) {
           log(`模型已加载（${engine.name}），无需重复启动`)
           return view()
         }
-        runtime.model = { state: 'starting', engineId: engine.id, engineName: engine.name, error: null, loadedAt: null, loadMs: null }
+        runtime.model = {
+          state: 'starting',
+          engineId: engine.id,
+          engineName: engine.name,
+          error: null,
+          loadedAt: null,
+          loadMs: null,
+        }
         notify()
         log(`启动TTS → 加载模型「${engine.name}」（${engine.character} / ${engine.language}）…`)
         try {
-          const w = await ensureWorker()
-          const t0 = Date.now()
-          const res = await w.request(
+          const currentWorker = await ensureWorker()
+          const startedAt = Date.now()
+          const response = await currentWorker.request(
             'load',
             {
               engine: {
@@ -467,23 +542,27 @@ export default {
             },
             { timeoutMs: LOAD_TIMEOUT_MS },
           )
-          loaded = { engineId: engine.id, fp }
+          loadedModel = { engineId: engine.id, fp: fingerprint }
           runtime.model = {
             state: 'loaded',
             engineId: engine.id,
             engineName: engine.name,
             error: null,
             loadedAt: Date.now(),
-            loadMs: Number.isFinite(Number(res?.ms)) ? Number(res.ms) : Date.now() - t0,
+            loadMs: Number.isFinite(Number(response?.ms))
+              ? Number(response.ms)
+              : Date.now() - startedAt,
           }
-          log(`启动TTS 完成：「${engine.name}」已载入内存（${runtime.model.loadMs}ms）；首次合成会先提取参考音频特征`)
-        } catch (err) {
-          loaded = null
+          log(
+            `启动TTS 完成：「${engine.name}」已载入内存（${runtime.model.loadMs}ms）；首次合成会先提取参考音频特征`,
+          )
+        } catch (error) {
+          loadedModel = null
           runtime.model = {
             state: 'error',
             engineId: engine.id,
             engineName: engine.name,
-            error: String(err?.message || err),
+            error: String(error?.message || error),
             loadedAt: null,
             loadMs: null,
           }
@@ -494,12 +573,12 @@ export default {
       },
 
       async stopModel() {
-        const cur = runtime.model.state
-        if (cur === 'starting' || cur === 'stopping') {
-          log(`过渡中（${cur === 'starting' ? '启动中' : '关闭中'}），忽略本次「关闭TTS」`)
+        const currentState = runtime.model.state
+        if (currentState === 'starting' || currentState === 'stopping') {
+          log(`过渡中（${currentState === 'starting' ? '启动中' : '关闭中'}），忽略本次「关闭TTS」`)
           return view()
         }
-        if (cur === 'unloaded' && !loaded) {
+        if (currentState === 'unloaded' && !loadedModel) {
           log('TTS 模型未启动，无需关闭')
           return view()
         }
@@ -508,77 +587,90 @@ export default {
         log('关闭TTS → 卸载内存中的语音模型…')
         try {
           if (worker && worker.state === 'ready') {
-            const res = await worker.request('unload', {}, { timeoutMs: UNLOAD_TIMEOUT_MS })
-            loaded = null
+            const response = await worker.request('unload', {}, { timeoutMs: UNLOAD_TIMEOUT_MS })
+            loadedModel = null
             runtime.model = initialModelState()
-            log(`关闭TTS 完成：已卸载模型（worker ${res?.ms ?? '?'}ms）`)
+            log(`关闭TTS 完成：已卸载模型（worker ${response?.ms ?? '?'}ms）`)
           } else {
-            loaded = null
+            loadedModel = null
             runtime.model = initialModelState()
             log('关闭TTS：Python 未运行，仅重置状态')
           }
-        } catch (err) {
-          loaded = null
-          runtime.model = { ...runtime.model, state: 'error', error: String(err?.message || err) }
+        } catch (error) {
+          loadedModel = null
+          runtime.model = {
+            ...runtime.model,
+            state: 'error',
+            error: String(error?.message || error),
+          }
           log(`关闭TTS 失败：${runtime.model.error}`)
         }
         notify()
         return view()
       },
 
-      async speak(text, opts = {}) {
-        const clean = String(text ?? '')
+      async speak(text, options = {}) {
+        const cleaned = String(text ?? '')
           .replace(/\s+/g, ' ')
           .trim()
-        if (!clean) throw new Error('朗读文本为空')
-        if (clean.length > 800) throw new Error('朗读文本过长（最多 800 字）')
+        if (!cleaned) throw new Error('朗读文本为空')
+        if (cleaned.length > 800) throw new Error('朗读文本过长（最多 800 字）')
         if (!settings.enabled) throw new Error('语音总闸已关闭（在「语音」页打开后再朗读）')
-        const st = runtime.model.state
-        if (st !== 'loaded' || !loaded) {
-          if (st === 'starting') throw new Error('TTS 模型启动中，请稍候再试')
-          if (st === 'stopping') throw new Error('TTS 模型正在关闭，请稍候')
-          if (st === 'error' && runtime.model.error) throw new Error(`TTS 模型未就绪：${runtime.model.error}`)
+        const modelState = runtime.model.state
+        if (modelState !== 'loaded' || !loadedModel) {
+          if (modelState === 'starting') throw new Error('TTS 模型启动中，请稍候再试')
+          if (modelState === 'stopping') throw new Error('TTS 模型正在关闭，请稍候')
+          if (modelState === 'error' && runtime.model.error)
+            throw new Error(`TTS 模型未就绪：${runtime.model.error}`)
           throw new Error('TTS 模型尚未启动：请先在「语音」页点「启动TTS」')
         }
-        const engine = activeEngine()
-        if (loaded.engineId !== engine.id || loaded.fp !== engineFingerprint(engine)) {
+        const engine = currentEngine()
+        if (loadedModel.engineId !== engine.id || loadedModel.fp !== engineFingerprint(engine)) {
           throw new Error('引擎配置或当前引擎已变更：请先「关闭TTS」，再重新「启动TTS」')
         }
-        return synthesize(engine, loaded.fp, clean, { cache: opts?.cache !== false })
+        return synthesize(engine, loadedModel.fp, cleaned, {
+          cache: options?.cache !== false,
+        })
       },
 
       audioUrl(name) {
-        const file = path.basename(String(name ?? ''))
-        if (!AUDIO_FILE_RE.test(file)) throw new Error('非法的音频文件名')
-        const full = path.join(audioDir, file)
-        if (!fs.existsSync(full)) throw new Error(`音频文件不存在：${file}（可能已被清理）`)
-        return `data:${mimeOfFile(file)};base64,${fs.readFileSync(full).toString('base64')}`
+        const fileName = path.basename(String(name ?? ''))
+        if (!AUDIO_FILE_RE.test(fileName)) throw new Error('非法的音频文件名')
+        const fullPath = path.join(audioDir, fileName)
+        if (!fs.existsSync(fullPath)) throw new Error(`音频文件不存在：${fileName}（可能已被清理）`)
+        return `data:${mimeOfFile(fileName)};base64,${fs.readFileSync(fullPath).toString('base64')}`
       },
 
       clearAudio() {
-        let removed = 0
-        let failed = 0
+        let removedCount = 0
+        let failedCount = 0
         let firstError = ''
-        for (const f of listAudio()) {
+        for (const file of listAudio()) {
           try {
-            fs.unlinkSync(path.join(audioDir, f.file))
-            removed++
-            dropCacheValue(f.file)
-          } catch (err) {
-            failed++
-            firstError = firstError || String(err?.code || err?.message || err)
+            fs.unlinkSync(path.join(audioDir, file.file))
+            removedCount++
+            dropCacheEntries(file.file)
+          } catch (error) {
+            failedCount++
+            firstError = firstError || String(error?.code || error?.message || error)
           }
         }
-        cache.clear()
-        log(`清空语音文件：成功 ${removed} 个${failed ? `，失败 ${failed} 个（${firstError}）` : ''}`)
-        return { removed, failed, error: failed ? firstError : null, stats: view().stats }
+        audioCache.clear()
+        log(
+          `清空语音文件：成功 ${removedCount} 个${failedCount ? `，失败 ${failedCount} 个（${firstError}）` : ''}`,
+        )
+        return {
+          removed: removedCount,
+          failed: failedCount,
+          error: failedCount ? firstError : null,
+          stats: view().stats,
+        }
       },
-
 
       wantsVoice() {
         if (!settings.enabled) return false
-        const llm = ctx.get('llm')
-        if (!llm || llm.mode !== 'deepseek') return false
+        const llmService = ctx.get('llm')
+        if (!llmService || llmService.mode !== 'deepseek') return false
         if (!(settings.voiceProb > 0)) return false
         return Math.random() < settings.voiceProb
       },
@@ -594,41 +686,46 @@ export default {
       },
 
       stripMarkup(replyText) {
-        const raw = String(replyText ?? '')
-        const parts = []
+        const rawText = String(replyText ?? '')
+        const spokenParts = []
         TTS_TAG_RE.lastIndex = 0
-        let m
-        while ((m = TTS_TAG_RE.exec(raw))) {
-          const s = m[1].trim()
-          if (s) parts.push(s)
+        let match
+        while ((match = TTS_TAG_RE.exec(rawText))) {
+          const segment = match[1].trim()
+          if (segment) spokenParts.push(segment)
         }
         TTS_TAG_RE.lastIndex = 0
-        const content = raw
+        const content = rawText
           .replace(TTS_TAG_RE, '')
           .replace(/[ \t]+\n/g, '\n')
           .replace(/\n{3,}/g, '\n\n')
           .trim()
-        return { content, spoken: parts.join('，') }
+        return { content, spoken: spokenParts.join('，') }
       },
 
       async pickSpokenPhrase({ userText = '', replyText = '' } = {}) {
-        const llm = ctx.get('llm')
-        if (!llm || llm.mode !== 'deepseek') return ''
+        const llmService = ctx.get('llm')
+        if (!llmService || llmService.mode !== 'deepseek') return ''
         if (!settings.enabled) return ''
-        const prompt = promptText('tts.spoken_phrase', SPOKEN_HINT, { user_text: userText, reply_text: replyText })
+        const prompt = promptText('tts.spoken_phrase', SPOKEN_HINT, {
+          user_text: userText,
+          reply_text: replyText,
+        })
         if (!String(prompt).trim()) return ''
         try {
-          const res = await llm.chat([{ role: 'user', content: prompt }], { tools: [] })
-          const cleaned = String(res?.content ?? '')
+          const response = await llmService.chat([{ role: 'user', content: prompt }], {
+            tools: [],
+          })
+          const cleaned = String(response?.content ?? '')
             .replace(/<tts>[\s\S]*?<\/tts>/gi, '')
             .replace(/^[\s"'“”‘’「」]+|[\s"'“”‘’「」]+$/g, '')
           const line = cleaned
             .split(/\r?\n/)
-            .map((x) => x.trim())
+            .map((candidate) => candidate.trim())
             .find(Boolean)
           return line ? line.slice(0, 80) : ''
-        } catch (err) {
-          console.warn('[tts] 补选口语失败（忽略）：', err?.message || err)
+        } catch (error) {
+          console.warn('[tts] 补选口语失败（忽略）：', error?.message || error)
           return ''
         }
       },
@@ -636,7 +733,7 @@ export default {
 
     ctx.inject(['prompts'], (scoped) => {
       scoped.effect(() => {
-        const offs = [
+        const disposers = [
           scoped.prompts.register({
             key: 'tts.voice_hint',
             group: '语音',
@@ -664,16 +761,16 @@ export default {
           }),
         ]
         return () => {
-          for (const off of offs.reverse()) {
+          for (const dispose of disposers.reverse()) {
             try {
-              off?.()
+              dispose?.()
             } catch {}
           }
         }
       }, 'tts:prompts')
     })
 
-    ctx.provide('tts', svc)
+    ctx.provide('tts', service)
 
     ctx.effect(
       () => () => {
@@ -681,11 +778,11 @@ export default {
         try {
           saveSettings()
         } catch {}
-        const w = worker
+        const currentWorker = worker
         worker = null
-        if (w) {
+        if (currentWorker) {
           try {
-            w.close()
+            currentWorker.close()
           } catch {}
         }
       },

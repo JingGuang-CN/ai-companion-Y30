@@ -13,111 +13,139 @@ const control = () => {
     return {}
   }
 }
-const slog = (obj) => {
+const logCommand = (entry) => {
   if (!dir) return
   try {
-    fs.appendFileSync(path.join(dir, 'worker.log'), JSON.stringify(obj) + '\n')
+    fs.appendFileSync(path.join(dir, 'worker.log'), JSON.stringify(entry) + '\n')
   } catch {}
 }
-const emit = (obj) => {
-  process.stdout.write(JSON.stringify(obj) + '\n')
+const sendMessage = (message) => {
+  process.stdout.write(JSON.stringify(message) + '\n')
 }
-const delay = (ms) => new Promise((r) => setTimeout(r, ms))
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function makeSine({ sampleRate = 32000, channels = 1, ms = 600, freq = 440 } = {}) {
   const frames = Math.round((sampleRate * ms) / 1000)
-  const buf = Buffer.alloc(frames * channels * 2)
-  for (let i = 0; i < frames; i++) {
-    const v = Math.round(Math.sin((2 * Math.PI * freq * i) / sampleRate) * 5000)
-    for (let c = 0; c < channels; c++) buf.writeInt16LE(v, (i * channels + c) * 2)
+  const buffer = Buffer.alloc(frames * channels * 2)
+  for (let frame = 0; frame < frames; frame++) {
+    const sample = Math.round(Math.sin((2 * Math.PI * freq * frame) / sampleRate) * 5000)
+    for (let channel = 0; channel < channels; channel++)
+      buffer.writeInt16LE(sample, (frame * channels + channel) * 2)
   }
-  return buf
+  return buffer
 }
 function writeWav(file, pcm, { sampleRate = 32000, channels = 1 } = {}) {
   const blockAlign = channels * 2
-  const h = Buffer.alloc(44)
-  h.write('RIFF', 0, 'ascii')
-  h.writeUInt32LE(36 + pcm.length, 4)
-  h.write('WAVE', 8, 'ascii')
-  h.write('fmt ', 12, 'ascii')
-  h.writeUInt32LE(16, 16)
-  h.writeUInt16LE(1, 20)
-  h.writeUInt16LE(channels, 22)
-  h.writeUInt32LE(sampleRate, 24)
-  h.writeUInt32LE(sampleRate * blockAlign, 28)
-  h.writeUInt16LE(blockAlign, 32)
-  h.writeUInt16LE(16, 34)
-  h.write('data', 36, 'ascii')
-  h.writeUInt32LE(pcm.length, 40)
+  const header = Buffer.alloc(44)
+  header.write('RIFF', 0, 'ascii')
+  header.writeUInt32LE(36 + pcm.length, 4)
+  header.write('WAVE', 8, 'ascii')
+  header.write('fmt ', 12, 'ascii')
+  header.writeUInt32LE(16, 16)
+  header.writeUInt16LE(1, 20)
+  header.writeUInt16LE(channels, 22)
+  header.writeUInt32LE(sampleRate, 24)
+  header.writeUInt32LE(sampleRate * blockAlign, 28)
+  header.writeUInt16LE(blockAlign, 32)
+  header.writeUInt16LE(16, 34)
+  header.write('data', 36, 'ascii')
+  header.writeUInt32LE(pcm.length, 40)
   fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, Buffer.concat([h, pcm]))
+  fs.writeFileSync(file, Buffer.concat([header, pcm]))
 }
 
 let loaded = null
-const rl = readline.createInterface({ input: process.stdin })
-rl.on('line', async (line) => {
-  const raw = line.trim()
-  if (!raw) return
-  let req
+const lineReader = readline.createInterface({ input: process.stdin })
+lineReader.on('line', async (line) => {
+  const rawLine = line.trim()
+  if (!rawLine) return
+  let request
   try {
-    req = JSON.parse(raw)
-  } catch (e) {
-    emit({ event: 'protocol_error', error: String(e?.message || e) })
+    request = JSON.parse(rawLine)
+  } catch (error) {
+    sendMessage({ event: 'protocol_error', error: String(error?.message || error) })
     return
   }
-  const id = req.id
-  const c = control()
+  const requestId = request.id
+  const controlOptions = control()
   try {
-    if (req.cmd === 'ping') {
-      emit({ id, ok: true, result: { pong: true, loaded } })
+    if (request.cmd === 'ping') {
+      sendMessage({ id: requestId, ok: true, result: { pong: true, loaded } })
       return
     }
-    if (req.cmd === 'shutdown') {
-      emit({ id, ok: true, result: { bye: true } })
+    if (request.cmd === 'shutdown') {
+      sendMessage({ id: requestId, ok: true, result: { bye: true } })
       process.exit(0)
     }
-    if (req.cmd === 'load') {
-      const e = req.engine || {}
-      slog({ cmd: 'load', character: e.character, language: e.language, text: e.refAudioText })
-      if (c.loadDelayMs) await delay(Number(c.loadDelayMs))
-      if (c.failLoad) throw new Error(String(c.failLoad))
-      loaded = String(e.character || 'YUKI')
-      emit({ id, ok: true, result: { character: loaded, language: e.language, ms: Number(c.loadDelayMs) || 0 } })
+    if (request.cmd === 'load') {
+      const engine = request.engine || {}
+      logCommand({
+        cmd: 'load',
+        character: engine.character,
+        language: engine.language,
+        text: engine.refAudioText,
+      })
+      if (controlOptions.loadDelayMs) await delay(Number(controlOptions.loadDelayMs))
+      if (controlOptions.failLoad) throw new Error(String(controlOptions.failLoad))
+      loaded = String(engine.character || 'YUKI')
+      sendMessage({
+        id: requestId,
+        ok: true,
+        result: {
+          character: loaded,
+          language: engine.language,
+          ms: Number(controlOptions.loadDelayMs) || 0,
+        },
+      })
       return
     }
-    if (req.cmd === 'unload') {
-      slog({ cmd: 'unload' })
-      if (c.unloadDelayMs) await delay(Number(c.unloadDelayMs))
-      if (c.failUnload) throw new Error(String(c.failUnload))
-      const prev = loaded
+    if (request.cmd === 'unload') {
+      logCommand({ cmd: 'unload' })
+      if (controlOptions.unloadDelayMs) await delay(Number(controlOptions.unloadDelayMs))
+      if (controlOptions.failUnload) throw new Error(String(controlOptions.failUnload))
+      const previous = loaded
       loaded = null
-      emit({ id, ok: true, result: { unloaded: prev, ms: Number(c.unloadDelayMs) || 0 } })
+      sendMessage({
+        id: requestId,
+        ok: true,
+        result: { unloaded: previous, ms: Number(controlOptions.unloadDelayMs) || 0 },
+      })
       return
     }
-    if (req.cmd === 'tts') {
-      slog({ cmd: 'tts', text: req.text })
+    if (request.cmd === 'tts') {
+      logCommand({ cmd: 'tts', text: request.text })
       if (!loaded) throw new Error('TTS 模型未加载：请先「启动TTS」')
-      if (c.ttsDelayMs) await delay(Number(c.ttsDelayMs))
-      if (c.failTts) throw new Error(String(c.failTts))
-      const sampleRate = Number(c.sampleRate) || 32000
-      const channels = Number(c.channels) || 1
-      const ms = Number(c.ms) || 600
-      writeWav(req.out, makeSine({ sampleRate, channels, ms }), { sampleRate, channels })
-      emit({ id, ok: true, result: { path: req.out, bytes: fs.statSync(req.out).size, ms: Number(c.ttsDelayMs) || 0 } })
+      if (controlOptions.ttsDelayMs) await delay(Number(controlOptions.ttsDelayMs))
+      if (controlOptions.failTts) throw new Error(String(controlOptions.failTts))
+      const sampleRate = Number(controlOptions.sampleRate) || 32000
+      const channels = Number(controlOptions.channels) || 1
+      const ms = Number(controlOptions.ms) || 600
+      writeWav(request.out, makeSine({ sampleRate, channels, ms }), { sampleRate, channels })
+      sendMessage({
+        id: requestId,
+        ok: true,
+        result: {
+          path: request.out,
+          bytes: fs.statSync(request.out).size,
+          ms: Number(controlOptions.ttsDelayMs) || 0,
+        },
+      })
       return
     }
-    throw new Error('未知命令：' + req.cmd)
-  } catch (e) {
-    emit({ id, ok: false, error: String(e?.message || e) })
+    throw new Error('未知命令：' + request.cmd)
+  } catch (error) {
+    sendMessage({ id: requestId, ok: false, error: String(error?.message || error) })
   }
 })
-rl.on('close', () => process.exit(0))
+lineReader.on('close', () => process.exit(0))
 
-emit({
+sendMessage({
   event: 'ready',
   python: process.version,
   genie_tts: 'fake-worker-1.0',
   onnxruntime: 'fake',
-  genieDataDir: process.argv.includes('--genie-data') ? process.argv[process.argv.indexOf('--genie-data') + 1] : '',
+  genieDataDir: process.argv.includes('--genie-data')
+    ? process.argv[process.argv.indexOf('--genie-data') + 1]
+    : '',
   prewarmMs: 0,
 })

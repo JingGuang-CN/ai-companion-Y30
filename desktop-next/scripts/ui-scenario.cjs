@@ -2,19 +2,19 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 
-exports.run = async function run(win, issues) {
-  const js = (code) => win.webContents.executeJavaScript(code)
+exports.run = async function run(browserWindow, issues) {
+  const evaluate = (code) => browserWindow.webContents.executeJavaScript(code)
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
   let passed = 0
   async function check(label, expression) {
-    assert.ok(await js(expression), label)
+    assert.ok(await evaluate(expression), label)
     passed++
     console.log('PASS  ' + label)
   }
   async function waitFor(expression, label, timeout = 10000) {
-    const start = Date.now()
-    while (Date.now() - start < timeout) {
-      if (await js(expression)) return
+    const startedAt = Date.now()
+    while (Date.now() - startedAt < timeout) {
+      if (await evaluate(expression)) return
       await sleep(60)
     }
     throw new Error('Timed out: ' + label)
@@ -26,7 +26,7 @@ exports.run = async function run(win, issues) {
         '); return element && !element.disabled && element.getAttribute("aria-disabled") !== "true" })()',
       'control enabled: ' + selector,
     )
-    await js(
+    await evaluate(
       '(() => { const element = document.querySelector(' +
         JSON.stringify(selector) +
         '); if (!element) throw new Error("Missing control: " + ' +
@@ -36,7 +36,7 @@ exports.run = async function run(win, issues) {
     await sleep(70)
   }
   async function fill(selector, value) {
-    await js(
+    await evaluate(
       '(() => { const element = document.querySelector(' +
         JSON.stringify(selector) +
         '); if (!element) throw new Error("Missing field: " + ' +
@@ -47,9 +47,9 @@ exports.run = async function run(win, issues) {
     )
     await sleep(50)
   }
-  async function snap(name) {
+  async function captureScreenshot(name) {
     await sleep(160)
-    const image = await win.webContents.capturePage()
+    const image = await browserWindow.webContents.capturePage()
     assert.ok(!image.isEmpty(), 'Screenshot must contain pixels')
     fs.writeFileSync(path.join(process.env.YORUPRISM_SMOKE_DIR, name + '.png'), image.toPNG())
   }
@@ -75,8 +75,8 @@ exports.run = async function run(win, issues) {
       about: 'About',
     },
   }
-  async function go(page) {
-    const locale = await js('document.documentElement.lang')
+  async function navigate(page) {
+    const locale = await evaluate('document.documentElement.lang')
     await click('nav [aria-label="' + labels[locale][page] + '"]')
     await waitFor(
       'document.querySelector(".workspace")?.dataset.page === ' + JSON.stringify(page),
@@ -92,10 +92,10 @@ exports.run = async function run(win, issues) {
     '!!document.querySelector(".composer textarea") && !document.querySelector(".loading-state")',
     'initial render',
   )
-  if (await js('document.documentElement.lang !== "zh-CN"')) {
-    await go('theme')
+  if (await evaluate('document.documentElement.lang !== "zh-CN"')) {
+    await navigate('theme')
     await click('[data-action="locale-zh"]')
-    await go('chat')
+    await navigate('chat')
   }
   await sleep(400)
   await check('WinUI NavigationView is mounted', '!!document.querySelector(".win-nav-shell")')
@@ -127,10 +127,10 @@ exports.run = async function run(win, issues) {
     )
   }
   await checkPaneLayout('Expanded navigation title and introduction do not overlap')
-  await snap('01-chat-zh')
+  await captureScreenshot('01-chat-zh')
   await click('.win-nav-hamburger')
   await checkCollapsedPane('Chinese collapsed sidebar')
-  await snap('01a-sidebar-collapsed-zh')
+  await captureScreenshot('01a-sidebar-collapsed-zh')
   await click('.win-nav-hamburger')
   await sleep(400)
 
@@ -148,16 +148,16 @@ exports.run = async function run(win, issues) {
     'Markdown headings, code, table and read button',
     '!!document.querySelector(".md h1, .md h2, .md h3") && !!document.querySelector(".md pre code") && !!document.querySelector("[data-read-btn]")',
   )
-  await snap('02-chat-markdown')
+  await captureScreenshot('02-chat-markdown')
 
-  await go('theme')
-  await js(
+  await navigate('theme')
+  await evaluate(
     'window.yoruprism.appearance("setBackground", [' +
       JSON.stringify(process.env.YORUPRISM_SMOKE_BG) +
       '])',
   )
   await fill('[data-color="accent"]', '#7160d0')
-  await js(
+  await evaluate(
     'document.querySelector("[data-color=accent]").dispatchEvent(new Event("change", { bubbles: true }))',
   )
   await waitFor(
@@ -165,9 +165,9 @@ exports.run = async function run(win, issues) {
     'accent mapping',
   )
   await check('Theme background applied', 'document.body.style.backgroundImage.includes("bg-")')
-  await snap('03-appearance-zh')
+  await captureScreenshot('03-appearance-zh')
 
-  await go('memory')
+  await navigate('memory')
   await check(
     'Memory controls render without model assets',
     '!!document.querySelector(".stat-grid") && !!document.querySelector("[data-field=memory-content] textarea")',
@@ -175,9 +175,9 @@ exports.run = async function run(win, issues) {
   await fill('[data-field="memory-query"] input', '学生')
   await click('.memory-search button')
   await waitFor('!!document.querySelector(".memory-results")', 'memory search fallback')
-  await snap('04-memory-zh')
+  await captureScreenshot('04-memory-zh')
 
-  await go('prompts')
+  await navigate('prompts')
   await waitFor('document.querySelectorAll(".prompt-card").length === 10', 'prompt catalog')
   await fill('[data-prompt="agent.system"] textarea', 'You are a UI smoke test companion.')
   await click('[data-prompt="agent.system"] [data-action="prompt-save"]')
@@ -189,7 +189,7 @@ exports.run = async function run(win, issues) {
     'Plugin prompts remain read only',
     'document.querySelector(\'[data-prompt="tool.shell_exec"] textarea\').readOnly',
   )
-  await snap('05-prompts-zh')
+  await captureScreenshot('05-prompts-zh')
   await click('[data-action="prompts-reset-all"]')
   await waitFor('!!document.querySelector("[role=dialog]")', 'WinUI confirmation dialog')
   await check(
@@ -202,7 +202,7 @@ exports.run = async function run(win, issues) {
     'reset prompts',
   )
 
-  await go('voice')
+  await navigate('voice')
   await waitFor(
     '(async () => (await window.yoruprism.list()).tts.python.state === "ready")()',
     'fake worker warmup',
@@ -219,7 +219,7 @@ exports.run = async function run(win, issues) {
     'Voice preview metadata is shown',
     'document.querySelector("[data-tts=preview-result]").textContent.includes("WAV")',
   )
-  await snap('06-voice-zh')
+  await captureScreenshot('06-voice-zh')
   await click('[data-tts="add-engine"]')
   await waitFor(
     '(async () => (await window.yoruprism.list()).tts.engines.length > 1)()',
@@ -230,7 +230,7 @@ exports.run = async function run(win, issues) {
     '!!document.querySelector("[data-tts=name] input").value',
   )
 
-  await go('api')
+  await navigate('api')
   await click('[data-field="api-format"] [role="combobox"]')
   await click('[role="option"]:nth-child(2)')
   await fill('[data-field="api-base"] input', 'https://api.example.com/v1')
@@ -249,18 +249,18 @@ exports.run = async function run(win, issues) {
     'Responses API selection is saved',
     '(async () => (await window.yoruprism.list()).llm.apiFormat === "responses")()',
   )
-  await go('chat')
-  await go('api')
+  await navigate('chat')
+  await navigate('api')
   await check(
     'Responses API selection survives page navigation',
     'document.querySelector("[data-field=api-format] [role=combobox]").textContent.includes("Responses")',
   )
-  await snap('07-api-zh')
+  await captureScreenshot('07-api-zh')
   await click('[data-action="api-clear"]')
   await click('[data-action="api-test"]')
   await waitFor('!!document.querySelector(".test-result")', 'offline test failure result')
 
-  await go('plugins')
+  await navigate('plugins')
   await click('[data-plugin="tools-shell"] [role="switch"]')
   await waitFor(
     '(async () => (await window.yoruprism.list()).plugins.find(p => p.id === "tools-shell").wanted === false)()',
@@ -270,7 +270,7 @@ exports.run = async function run(win, issues) {
     'Dependent chat plugin waits for dependency',
     '(async () => (await window.yoruprism.list()).plugins.find(p => p.id === "agent-loop").state === 0)()',
   )
-  await snap('08-plugins-zh')
+  await captureScreenshot('08-plugins-zh')
 
   await click('[data-plugin="tools-shell"] [role="switch"]')
 
@@ -279,35 +279,37 @@ exports.run = async function run(win, issues) {
     'restore chat dependency',
   )
 
-  await go('about')
+  await navigate('about')
   await check(
     'About reflects Vue migration',
     'document.querySelector(".details").textContent.includes("Vue 3")',
   )
-  await snap('09-about-zh')
-  await go('theme')
+  await captureScreenshot('09-about-zh')
+  await navigate('theme')
   await click('[data-action="locale-en"]')
   await check(
     'English language applied to document and navigation',
     'document.documentElement.lang === "en-US" && document.querySelector("h1").textContent === "Settings"',
   )
   for (const page of Object.keys(labels['en-US'])) {
-    await go(page)
-    await snap('en-' + page)
+    await navigate(page)
+    await captureScreenshot('en-' + page)
   }
 
   await checkPaneLayout('English navigation title and introduction do not overlap')
   await click('.win-nav-hamburger')
   await checkCollapsedPane('English collapsed sidebar')
-  await snap('en-sidebar-collapsed')
+  await captureScreenshot('en-sidebar-collapsed')
   await click('.win-nav-hamburger')
   await sleep(400)
-  await go('theme')
+  await navigate('theme')
   await click('[data-field="mode"] [role="switch"]')
   await waitFor('document.documentElement.dataset.theme === "dark"', 'dark theme')
-  await snap('10-appearance-dark-en')
-  const loaded = new Promise((resolve) => win.webContents.once('did-finish-load', resolve))
-  win.webContents.reload()
+  await captureScreenshot('10-appearance-dark-en')
+  const loaded = new Promise((resolve) =>
+    browserWindow.webContents.once('did-finish-load', resolve),
+  )
+  browserWindow.webContents.reload()
   await loaded
   await waitFor(
     '!!document.querySelector(".composer textarea") && !document.querySelector(".loading-state")',
@@ -318,15 +320,15 @@ exports.run = async function run(win, issues) {
     'document.documentElement.lang === "en-US" && document.documentElement.dataset.theme === "dark"',
   )
   await check('Persisted chat history reloads', 'document.querySelectorAll(".message").length >= 4')
-  await go('api')
+  await navigate('api')
   await check(
     'API format label is translated and selection survives reload',
     'document.querySelector("[data-field=api-format]").getAttribute("aria-label") === "API format" && document.querySelector("[data-field=api-format] [role=combobox]").textContent.includes("Responses")',
   )
-  await go('chat')
-  await snap('11-chat-dark-en')
+  await navigate('chat')
+  await captureScreenshot('11-chat-dark-en')
 
-  win.setContentSize(880, 640)
+  browserWindow.setContentSize(880, 640)
   await checkCollapsedPane('Automatically collapsed narrow sidebar')
   await check(
     'Compact layout keeps composer within viewport',
@@ -334,10 +336,10 @@ exports.run = async function run(win, issues) {
   )
   await click('.win-nav-hamburger')
   await checkPaneLayout('Compact expanded navigation does not overlap')
-  await snap('12-chat-compact-expanded')
+  await captureScreenshot('12-chat-compact-expanded')
   await click('.win-nav-hamburger')
   await checkCollapsedPane('Narrow sidebar after closing')
-  await snap('12-chat-compact')
+  await captureScreenshot('12-chat-compact')
   assert.deepEqual(issues, [], 'Renderer must not report errors')
   console.log(
     '[ui-smoke] ' + passed + ' checks passed; screenshots: ' + process.env.YORUPRISM_SMOKE_DIR,

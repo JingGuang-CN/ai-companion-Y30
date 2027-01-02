@@ -7,19 +7,19 @@ import Markdown from '../components/Markdown.vue'
 import PluginSlot from '../components/PluginSlot.vue'
 const { status, messages, sending, error, send, speakText, playAudio, stopAudio, playingFile } =
   useDesktop()
-const input = ref('')
+const draft = ref('')
 const scroller = ref(null)
 const composer = ref(null)
 async function submit() {
-  const text = input.value.trim()
+  const text = draft.value.trim()
   if (!text || sending.value) return
   error.value = ''
-  input.value = ''
-  const ok = await send(text)
-  if (!ok && !input.value) input.value = text
+  draft.value = ''
+  const sent = await send(text)
+  if (!sent && !draft.value) draft.value = text
   composer.value?.$el?.querySelector('textarea')?.focus()
 }
-function onKey(event) {
+function handleComposerKeydown(event) {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
     event.preventDefault()
     submit()
@@ -53,7 +53,7 @@ watch(
           <Button
             v-for="key in ['chat.suggestion1', 'chat.suggestion2', 'chat.suggestion3']"
             :key="key"
-            @Click="input = t(key)"
+            @Click="draft = t(key)"
             ><span class="button-content"
               >{{ t(key) }} <span aria-hidden="true">↗</span></span
             ></Button
@@ -63,54 +63,65 @@ watch(
       </div>
       <div v-else class="messages">
         <article
-          v-for="(msg, index) in messages"
+          v-for="(message, index) in messages"
           :key="index"
           class="message"
-          :class="msg.role === 'user' ? 'mine' : 'assistant'"
+          :class="message.role === 'user' ? 'mine' : 'assistant'"
         >
-          <div class="avatar">{{ msg.role === 'user' ? t('chat.you').slice(0, 1) : 'Y' }}</div>
+          <div class="avatar">{{ message.role === 'user' ? t('chat.you').slice(0, 1) : 'Y' }}</div>
           <div class="message-main">
             <div class="message-label">
-              {{ msg.role === 'user' ? t('chat.you') : 'YoruPrism' }}
-              <time v-if="msg.at">{{ formatTime(msg.at) }}</time>
+              {{ message.role === 'user' ? t('chat.you') : 'YoruPrism' }}
+              <time v-if="message.at">{{ formatTime(message.at) }}</time>
             </div>
-            <div v-for="(step, stepIndex) in msg.steps || []" :key="stepIndex" class="tool-step">
+            <div
+              v-for="(step, stepIndex) in message.steps || []"
+              :key="stepIndex"
+              class="tool-step"
+            >
               <span class="badge">{{ t('chat.tool') }}</span><code>{{ step.tool }}</code
               ><span>{{ step.args?.cmd ?? JSON.stringify(step.args || {}) }}</span>
             </div>
-            <div v-if="msg.content" class="bubble"><Markdown :content="msg.content" /></div>
+            <div v-if="message.content" class="bubble"><Markdown :content="message.content" /></div>
             <Button
-              v-if="msg.role !== 'user' && msg.content"
+              v-if="message.role !== 'user' && message.content"
               Style="SubtleButtonStyle"
               class="read-btn"
               data-read-btn
-              @Click="speakText(msg.content)"
+              @Click="speakText(message.content)"
               ><span class="button-content"
                 ><FontIcon Glyph="&#xE767;" /> {{ t('chat.read') }}</span
               ></Button
             >
             <div
-              v-if="msg.voice?.audio"
+              v-if="message.voice?.audio"
               class="voice-bubble"
               data-voice-bubble
-              :data-audio="msg.voice.audio"
+              :data-audio="message.voice.audio"
             >
               <Button
                 data-voice-play
-                :aria-label="t(playingFile === msg.voice.audio ? 'chat.stop' : 'chat.play')"
-                @Click="playingFile === msg.voice.audio ? stopAudio() : playAudio(msg.voice.audio)"
-                ><FontIcon :Glyph="playingFile === msg.voice.audio ? '\uE71A' : '\uE768'"
+                :aria-label="t(playingFile === message.voice.audio ? 'chat.stop' : 'chat.play')"
+                @Click="
+                  playingFile === message.voice.audio ? stopAudio() : playAudio(message.voice.audio)
+                "
+                ><FontIcon :Glyph="playingFile === message.voice.audio ? '\uE71A' : '\uE768'"
               /></Button>
               <div>
                 <div class="voice-bars" aria-hidden="true">
-                  <i v-for="n in 15" :key="n" :style="{ height: 8 + ((n * 7) % 18) + 'px' }"></i>
+                  <i
+                    v-for="barIndex in 15"
+                    :key="barIndex"
+                    :style="{ height: 8 + ((barIndex * 7) % 18) + 'px' }"
+                  ></i>
                 </div>
                 <div class="voice-meta">
-                  <span class="voice-dur">{{ formatDuration(msg.voice.durationMs) }}</span><span
-                    >{{ msg.voice.container?.toUpperCase() }} · {{ msg.voice.sampleRate }} Hz</span
-                  ><span v-if="msg.voice.cached">{{ t('chat.cache') }}</span>
+                  <span class="voice-dur">{{ formatDuration(message.voice.durationMs) }}</span><span
+                    >{{ message.voice.container?.toUpperCase() }} ·
+                    {{ message.voice.sampleRate }} Hz</span
+                  ><span v-if="message.voice.cached">{{ t('chat.cache') }}</span>
                 </div>
-                <p v-if="msg.voice.spoken" class="voice-text">{{ msg.voice.spoken }}</p>
+                <p v-if="message.voice.spoken" class="voice-text">{{ message.voice.spoken }}</p>
               </div>
             </div>
           </div>
@@ -123,10 +134,10 @@ watch(
       </div>
     </div>
     <div class="composer-area">
-      <form class="composer" @submit.prevent="submit" @keydown="onKey">
+      <form class="composer" @submit.prevent="submit" @keydown="handleComposerKeydown">
         <TextBox
           ref="composer"
-          v-model:Text="input"
+          v-model:Text="draft"
           :AcceptsReturn="true"
           TextWrapping="Wrap"
           :ShowDeleteButton="false"
@@ -142,7 +153,7 @@ watch(
           Style="AccentButtonStyle"
           type="submit"
           data-action="send"
-          :IsEnabled="!!input.trim() && !sending && !!status"
+          :IsEnabled="!!draft.trim() && !sending && !!status"
           :aria-label="t('chat.send')"
           ><FontIcon Glyph="&#xE724;"
         /></Button>

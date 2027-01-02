@@ -13,8 +13,8 @@ const baseUrl = ref(''),
   apiKey = ref(''),
   saving = ref(false),
   testing = ref(false)
-const note = ref(''),
-  result = ref(null)
+const notice = ref(''),
+  testResult = ref(null)
 watch(
   () => JSON.stringify([llm.value?.baseUrl, llm.value?.model, llm.value?.apiFormat]),
   () => {
@@ -24,41 +24,41 @@ watch(
   },
   { immediate: true },
 )
-async function save() {
+async function saveConfig() {
   if (saving.value) return
   saving.value = true
-  note.value = ''
-  result.value = null
+  notice.value = ''
+  testResult.value = null
   const patch = {
     baseUrl: baseUrl.value.trim(),
     model: model.value.trim(),
     apiFormat: apiFormats[formatIndex.value],
   }
   if (apiKey.value.trim()) patch.apiKey = apiKey.value.trim()
-  const res = await updateLlm(patch)
+  const response = await updateLlm(patch)
   saving.value = false
-  if (res?.ok) {
+  if (response?.ok) {
     apiKey.value = ''
-    note.value = 'common.saved'
+    notice.value = 'common.saved'
   }
 }
-async function test() {
+async function testConnection() {
   testing.value = true
-  result.value = await perform(() => window.yoruprism.llmTest())
+  testResult.value = await perform(() => window.yoruprism.llmTest())
   testing.value = false
 }
 async function clearKey() {
   if ((await updateLlm({ apiKey: '' }))?.ok) {
     apiKey.value = ''
-    note.value = 'api.cleared'
-    result.value = null
+    notice.value = 'api.cleared'
+    testResult.value = null
   }
 }
 </script>
 <template>
   <ServiceUnavailable v-if="!llm" name="llm-deepseek" />
   <div v-else class="page-content narrow-content">
-    <form class="card form-card" @submit.prevent="save">
+    <form class="card form-card" @submit.prevent="saveConfig">
       <div class="card-heading">
         <div>
           <h2>{{ t('api.config') }}</h2>
@@ -109,7 +109,7 @@ async function clearKey() {
           :IsEnabled="!saving"
           >{{ t(saving ? 'common.saving' : 'common.save') }}</Button><Button
           data-action="api-test"
-          @Click="test"
+          @Click="testConnection"
           :IsEnabled="!testing"
           >{{ t(testing ? 'api.testing' : 'api.test') }}</Button
         ><Button
@@ -117,22 +117,22 @@ async function clearKey() {
           data-action="api-clear"
           @Click="clearKey"
           >{{ t('api.clear') }}</Button
-        ><span v-if="note" class="success-note">{{ t(note) }}</span>
+        ><span v-if="notice" class="success-note">{{ t(notice) }}</span>
       </div>
       <InfoBar
-        v-if="result"
+        v-if="testResult"
         class="test-result"
-        :Severity="result.ok ? 'Success' : 'Error'"
+        :Severity="testResult.ok ? 'Success' : 'Error'"
         :IsOpen="true"
         :IsClosable="false"
         :Message="
-          result.ok
+          testResult.ok
             ? t('api.success', {
-                model: result.model,
-                ms: result.latencyMs,
-                reply: result.reply || '',
+                model: testResult.model,
+                ms: testResult.latencyMs,
+                reply: testResult.reply || '',
               })
-            : t('api.failure', { error: result.error, ms: result.latencyMs })
+            : t('api.failure', { error: testResult.error, ms: testResult.latencyMs })
         "
       />
     </form>

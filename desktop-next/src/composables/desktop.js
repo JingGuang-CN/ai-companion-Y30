@@ -2,8 +2,8 @@ import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef,
 import { locale, t } from '../i18n'
 
 const desktopKey = Symbol('yoruprism-desktop')
-export const errorText = (err) =>
-  String(err?.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+export const errorText = (error) =>
+  String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 export function createDesktop() {
   const status = shallowRef(null)
@@ -14,26 +14,26 @@ export function createDesktop() {
   const playingFile = ref('')
   const messages = ref([])
   const sending = ref(false)
-  let audio = null
-  let applied = []
-  let stopUi
-  let stopEvents
-  let stopped = false
-  let modeRequest = 0
+  let audioPlayer = null
+  let appliedThemeProperties = []
+  let stopUiState
+  let stopEventStream
+  let disposed = false
+  let latestModeRequest = 0
   try {
     mode.value = localStorage.getItem('yoruprism-theme') === 'dark' ? 'dark' : 'light'
   } catch {}
 
   const plugins = computed(() => status.value?.plugins || [])
-  const running = computed(() => plugins.value.filter((item) => item.state === 2).length)
-  function accept(next) {
-    if (next) status.value = next
-    if (next?.mode) mode.value = next.mode
+  const running = computed(() => plugins.value.filter((plugin) => plugin.state === 2).length)
+  function accept(nextStatus) {
+    if (nextStatus) status.value = nextStatus
+    if (nextStatus?.mode) mode.value = nextStatus.mode
   }
-  async function perform(fn, clearError = true) {
-    if (clearError) error.value = ''
+  async function perform(operation, shouldClearError = true) {
+    if (shouldClearError) error.value = ''
     try {
-      return await fn()
+      return await operation()
     } catch (err) {
       error.value = errorText(err)
       return null
@@ -41,9 +41,9 @@ export function createDesktop() {
   }
   async function refresh() {
     return perform(async () => {
-      const next = await window.yoruprism.list()
-      accept(next)
-      return next
+      const nextStatus = await window.yoruprism.list()
+      accept(nextStatus)
+      return nextStatus
     }, false)
   }
   function call(service, method, args = []) {
@@ -60,26 +60,26 @@ export function createDesktop() {
       return result
     })
   }
-  async function setMode(next) {
-    const request = ++modeRequest
-    mode.value = next
+  async function setMode(nextMode) {
+    const requestId = ++latestModeRequest
+    mode.value = nextMode
     await perform(async () => {
-      const result = await window.yoruprism.setMode(next)
-      if (request === modeRequest) accept(result)
+      const result = await window.yoruprism.setMode(nextMode)
+      if (requestId === latestModeRequest) accept(result)
     })
   }
-  function toggle(id, enabled) {
+  function toggle(pluginId, enabled) {
     return perform(async () => {
-      const next = await window.yoruprism.toggle(id, enabled)
-      accept(next)
-      return next
+      const nextStatus = await window.yoruprism.toggle(pluginId, enabled)
+      accept(nextStatus)
+      return nextStatus
     })
   }
   function stopAudio() {
-    if (audio) {
-      audio.pause()
-      audio.src = ''
-      audio = null
+    if (audioPlayer) {
+      audioPlayer.pause()
+      audioPlayer.src = ''
+      audioPlayer = null
     }
     playingFile.value = ''
   }
@@ -87,23 +87,23 @@ export function createDesktop() {
     if (!file) return
     await perform(async () => {
       const result = await call('tts', 'audioUrl', [file])
-      if (!result?.ok || !result.result || stopped) return
+      if (!result?.ok || !result.result || disposed) return
       stopAudio()
-      const next = new Audio(result.result)
-      next.playbackRate = status.value?.tts?.playbackRate || 1
-      next.onended = () => {
-        if (audio === next) stopAudio()
+      const nextPlayer = new Audio(result.result)
+      nextPlayer.playbackRate = status.value?.tts?.playbackRate || 1
+      nextPlayer.onended = () => {
+        if (audioPlayer === nextPlayer) stopAudio()
       }
-      next.onerror = () => {
-        if (audio === next) {
+      nextPlayer.onerror = () => {
+        if (audioPlayer === nextPlayer) {
           stopAudio()
           error.value = t('voice.playFail')
         }
       }
-      audio = next
+      audioPlayer = nextPlayer
       playingFile.value = file
       try {
-        await next.play()
+        await nextPlayer.play()
       } catch (err) {
         stopAudio()
         throw err
@@ -115,14 +115,14 @@ export function createDesktop() {
       error.value = t('voice.enableFirst')
       return
     }
-    const clean = String(text)
+    const cleaned = String(text)
       .replace(/\x60{3}[\s\S]*?\x60{3}/g, ' ' + t('voice.codeSkipped') + ' ')
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/[#*_~\x60>|]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
-    if (!clean) return
-    const result = await call('tts', 'speak', [clean, { cache: true }])
+    if (!cleaned) return
+    const result = await call('tts', 'speak', [cleaned, { cache: true }])
     if (result?.result?.audio) await playAudio(result.result.audio)
   }
   async function send(text) {
@@ -156,25 +156,25 @@ export function createDesktop() {
 
   watch(
     mode,
-    (next) => {
-      document.documentElement.dataset.theme = next
-      document.documentElement.classList.toggle('theme-dark', next === 'dark')
-      document.documentElement.classList.toggle('theme-light', next === 'light')
+    (nextMode) => {
+      document.documentElement.dataset.theme = nextMode
+      document.documentElement.classList.toggle('theme-dark', nextMode === 'dark')
+      document.documentElement.classList.toggle('theme-light', nextMode === 'light')
       try {
-        localStorage.setItem('yoruprism-theme', next)
+        localStorage.setItem('yoruprism-theme', nextMode)
       } catch {}
     },
     { immediate: true },
   )
-  watch(status, (next) => {
-    const vars = next?.theme || {}
-    for (const key of applied)
-      if (!(key in vars)) document.documentElement.style.removeProperty(key)
-    for (const [key, value] of Object.entries(vars))
+  watch(status, (nextStatus) => {
+    const themeVariables = nextStatus?.theme || {}
+    for (const key of appliedThemeProperties)
+      if (!(key in themeVariables)) document.documentElement.style.removeProperty(key)
+    for (const [key, value] of Object.entries(themeVariables))
       document.documentElement.style.setProperty(key, value)
-    applied = Object.keys(vars)
-    document.body.style.backgroundImage = next?.appearance?.backgroundUrl
-      ? 'url(' + JSON.stringify(next.appearance.backgroundUrl) + ')'
+    appliedThemeProperties = Object.keys(themeVariables)
+    document.body.style.backgroundImage = nextStatus?.appearance?.backgroundUrl
+      ? 'url(' + JSON.stringify(nextStatus.appearance.backgroundUrl) + ')'
       : ''
   })
   onMounted(async () => {
@@ -183,8 +183,8 @@ export function createDesktop() {
       loading.value = false
       return
     }
-    stopUi = window.yoruprism.onUiState((state) => accept({ ...status.value, ...state }))
-    stopEvents = window.yoruprism.onEvent((event) => {
+    stopUiState = window.yoruprism.onUiState((state) => accept({ ...status.value, ...state }))
+    stopEventStream = window.yoruprism.onEvent((event) => {
       if (event?.type === 'plugins.changed') refresh()
     })
     await refresh()
@@ -194,9 +194,9 @@ export function createDesktop() {
     loading.value = false
   })
   onBeforeUnmount(() => {
-    stopped = true
-    stopUi?.()
-    stopEvents?.()
+    disposed = true
+    stopUiState?.()
+    stopEventStream?.()
     stopAudio()
   })
   const desktop = {

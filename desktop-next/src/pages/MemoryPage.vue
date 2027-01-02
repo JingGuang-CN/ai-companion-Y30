@@ -6,7 +6,7 @@ import { formatNumber, t } from '../i18n'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import ServiceUnavailable from '../components/ServiceUnavailable.vue'
 const { status, call } = useDesktop()
-const mem = computed(() => status.value?.memory)
+const memory = computed(() => status.value?.memory)
 const items = ref([]),
   results = ref(null),
   query = ref(''),
@@ -31,75 +31,75 @@ const decimal = (value) => formatNumber(Number(value || 0), { maximumFractionDig
 let loadVersion = 0
 async function load() {
   const version = ++loadVersion
-  if (!mem.value) {
+  if (!memory.value) {
     items.value = []
     return
   }
-  const res = await call('memory', 'listAll')
-  if (version === loadVersion && res?.ok) items.value = res.result || []
+  const response = await call('memory', 'listAll')
+  if (version === loadVersion && response?.ok) items.value = response.result || []
 }
-watch(() => JSON.stringify([!!mem.value, mem.value?.stats?.total]), load, { immediate: true })
+watch(() => JSON.stringify([!!memory.value, memory.value?.stats?.total]), load, { immediate: true })
 async function search() {
   if (!query.value.trim() || searching.value) return
   searching.value = true
-  const res = await call('memory', 'probe', [query.value.trim(), 5])
-  if (res?.ok) results.value = res.result || []
+  const response = await call('memory', 'probe', [query.value.trim(), 5])
+  if (response?.ok) results.value = response.result || []
   searching.value = false
 }
 async function write() {
   if (!content.value.trim() || writing.value) return
   writing.value = true
-  const res = await call('memory', 'write', [
+  const response = await call('memory', 'write', [
     {
       content: content.value.trim(),
       type: Number(type.value),
       importance: Number(importance.value),
     },
   ])
-  if (res?.ok && res.result?.id > 0) {
+  if (response?.ok && response.result?.id > 0) {
     content.value = ''
     note.value = { key: 'memory.written' }
     await load()
-  } else if (res) note.value = { key: 'memory.writeFail' }
+  } else if (response) note.value = { key: 'memory.writeFail' }
   writing.value = false
 }
 async function remove(id) {
-  const res = await call('memory', 'delete', [id])
-  if (res?.ok) {
+  const response = await call('memory', 'delete', [id])
+  if (response?.ok) {
     results.value = results.value?.filter((item) => item.id !== id) ?? null
     await load()
   }
 }
 async function maintain() {
-  const res = await call('memory', 'maintain')
-  if (res?.ok) {
-    note.value = { key: 'memory.maintained', values: res.result }
+  const response = await call('memory', 'maintain')
+  if (response?.ok) {
+    note.value = { key: 'memory.maintained', values: response.result }
     await load()
   }
 }
 async function clear() {
   if (!(await confirm.value.ask(t('memory.clearConfirm')))) return
-  const res = await call('memory', 'clearAll')
-  if (res?.ok) {
+  const response = await call('memory', 'clearAll')
+  if (response?.ok) {
     results.value = null
-    note.value = { key: 'memory.cleared', values: { count: res.result } }
+    note.value = { key: 'memory.cleared', values: { count: response.result } }
     await load()
   }
 }
 </script>
 <template>
-  <ServiceUnavailable v-if="!mem" name="vector-memory" />
+  <ServiceUnavailable v-if="!memory" name="vector-memory" />
   <div v-else class="page-content">
     <InfoBar
-      v-if="mem.error"
+      v-if="memory.error"
       Severity="Warning"
       :Title="t('memory.modelError')"
-      :Message="mem.error"
+      :Message="memory.error"
       :IsOpen="true"
       :IsClosable="false"
     />
     <InfoBar
-      v-else-if="!mem.ready"
+      v-else-if="!memory.ready"
       Severity="Informational"
       :Message="t('common.loading')"
       :IsOpen="true"
@@ -116,8 +116,8 @@ async function clear() {
         :key="key"
         class="stat-card"
       >
-        <strong>{{ formatNumber(mem.stats?.[key] || 0) }}</strong><span>{{
-          key === 'total' ? t(label, { count: mem.stats?.total || 0 }) : t(label)
+        <strong>{{ formatNumber(memory.stats?.[key] || 0) }}</strong><span>{{
+          key === 'total' ? t(label, { count: memory.stats?.total || 0 }) : t(label)
         }}</span>
       </div>
     </div>
@@ -126,7 +126,7 @@ async function clear() {
       :Description="t('memory.enableDesc')"
       HeaderIcon="&#xE8F1;"
       ><ToggleSwitch
-        :IsOn="mem.enabled"
+        :IsOn="memory.enabled"
         :OnContent="t('common.enabled')"
         :OffContent="t('common.disabled')"
         :aria-label="t('memory.enable')"
@@ -137,7 +137,7 @@ async function clear() {
       :Description="t('memory.extractDesc')"
       HeaderIcon="&#xE8A5;"
       ><ToggleSwitch
-        :IsOn="mem.autoExtract"
+        :IsOn="memory.autoExtract"
         :OnContent="t('common.enabled')"
         :OffContent="t('common.disabled')"
         :aria-label="t('memory.extract')"
@@ -214,7 +214,7 @@ async function clear() {
             type="submit"
             data-action="memory-write"
             Style="AccentButtonStyle"
-            :IsEnabled="!!content.trim() && !writing && mem.ready"
+            :IsEnabled="!!content.trim() && !writing && memory.ready"
             >{{ t(writing ? 'common.saving' : 'memory.writeAction') }}</Button
           >
         </div>

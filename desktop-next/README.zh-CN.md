@@ -44,7 +44,7 @@ Markdown 渲染通过 unified 与 remark-gfm 构造 Vue 元素。原始 HTML 不
 
 ## 检查
 
-`npm test` 执行单元测试、界面与运行时契约；`npm run test:unit` 执行检索与模型 API 单元测试。`npm run check:renderer` 检查双语键、Markdown 处理与第三方源码完整性。`npm run format:check` 检查维护中的渲染层格式。构建后使用 `npm run smoke:ui` 验证 Electron 界面，测试使用独立临时数据与模拟语音工作进程。`npm run bench` 测量候选选择。
+`npm test` 执行单元测试、界面与运行时契约；`npm run test:unit` 执行检索与模型 API 单元测试。`npm run check:renderer` 检查双语键、Markdown 处理与第三方源码完整性。`npm run format:check` 检查维护中的桌面端代码格式（渲染层、Electron、运行时、插件、脚本与测试）。构建后使用 `npm run smoke:ui` 验证 Electron 界面，测试使用独立临时数据与模拟语音工作进程。`npm run bench` 测量候选选择。
 
 记忆引擎契约使用显式测试向量。运行时契约在缺少权重时明确跳过真实模型场景，并验证模型不可用的行为。实际语义质量与模型延迟需要使用对应资源验证。
 

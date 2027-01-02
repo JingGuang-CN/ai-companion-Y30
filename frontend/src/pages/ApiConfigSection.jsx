@@ -1,187 +1,254 @@
-//
-//
-//
+import React, { useState, useEffect, useRef } from 'react'
+import { rpc } from '../core.js'
 
-import React, { useState, useEffect, useRef } from "react";
-import { rpc } from "../core.js";
-
-async function cfgRpc(method, params = {}) {
-  const res = await rpc("core.plugin.rpc", { plugin_id: "api-config", method, params });
-  if (res && typeof res === "object") {
-    if (res.type === "error" || res.status === "error") {
-      throw new Error(String(res.message || res.code || "RPC 返回错误"));
+async function configRpc(method, params = {}) {
+  const response = await rpc('core.plugin.rpc', { plugin_id: 'api-config', method, params })
+  if (response && typeof response === 'object') {
+    if (response.type === 'error' || response.status === 'error') {
+      throw new Error(String(response.message || response.code || 'RPC 返回错误'))
     }
-    if ("response" in res) return res.response;
-    throw new Error(`RPC 信封异常: ${JSON.stringify(res).slice(0, 120)}`);
+    if ('response' in response) return response.response
+    throw new Error(`RPC 信封异常: ${JSON.stringify(response).slice(0, 120)}`)
   }
-  return res;
+  return response
 }
 
-const CHANNEL_KEY = "chat";
-const CHANNEL_LABEL = "聊天";
-const MASK = "****";
+const CHANNEL_KEY = 'chat'
+const CHANNEL_LABEL = '聊天'
+const MASK = '****'
 
-function defaultUpstream(provider = "", presets = []) {
-  const p = presets.find((x) => x.id === provider);
+function defaultUpstream(provider = '', presets = []) {
+  const preset = presets.find((candidate) => candidate.id === provider)
   return {
     provider,
-    base_url: p ? p.base_url : "",
-    api_key: "",
+    base_url: preset ? preset.base_url : '',
+    api_key: '',
     fallback_keys: [],
-    model: p ? p.default_model : "",
+    model: preset ? preset.default_model : '',
     max_tokens: 2048,
     temperature: 0.8,
-    proxy: "",
+    proxy: '',
     timeout_secs: 120,
     enabled: true,
-  };
+  }
 }
 
 export default function ApiConfigSection() {
-  const [config, setConfig] = useState(null);
-  const [loadingError, setLoadingError] = useState(null);
-  const [toast, setToast] = useState("");
-  const [saving, setSaving] = useState(false);
-  const configRef = useRef(config);
-  configRef.current = config;
+  const [config, setConfig] = useState(null)
+  const [loadingError, setLoadingError] = useState(null)
+  const [toast, setToast] = useState('')
+  const [saving, setSaving] = useState(false)
+  const configRef = useRef(config)
+  configRef.current = config
 
   const loadConfig = async () => {
     try {
-      const c = await cfgRpc("config.get");
-      if (!c || typeof c !== "object") throw new Error("返回非对象");
-      if (typeof c.channels !== "object" || c.channels === null) throw new Error("返回缺少 channels 结构");
-      setConfig(c);
-    } catch (err) {
-      console.error("加载 API 配置失败:", err);
-      setLoadingError(`加载配置失败: ${err}`);
+      const loadedConfig = await configRpc('config.get')
+      if (!loadedConfig || typeof loadedConfig !== 'object') throw new Error('返回非对象')
+      if (typeof loadedConfig.channels !== 'object' || loadedConfig.channels === null)
+        throw new Error('返回缺少 channels 结构')
+      setConfig(loadedConfig)
+    } catch (error) {
+      console.error('加载 API 配置失败:', error)
+      setLoadingError(`加载配置失败: ${error}`)
     }
-  };
-  useEffect(() => { loadConfig(); }, []);
+  }
+  useEffect(() => {
+    loadConfig()
+  }, [])
 
-  const showToast = (msg, ms = 2500) => { setToast(msg); setTimeout(() => setToast(""), ms); };
+  const showToast = (message, durationMs = 2500) => {
+    setToast(message)
+    setTimeout(() => setToast(''), durationMs)
+  }
 
   if (loadingError) {
     return (
       <div className="card yoruprism-api-config" style={{ padding: 14 }}>
-        <div style={{ color: "var(--danger, #d33)", textAlign: "center", padding: "12px" }}>
+        <div style={{ color: 'var(--danger, #d33)', textAlign: 'center', padding: '12px' }}>
           <p>{loadingError}</p>
-          <button className="btn" onClick={() => { setLoadingError(null); loadConfig(); }}>重试</button>
+          <button
+            className="btn"
+            onClick={() => {
+              setLoadingError(null)
+              loadConfig()
+            }}
+          >
+            重试
+          </button>
         </div>
       </div>
-    );
+    )
   }
   if (!config) {
     return (
       <div className="card yoruprism-api-config" style={{ padding: 14 }}>
-        <div className="muted" style={{ fontSize: 13 }}>API 配置加载中...</div>
+        <div className="muted" style={{ fontSize: 13 }}>
+          API 配置加载中...
+        </div>
       </div>
-    );
+    )
   }
 
-  const presets = Array.isArray(config.presets) ? config.presets : [];
-  const channels = config.channels && typeof config.channels === "object" ? config.channels : {};
-  const chatConfig = channels[CHANNEL_KEY] && typeof channels[CHANNEL_KEY] === "object"
-    ? channels[CHANNEL_KEY]
-    : { upstreams: [], fallback_to_chat: true };
-  const upstreams = Array.isArray(chatConfig.upstreams) ? chatConfig.upstreams : [];
+  const presets = Array.isArray(config.presets) ? config.presets : []
+  const channels = config.channels && typeof config.channels === 'object' ? config.channels : {}
+  const chatConfig =
+    channels[CHANNEL_KEY] && typeof channels[CHANNEL_KEY] === 'object'
+      ? channels[CHANNEL_KEY]
+      : { upstreams: [], fallback_to_chat: true }
+  const upstreams = Array.isArray(chatConfig.upstreams) ? chatConfig.upstreams : []
 
-  const patchChannel = (mutator) => {
-    const ch = { ...chatConfig, upstreams: [...upstreams] };
-    mutator(ch);
-    setConfig({ ...config, channels: { ...channels, [CHANNEL_KEY]: ch } });
-  };
+  const updateChannel = (updater) => {
+    const channel = { ...chatConfig, upstreams: [...upstreams] }
+    updater(channel)
+    setConfig({ ...config, channels: { ...channels, [CHANNEL_KEY]: channel } })
+  }
 
-  const updateUpstream = (idx, field, value) => {
-    if (field === "api_key" && (value === MASK || value === "")) return;
-    if (field === "fallback_keys") return;
-    patchChannel((ch) => { ch.upstreams[idx] = { ...ch.upstreams[idx], [field]: value }; });
-  };
+  const updateUpstream = (upstreamIndex, field, value) => {
+    if (field === 'api_key' && (value === MASK || value === '')) return
+    if (field === 'fallback_keys') return
+    updateChannel((channel) => {
+      channel.upstreams[upstreamIndex] = { ...channel.upstreams[upstreamIndex], [field]: value }
+    })
+  }
 
-  const updateFallbackKey = (idx, ki, value) => patchChannel((ch) => {
-    const keys = [...(ch.upstreams[idx].fallback_keys || [])];
-    keys[ki] = value;
-    ch.upstreams[idx] = { ...ch.upstreams[idx], fallback_keys: keys };
-  });
-  const addFallbackKey = (idx) => patchChannel((ch) => {
-    const keys = [...(ch.upstreams[idx].fallback_keys || []), ""];
-    ch.upstreams[idx] = { ...ch.upstreams[idx], fallback_keys: keys };
-  });
-  const removeFallbackKey = (idx, ki) => patchChannel((ch) => {
-    const keys = (ch.upstreams[idx].fallback_keys || []).filter((_, i) => i !== ki);
-    ch.upstreams[idx] = { ...ch.upstreams[idx], fallback_keys: keys };
-  });
-  const addUpstream = () => patchChannel((ch) => { ch.upstreams.push(defaultUpstream("", presets)); });
-  const removeUpstream = (idx) => patchChannel((ch) => { ch.upstreams = ch.upstreams.filter((_, i) => i !== idx); });
+  const updateFallbackKey = (upstreamIndex, keyIndex, value) =>
+    updateChannel((channel) => {
+      const keys = [...(channel.upstreams[upstreamIndex].fallback_keys || [])]
+      keys[keyIndex] = value
+      channel.upstreams[upstreamIndex] = {
+        ...channel.upstreams[upstreamIndex],
+        fallback_keys: keys,
+      }
+    })
+  const addFallbackKey = (upstreamIndex) =>
+    updateChannel((channel) => {
+      const keys = [...(channel.upstreams[upstreamIndex].fallback_keys || []), '']
+      channel.upstreams[upstreamIndex] = {
+        ...channel.upstreams[upstreamIndex],
+        fallback_keys: keys,
+      }
+    })
+  const removeFallbackKey = (upstreamIndex, keyIndex) =>
+    updateChannel((channel) => {
+      const keys = (channel.upstreams[upstreamIndex].fallback_keys || []).filter(
+        (_, position) => position !== keyIndex,
+      )
+      channel.upstreams[upstreamIndex] = {
+        ...channel.upstreams[upstreamIndex],
+        fallback_keys: keys,
+      }
+    })
+  const addUpstream = () =>
+    updateChannel((channel) => {
+      channel.upstreams.push(defaultUpstream('', presets))
+    })
+  const removeUpstream = (upstreamIndex) =>
+    updateChannel((channel) => {
+      channel.upstreams = channel.upstreams.filter((_, position) => position !== upstreamIndex)
+    })
 
   const applyPreset = async (provider) => {
-    const p = presets.find((x) => x.id === provider);
-    if (!p) return;
-    const ch = { ...chatConfig, upstreams: [...upstreams] };
-    if (ch.upstreams.length === 0) ch.upstreams.push(defaultUpstream(provider, presets));
-    ch.upstreams[0] = { ...ch.upstreams[0], provider, base_url: p.base_url, model: p.default_model };
-    setConfig({ ...config, channels: { ...channels, [CHANNEL_KEY]: ch } });
-    await saveConfig(ch);
-    showToast(`已应用 ${p.label} 预设`);
-  };
+    const preset = presets.find((candidate) => candidate.id === provider)
+    if (!preset) return
+    const channel = { ...chatConfig, upstreams: [...upstreams] }
+    if (channel.upstreams.length === 0) channel.upstreams.push(defaultUpstream(provider, presets))
+    channel.upstreams[0] = {
+      ...channel.upstreams[0],
+      provider,
+      base_url: preset.base_url,
+      model: preset.default_model,
+    }
+    setConfig({ ...config, channels: { ...channels, [CHANNEL_KEY]: channel } })
+    await saveConfig(channel)
+    showToast(`已应用 ${preset.label} 预设`)
+  }
 
-  const saveConfig = async (channel) => {
-    const top = configRef.current || config;
-    const chans = (top && top.channels && typeof top.channels === "object") ? top.channels : {};
-    const chBase = (chans[CHANNEL_KEY] && typeof chans[CHANNEL_KEY] === "object") ? chans[CHANNEL_KEY] : {};
-    const srcChannel = channel || chBase;
-    let srcUpstreams = Array.isArray(srcChannel.upstreams) ? srcChannel.upstreams : [];
-    if (srcUpstreams.length === 0) srcUpstreams = [defaultUpstream("", presets)];
-    const cleanUpstreams = srcUpstreams.map((u) => ({
-      provider: u.provider || "",
-      base_url: u.base_url || "",
-      api_key: (u.api_key === MASK || !u.api_key) ? "" : u.api_key,
-      fallback_keys: (u.fallback_keys || []).map((k) => (k === MASK || !k) ? "" : k),
-      model: u.model || "",
-      max_tokens: u.max_tokens || 2048,
-      temperature: (typeof u.temperature === "number") ? u.temperature : 0.8,
-      proxy: u.proxy || "",
-      timeout_secs: u.timeout_secs || 120,
-      enabled: u.enabled !== false,
-    }));
-    setSaving(true);
+  const saveConfig = async (channelOverride) => {
+    const currentConfig = configRef.current || config
+    const allChannels =
+      currentConfig && currentConfig.channels && typeof currentConfig.channels === 'object'
+        ? currentConfig.channels
+        : {}
+    const baseChannel =
+      allChannels[CHANNEL_KEY] && typeof allChannels[CHANNEL_KEY] === 'object'
+        ? allChannels[CHANNEL_KEY]
+        : {}
+    const sourceChannel = channelOverride || baseChannel
+    let sourceUpstreams = Array.isArray(sourceChannel.upstreams) ? sourceChannel.upstreams : []
+    if (sourceUpstreams.length === 0) sourceUpstreams = [defaultUpstream('', presets)]
+    const sanitizedUpstreams = sourceUpstreams.map((upstream) => ({
+      provider: upstream.provider || '',
+      base_url: upstream.base_url || '',
+      api_key: upstream.api_key === MASK || !upstream.api_key ? '' : upstream.api_key,
+      fallback_keys: (upstream.fallback_keys || []).map((key) => (key === MASK || !key ? '' : key)),
+      model: upstream.model || '',
+      max_tokens: upstream.max_tokens || 2048,
+      temperature: typeof upstream.temperature === 'number' ? upstream.temperature : 0.8,
+      proxy: upstream.proxy || '',
+      timeout_secs: upstream.timeout_secs || 120,
+      enabled: upstream.enabled !== false,
+    }))
+    setSaving(true)
     try {
-      await cfgRpc("config.set", { updates: { channels: { [CHANNEL_KEY]: { upstreams: cleanUpstreams, fallback_to_chat: true } } } });
-      const verify = await cfgRpc("config.get");
-      const vc = (verify && verify.channels && verify.channels[CHANNEL_KEY]) || null;
-      const vu = (vc && Array.isArray(vc.upstreams)) ? vc.upstreams : [];
-      if (!vc || vu.length === 0) throw new Error("保存后回读不到通道（数据未落盘）");
-      setConfig(verify);
-      showToast(`${CHANNEL_LABEL}通道配置保存成功`);
-    } catch (e) {
-      showToast(`保存失败: ${e}`);
-      loadConfig();
-    } finally { setSaving(false); }
-  };
+      await configRpc('config.set', {
+        updates: {
+          channels: { [CHANNEL_KEY]: { upstreams: sanitizedUpstreams, fallback_to_chat: true } },
+        },
+      })
+      const verifiedConfig = await configRpc('config.get')
+      const verifiedChannel =
+        (verifiedConfig && verifiedConfig.channels && verifiedConfig.channels[CHANNEL_KEY]) || null
+      const verifiedUpstreams =
+        verifiedChannel && Array.isArray(verifiedChannel.upstreams) ? verifiedChannel.upstreams : []
+      if (!verifiedChannel || verifiedUpstreams.length === 0)
+        throw new Error('保存后回读不到通道（数据未落盘）')
+      setConfig(verifiedConfig)
+      showToast(`${CHANNEL_LABEL}通道配置保存成功`)
+    } catch (error) {
+      showToast(`保存失败: ${error}`)
+      loadConfig()
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
-    <div className="yoruprism-api-config" style={{ padding: 0, boxSizing: "border-box" }}>
+    <div className="yoruprism-api-config" style={{ padding: 0, boxSizing: 'border-box' }}>
       <style>{API_CSS}</style>
       {toast && <div className="api-toast">{toast}</div>}
 
       <div className="api-section">
-        <div className="api-section-title">聊天通道 · 上游（多上游自动降级，主 Key 失败轮换备用 Key）</div>
+        <div className="api-section-title">
+          聊天通道 · 上游（多上游自动降级，主 Key 失败轮换备用 Key）
+        </div>
 
         <div className="preset-grid">
           <span className="preset-label">快捷预设：</span>
-          {presets.map((p) => (
-            <button key={p.id} className="btn btn-sm" onClick={() => applyPreset(p.id)} disabled={saving}>
-              {p.label}
+          {presets.map((preset) => (
+            <button
+              key={preset.id}
+              className="btn btn-sm"
+              onClick={() => applyPreset(preset.id)}
+              disabled={saving}
+            >
+              {preset.label}
             </button>
           ))}
         </div>
 
-        {upstreams.map((upstream, idx) => (
-          <div key={idx} className="upstream-card">
+        {upstreams.map((upstream, upstreamIndex) => (
+          <div key={upstreamIndex} className="upstream-card">
             <div className="upstream-header">
-              <h4 style={{ margin: 0, fontSize: 14 }}>上游 #{idx + 1}</h4>
+              <h4 style={{ margin: 0, fontSize: 14 }}>上游 #{upstreamIndex + 1}</h4>
               <div className="upstream-actions">
                 {upstreams.length > 1 && (
-                  <button className="btn btn-sm btn-danger" onClick={() => removeUpstream(idx)}>移除</button>
+                  <button
+                    className="btn btn-sm btn-danger"
+                    onClick={() => removeUpstream(upstreamIndex)}
+                  >
+                    移除
+                  </button>
                 )}
               </div>
             </div>
@@ -190,86 +257,180 @@ export default function ApiConfigSection() {
               <div className="form-group">
                 <label>启用</label>
                 <label className="toggle-switch">
-                  <input type="checkbox" checked={!!upstream.enabled} onChange={(e) => updateUpstream(idx, "enabled", e.target.checked)} />
+                  <input
+                    type="checkbox"
+                    checked={!!upstream.enabled}
+                    onChange={(event) =>
+                      updateUpstream(upstreamIndex, 'enabled', event.target.checked)
+                    }
+                  />
                   <span className="toggle-slider" />
                 </label>
               </div>
               <div className="form-group" style={{ flex: 2 }}>
                 <label>服务商</label>
-                <input className="input" value={upstream.provider || ""} onChange={(e) => updateUpstream(idx, "provider", e.target.value)} placeholder="openai / deepseek / zhipu / qwen / moonshot / claude ..." />
+                <input
+                  className="input"
+                  value={upstream.provider || ''}
+                  onChange={(event) =>
+                    updateUpstream(upstreamIndex, 'provider', event.target.value)
+                  }
+                  placeholder="openai / deepseek / zhipu / qwen / moonshot / claude ..."
+                />
               </div>
             </div>
 
             <div className="form-group">
               <label>Base URL</label>
-              <input className="input" value={upstream.base_url || ""} onChange={(e) => updateUpstream(idx, "base_url", e.target.value)} placeholder="https://api.openai.com/v1" />
+              <input
+                className="input"
+                value={upstream.base_url || ''}
+                onChange={(event) => updateUpstream(upstreamIndex, 'base_url', event.target.value)}
+                placeholder="https://api.openai.com/v1"
+              />
             </div>
 
             <div className="form-group">
               <label>API Key（读取时掩码，输入新值即替换）</label>
-              <input className="input" type="password"
-                     value={upstream.api_key === MASK ? "" : (upstream.api_key || "")}
-                     onChange={(e) => updateUpstream(idx, "api_key", e.target.value)}
-                     placeholder={upstream.api_key === MASK ? "已配置（留空保持不变，输入新值替换）" : "sk-..."}
-                     autoComplete="off" />
+              <input
+                className="input"
+                type="password"
+                value={upstream.api_key === MASK ? '' : upstream.api_key || ''}
+                onChange={(event) => updateUpstream(upstreamIndex, 'api_key', event.target.value)}
+                placeholder={
+                  upstream.api_key === MASK ? '已配置（留空保持不变，输入新值替换）' : 'sk-...'
+                }
+                autoComplete="off"
+              />
             </div>
 
             <div className="form-row">
               <div className="form-group">
                 <label>模型</label>
-                <input className="input" value={upstream.model || ""} onChange={(e) => updateUpstream(idx, "model", e.target.value)} placeholder="gpt-4o" />
+                <input
+                  className="input"
+                  value={upstream.model || ''}
+                  onChange={(event) => updateUpstream(upstreamIndex, 'model', event.target.value)}
+                  placeholder="gpt-4o"
+                />
               </div>
               <div className="form-group">
                 <label>Max Tokens</label>
-                <input className="input" type="number" value={upstream.max_tokens} onChange={(e) => updateUpstream(idx, "max_tokens", parseInt(e.target.value) || 2048)} />
+                <input
+                  className="input"
+                  type="number"
+                  value={upstream.max_tokens}
+                  onChange={(event) =>
+                    updateUpstream(
+                      upstreamIndex,
+                      'max_tokens',
+                      parseInt(event.target.value) || 2048,
+                    )
+                  }
+                />
               </div>
               <div className="form-group">
                 <label>Temperature</label>
-                <input className="input" type="number" step="0.1" min="0" max="2" value={upstream.temperature} onChange={(e) => updateUpstream(idx, "temperature", parseFloat(e.target.value) || 0.8)} />
+                <input
+                  className="input"
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="2"
+                  value={upstream.temperature}
+                  onChange={(event) =>
+                    updateUpstream(
+                      upstreamIndex,
+                      'temperature',
+                      parseFloat(event.target.value) || 0.8,
+                    )
+                  }
+                />
               </div>
               <div className="form-group">
                 <label>超时 (秒)</label>
-                <input className="input" type="number" value={upstream.timeout_secs} onChange={(e) => updateUpstream(idx, "timeout_secs", parseInt(e.target.value) || 120)} />
+                <input
+                  className="input"
+                  type="number"
+                  value={upstream.timeout_secs}
+                  onChange={(event) =>
+                    updateUpstream(
+                      upstreamIndex,
+                      'timeout_secs',
+                      parseInt(event.target.value) || 120,
+                    )
+                  }
+                />
               </div>
             </div>
 
             <div className="form-group">
               <label>代理地址</label>
-              <input className="input" value={upstream.proxy || ""} onChange={(e) => updateUpstream(idx, "proxy", e.target.value)} placeholder="留空则不使用代理" />
+              <input
+                className="input"
+                value={upstream.proxy || ''}
+                onChange={(event) => updateUpstream(upstreamIndex, 'proxy', event.target.value)}
+                placeholder="留空则不使用代理"
+              />
             </div>
 
-            {(upstream.fallback_keys && upstream.fallback_keys.length > 0) && (
+            {upstream.fallback_keys && upstream.fallback_keys.length > 0 && (
               <div className="fallback-keys-section">
                 <label>备用 Key（轮换：主 Key 失败时依次尝试；掩码 **** 保持不变）</label>
-                {upstream.fallback_keys.map((k, ki) => (
-                  <div key={ki} className="fallback-key-row">
-                    <input className="input" type="password" value={k === MASK ? "" : (k || "")}
-                           onChange={(e) => updateFallbackKey(idx, ki, e.target.value)}
-                           placeholder={k === MASK ? `备用 Key #${ki + 1}（已配置，输入新值替换）` : `备用 Key #${ki + 1}`}
-                           autoComplete="off" />
-                    <button className="btn btn-sm btn-danger" onClick={() => removeFallbackKey(idx, ki)}>移除</button>
+                {upstream.fallback_keys.map((key, keyIndex) => (
+                  <div key={keyIndex} className="fallback-key-row">
+                    <input
+                      className="input"
+                      type="password"
+                      value={key === MASK ? '' : key || ''}
+                      onChange={(event) =>
+                        updateFallbackKey(upstreamIndex, keyIndex, event.target.value)
+                      }
+                      placeholder={
+                        key === MASK
+                          ? `备用 Key #${keyIndex + 1}（已配置，输入新值替换）`
+                          : `备用 Key #${keyIndex + 1}`
+                      }
+                      autoComplete="off"
+                    />
+                    <button
+                      className="btn btn-sm btn-danger"
+                      onClick={() => removeFallbackKey(upstreamIndex, keyIndex)}
+                    >
+                      移除
+                    </button>
                   </div>
                 ))}
               </div>
             )}
-            <button className="btn btn-sm" onClick={() => addFallbackKey(idx)} style={{ marginTop: 8 }} disabled={saving}>
+            <button
+              className="btn btn-sm"
+              onClick={() => addFallbackKey(upstreamIndex)}
+              style={{ marginTop: 8 }}
+              disabled={saving}
+            >
               + 添加备用 Key
             </button>
           </div>
         ))}
 
-        <button className="btn btn-primary" onClick={addUpstream} style={{ marginBottom: 16 }} disabled={saving}>
+        <button
+          className="btn btn-primary"
+          onClick={addUpstream}
+          style={{ marginBottom: 16 }}
+          disabled={saving}
+        >
           + 添加上游
         </button>
 
         <div className="channel-save-bar">
           <button className="btn btn-primary" onClick={() => saveConfig()} disabled={saving}>
-            {saving ? "保存中..." : `保存 ${CHANNEL_LABEL}通道配置`}
+            {saving ? '保存中...' : `保存 ${CHANNEL_LABEL}通道配置`}
           </button>
         </div>
       </div>
     </div>
-  );
+  )
 }
 
 const API_CSS = `
@@ -303,4 +464,4 @@ const API_CSS = `
 .yoruprism-api-config .toggle-slider:before { content: ''; position: absolute; height: 16px; width: 16px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: .2s; }
 .yoruprism-api-config .toggle-switch input:checked + .toggle-slider { background: var(--accent, #009faa); }
 .yoruprism-api-config .toggle-switch input:checked + .toggle-slider:before { transform: translateX(18px); }
-`;
+`

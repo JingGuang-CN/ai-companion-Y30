@@ -21,11 +21,11 @@ const runtimeLabel = computed(() =>
     : t('app.connecting'),
 )
 const navigation = (entries) =>
-  entries.map(([Tag, Icon]) => ({
-    Tag,
-    Icon,
-    Content: t('nav.' + Tag),
-    'AutomationProperties.Name': t('nav.' + Tag),
+  entries.map(([tag, icon]) => ({
+    Tag: tag,
+    Icon: icon,
+    Content: t('nav.' + tag),
+    'AutomationProperties.Name': t('nav.' + tag),
   }))
 const items = computed(() =>
   navigation([

@@ -3,7 +3,9 @@ export function createTestEmbedder() {
   return {
     ready: true,
     error: null,
-    async init() { return true },
+    async init() {
+      return true
+    },
     async embed(text) {
       if (!String(text).trim()) return null
       const vector = new Float32Array(8)
