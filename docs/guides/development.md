@@ -21,7 +21,7 @@ $env:VITE_DEV_SERVER_URL = 'http://localhost:5317'
 npm start --prefix desktop-next
 ```
 
-The API settings page accepts an OpenAI-compatible base URL, model name, and API key. With no key the LLM plugin runs a local demonstration. This does not provide real model inference.
+The API settings page accepts a base URL, model name, API key, and Chat Completions or Responses format. See [model API setup](model-api.md) for desktop and Android endpoint rules. With no key the LLM plugin runs a local demonstration. This does not provide real model inference.
 
 | Variable                                                  | Purpose                                                                |
 | --------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -40,7 +40,7 @@ The build files target Java/Kotlin JVM 17, Android SDK 35, and Android API 26+. 
 
 ```powershell
 Set-Location android
-gradle :app:compileDebugKotlin :vmem:compileDebugKotlin
+gradle :app:compileDebugKotlin :vmem:compileDebugKotlin :app:testDebugUnitTest
 gradle :app:assembleDebug :vmem:assembleDebug
 ```
 
@@ -57,6 +57,14 @@ Files excluded from version control:
 | `android/vmem/src/main/assets/vmem/onnx/model.onnx` | Independent memory application's embedding weights                             |
 
 The local AAR is needed to compile classes that import Sherpa APIs. Model assets are needed to exercise speech and memory at runtime. Tokenizer vocabularies are checked in. Configure SDK location using `ANDROID_HOME` or ignored `android/local.properties`. Device permissions and model latency require device validation.
+
+The pure Kotlin API protocol tests can also run without an Android SDK, model assets, or the local AAR. From the repository root:
+
+```powershell
+gradle -p android/protocol-tests test
+```
+
+This standalone JVM test build compiles the production protocol and usage adapters directly. It covers request conversion, image parts, tool results, stream completion/failures, legacy compatibility, and usage counters. CI runs this task separately. It does not compile the Android UI or verify device behavior.
 
 ## Legacy Rust/Tauri desktop
 
