@@ -5,12 +5,6 @@ import android.os.PowerManager
 import com.y30.app.ui.components.DebugLevel
 import com.y30.app.ui.components.DebugLogger
 
-/**
- * 脚本的 keepAwake：引用计数 + 6 小时硬上限 + 一键全停释放。
- *
- * 长任务（例如连续播放几小时）需要屏幕不熄，但唤醒锁忘了放会一直耗电，
- * 所以同时用 acquire(timeout) 让系统兜底自动释放，并在心跳里再查一次。
- */
 object KeepAwake {
     private const val MAX_MS = 6L * 60 * 60 * 1000
 
@@ -46,7 +40,6 @@ object KeepAwake {
         if (refs == 0) doRelease()
     }
 
-    /** 一键全停 / 服务销毁时无条件释放。 */
     @Synchronized
     fun releaseAll() {
         refs = 0

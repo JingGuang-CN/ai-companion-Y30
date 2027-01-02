@@ -41,19 +41,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
-/**
- * 设置首页（导航壳）。
- *
- * 这里只放「模块清单 + 路由 + 卡片」，各页面实现按域拆到同包的 Section 文件：
- * - SettingsAccessSection.kt    API 配置 / TTS
- * - SettingsCharacterSection.kt 提示词 / 情感变量 / 向量记忆
- * - SettingsBehaviorSection.kt  参数调整 / 心跳 / 各编辑器
- * - SettingsSystemSection.kt    辅助·权限 / 存储 / 关于
- * - SettingsDiagSection.kt      日志管理 / 调试与诊断
- * - MessageAssistantSection.kt  消息助手
- * - SettingsCommon.kt           顶栏与通用样式
- * - SettingsViewModel.kt        状态与读写
- */
 private data class Module(
     val key: String,
     val group: String,
@@ -62,16 +49,10 @@ private data class Module(
     val subtitle: String
 )
 
-/**
- * 一级模块清单，按「类型」分组而非按历史顺序堆叠。
- * group 的顺序就是首页分区的显示顺序；同一 group 内保持这里的先后。
- */
 private val modules = listOf(
-    // ① 连上模型与发声通道
     Module("api", "接入与服务", Icons.Rounded.Api, "API 配置", "聊天模型 / 图片识别模型接入"),
     Module("tts", "接入与服务", Icons.Rounded.RecordVoiceOver, "TTS 语音", "语速 / 音调 / Kuki 云端音源"),
 
-    // ② 角色本体、人格与记忆
     Module("prompt", "角色与对话", Icons.Rounded.AutoAwesome, "提示词", "自撰提示词 / 内置提示词改写与开关"),
     Module(
         "character", "角色与对话", Icons.Rounded.FavoriteBorder, "情感变量",
@@ -83,7 +64,6 @@ private val modules = listOf(
     ),
     Module("memory", "角色与对话", Icons.Rounded.Memory, "向量记忆", "记忆开关 / 查看 / 删除 / 清空"),
 
-    // ③ 她什么时候说话、怎么说话、能做什么
     Module(
         "params", "行为与自动化", Icons.Rounded.Tune, "参数调整",
         "超时 / 轮次 / 字数上限 / 语音概率 / 记忆间隔"
@@ -98,20 +78,17 @@ private val modules = listOf(
         "AI 自写的定时 / 事件脚本：源码 / 启停 / 日志"
     ),
 
-    // ④ 系统授权与高权限桥接
     Module(
         "perm", "权限与系统", Icons.Rounded.AdminPanelSettings, "辅助·权限",
         "系统授权 / Root 与 Shizuku / 数据权限"
     ),
 
-    // ⑤ 只服务于排查问题
     Module("log", "调试与诊断", Icons.Rounded.Description, "日志管理", "日志级别 / 日常日志 / 心跳探针"),
     Module(
         "debug", "调试与诊断", Icons.Rounded.BugReport, "调试与诊断",
         "开发者开盒 / 日志叠加层 / 心跳审计"
     ),
 
-    // ⑥ 本机数据与说明
     Module("storage", "数据与关于", Icons.Rounded.Storage, "存储", "图片缓存与占用"),
     Module("about", "数据与关于", Icons.Rounded.Info, "关于", "版本与说明")
 )
@@ -127,7 +104,6 @@ fun SettingsScreen(modifier: Modifier = Modifier, vm: SettingsViewModel = viewMo
         "log" -> LogDetail(onBack = { opened = null }, vm)
         "script" -> ScriptDetail(onBack = { opened = null })
         "heart" -> HeartbeatDetail(onBack = { opened = null })
-        // 情感注入的唯一入口在「对话档案」，本页不再接收 onOpenProfile
         "character" -> CharacterDetail(onBack = { opened = null })
         "profile" -> ConversationProfileDetail(onBack = { opened = null })
         "notif" -> MessageAssistantDetail(onBack = { opened = null })
@@ -135,7 +111,6 @@ fun SettingsScreen(modifier: Modifier = Modifier, vm: SettingsViewModel = viewMo
         "memory" -> MemoryDetail(onBack = { opened = null }, vm)
         "tts" -> TtsDetail(onBack = { opened = null }, vm)
         "storage" -> StorageDetail(onBack = { opened = null })
-        // 关于页自带完整顶栏与 BackHandler，直接路由，不再套一层 AboutDetail 别名
         "about" -> AboutScreen(onBack = { opened = null })
         else -> SettingsList(modifier, open = { opened = it })
     }
@@ -149,7 +124,6 @@ private fun SettingsList(modifier: Modifier, open: (String) -> Unit) {
             style = MaterialTheme.typography.headlineSmall,
             modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
         )
-        // 按 group 分区：groupBy 保留首次出现顺序，正好等于 modules 里的排列
         modules.groupBy { it.group }.forEach { (group, list) ->
             Text(
                 group,

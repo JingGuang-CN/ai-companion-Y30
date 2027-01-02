@@ -5,8 +5,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 
-// 备用「Custom」配色（Android 12 以下不支持动态取色时使用）。
-// 所有 UI 一律通过 ColorScheme 的角色名引用，禁止写死颜色值。
 
 private val LightCustom = lightColorScheme(
     primary = Color(0xFF3757BA),

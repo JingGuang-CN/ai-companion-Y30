@@ -92,10 +92,8 @@ import com.y30.app.ui.components.DebugLogger
 import com.y30.app.ui.components.DebugLogOverlay
 import kotlin.math.roundToInt
 
-/** 首屏只渲染最近多少条消息（约 25 轮）。微信/QQ 同样只保留一屏多的窗口。 */
 private const val INITIAL_WINDOW = 50
 
-/** 每次上滑到顶再往前放宽多少条。 */
 private const val PAGE_SIZE = 50
 
 @Composable
@@ -110,9 +108,6 @@ fun ChatScreen(
     val conversations by vm.conversations.collectAsState()
     val currentId by vm.currentId.collectAsState()
     val currentTitle by vm.currentTitle.collectAsState()
-    // 上报表层可见性：聊天页在屏幕上时置真，切走/离开即置假。
-    // 通知层据此实现「正在看 → 不弹通知」（对齐微信/QQ）。
-    // 离页同时做一次退出结算；先捕获 Context，onDispose 不是 composable 作用域。
     val profileCtx = LocalContext.current
     DisposableEffect(Unit) {
         com.y30.app.notify.AppVisibility.chatOnScreen = true
@@ -153,7 +148,6 @@ fun ChatScreen(
     }
 }
 
-// ---------- 聊天主面板 ----------
 
 @Composable
 private fun ChatPane(
@@ -173,12 +167,9 @@ private fun ChatPane(
     val stagedImages by vm.stagedImages.collectAsState()
     val context = LocalContext.current
 
-    // —— 语音转文字（本地 sherpa 流式识别，离线、不上传）——
     val sttStatus by com.y30.app.stt.Stt.status.collectAsState()
     val sttPartial by com.y30.app.stt.Stt.partial.collectAsState()
-    // 开始录音前输入框里已有的字，识别结果接在它后面
     var sttBase by remember { mutableStateOf("") }
-    // 边听边出字：识别到什么都实时填进输入框
     LaunchedEffect(sttPartial, sttStatus) {
         if (sttStatus.isNotEmpty()) draft = (sttBase + sttPartial).trim()
     }
@@ -187,7 +178,6 @@ private fun ChatPane(
         com.y30.app.stt.Stt.start(
             context,
             onFinal = { final ->
-                // 没听清就保留原有文字，不要把它清空
                 draft = if (final.isBlank()) draft else (sttBase + final).trim()
                 sttBase = ""
                 if (final.isBlank()) Toast.makeText(context, "没听清，请再说一次", Toast.LENGTH_SHORT).show()

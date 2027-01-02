@@ -15,26 +15,6 @@ import com.y30.app.data.Y30Params
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/**
- * 无障碍服务：让 AI 在高权限下“操作手机”。
- *
- * 能力分三层：
- * 1. **感知**：[foregroundPackage] 持续记录当前前台是哪个应用（由 [onAccessibilityEvent] 的窗口变化事件驱动）；
- *    [snapshotText] 读当前窗口的可读文本；[snapshotDetailed] 输出带控件类型与屏幕坐标的结构化界面。
- * 2. **操作**：[tapByText]/[tap]/[longPress]/[inputText]/[back]/[home]/[swipe]/[scroll]，
- *    以及 [openUrl]（用系统 Intent 打开链接/跳转应用页面）。
- * 3. **判定**：[isForeground] 给"启动了应用有没有真的到前台"提供事实依据，而不是靠模型猜。
- *
- * 约束（必须对用户诚实）：
- * - 服务的开关由用户在系统「无障碍」设置中控制，应用无法自行开启/维持；
- * - 所有方法对自身上下文无副作用，仅在被 AI 工具调用时触发；
- * - 方法需在主线程访问视图层级，这里统一通过 [onMain] 封送到主线程执行。
- *
- * 为什么 [onAccessibilityEvent] 不再留空：
- * 旧实现把事件回调写成空函数，于是"当前前台是什么应用"对整个 App 不可知——
- * 启动了微信但没真的到前台时，AI 只能靠读屏幕**猜**，这是"Y30 打不开微信"的直接成因之一。
- * 现在只做一件极轻的事：从窗口变化事件里取包名并记下来（不注册任何额外权限、不记录内容）。
- */
 class Y30AccessibilityService : AccessibilityService() {
 
     companion object {
@@ -44,17 +24,14 @@ class Y30AccessibilityService : AccessibilityService() {
 
         fun isRunning(): Boolean = instance != null
 
-        /** 当前前台包名（事件驱动更新；服务未开时为 null）。 */
         @Volatile
         var lastForegroundPackage: String? = null
 
-        /** 更新前台包名（无障碍事件驱动，也可由启动工具在确认后校准）。 */
         internal fun updateForeground(pkg: String?) {
             if (!pkg.isNullOrBlank()) lastForegroundPackage = pkg
         }
     }
 
-    /** 当前前台包名；若事件还没送达，主动向系统问一次。 */
     val foregroundPackage: String?
         get() = lastForegroundPackage ?: runCatching {
             rootInActiveWindow?.packageName?.toString()
@@ -63,7 +40,6 @@ class Y30AccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
-        // 显示"关于本服务"的说明，并声明不做任何内容采集（只读当前界面）
         runCatching {
             serviceInfo = serviceInfo.apply {
                 flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
@@ -79,7 +55,6 @@ class Y30AccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    /** 只记录窗口变化带来的包名，不读取、不保存任何界面内容。 */
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val e = event ?: return
         when (e.eventType) {
@@ -93,7 +68,6 @@ class Y30AccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
-    // ---- 主线程封送 ----
     private fun <T> onMain(block: () -> T): T {
         if (Looper.myLooper() == Looper.getMainLooper()) return block()
         var result: T? = null
@@ -114,8 +88,6 @@ class Y30AccessibilityService : AccessibilityService() {
         return result as T
     }
 
-    // ---- 1) 读取屏幕 ----
-    /** 纯文本快照：只输出控件文字（旧行为，保持兼容）。 */
     fun snapshotText(): String = onMain {
         val root = rootInActiveWindow ?: return@onMain "（无前台屏幕可读：请确认无障碍已开启且有界面在前台）"
         val sb = StringBuilder()
@@ -143,14 +115,6 @@ class Y30AccessibilityService : AccessibilityService() {
         sb.toString().ifBlank { "（屏幕无可读文本）" }
     }
 
-    /**
-     * 结构化快照：每行 = 控件类型 + 文字 + 屏幕坐标中心点 + 是否可点。
-     * 例：`[TextView] 微信 (540,1420) 可点击`
-     *
-     * 为什么需要它：纯文本快照里没有坐标、没有控件语义，模型说"点发送"时只能猜位置；
-     * 带上坐标后，`ui_action(action="tap_xy", x=…, y=…)` 才有可靠依据（对图标按钮尤其关键）。
-     * 同时保留 text 顺序，读屏与点击共用同一份视图。
-     */
     fun snapshotDetailed(): String = onMain {
         val root = rootInActiveWindow ?: return@onMain "（无前台屏幕可读：请确认无障碍已开启且有界面在前台）"
         val pm = foregroundPackage
@@ -196,14 +160,12 @@ class Y30AccessibilityService : AccessibilityService() {
         return cn.substringAfterLast('.').ifBlank { cn }
     }
 
-    // ---- 2) 代替操作 ----
     fun tapByText(label: String): String = onMain {
         val node = findNode(label) ?: return@onMain "（未找到“$label”）"
         val clicked = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         if (clicked) {
             "已点击：$label"
         } else {
-            // 该控件本身不可点：按屏幕坐标点击中心点兜底
             val r = Rect()
             node.getBoundsInScreen(r)
             if (r.isEmpty) return@onMain "（“$label”不可点击，也不可定位）"
@@ -212,7 +174,6 @@ class Y30AccessibilityService : AccessibilityService() {
         }
     }
 
-    /** 同步点击坐标（内部使用，必须在主线程调用）。 */
     private fun tapSync(x: Int, y: Int) {
         val path = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
         val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 60)).build()
@@ -224,7 +185,6 @@ class Y30AccessibilityService : AccessibilityService() {
         "已点击坐标 ($x,$y)"
     }
 
-    /** 长按：坐标长按（[durationMs] 默认 600ms），部分界面只有长按才会出"复制/更多"菜单。 */
     fun longPress(x: Int, y: Int, durationMs: Long = 600): String = onMain {
         val path = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
         val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, durationMs)).build()
@@ -246,7 +206,6 @@ class Y30AccessibilityService : AccessibilityService() {
     fun back(): String = onMain { performGlobalAction(GLOBAL_ACTION_BACK); "已返回" }
     fun home(): String = onMain { performGlobalAction(GLOBAL_ACTION_HOME); "已回到桌面" }
 
-    /** 用系统 Intent 打开链接或跳转应用页面（如 weixin://、https://…）。 */
     fun openUrl(url: String): String {
         val u = url.trim()
         if (u.isBlank()) return "（缺少 url 参数）"
@@ -275,15 +234,11 @@ class Y30AccessibilityService : AccessibilityService() {
         if (forward) "已向下滚动" else "已向上滚动"
     }
 
-    // ---- 3) 判定 ----
     fun isForeground(pkg: String): Boolean = foregroundPackage == pkg
 
-    // ---- 节点查找 ----
     private fun findNode(label: String): AccessibilityNodeInfo? {
         val root = rootInActiveWindow ?: return null
         val want = label.trim()
-        // 先做完全匹配，整体扫一遍仍找不到才退化到包含匹配——
-        // 避免"点发送"命中"发送给朋友"这类更长的无关控件。
         val stack = ArrayDeque<AccessibilityNodeInfo>()
         stack.add(root)
         var containsMatch: AccessibilityNodeInfo? = null
@@ -339,7 +294,6 @@ class Y30AccessibilityService : AccessibilityService() {
     }
 }
 
-// 便捷入口：工具层经它调用无障碍能力；未开启时给出明确提示而不是静默失败。
 object UiBridge {
     fun snapshot(): String = Y30AccessibilityService.instance?.snapshotText()
         ?: "（无障碍未开启：请到系统「设置 → 无障碍」开启 Y30 后重试）"
@@ -347,7 +301,6 @@ object UiBridge {
     fun snapshotDetailed(): String = Y30AccessibilityService.instance?.snapshotDetailed()
         ?: "（无障碍未开启：请到系统「设置 → 无障碍」开启 Y30 后重试）"
 
-    /** 当前前台包名：无障碍优先，dumpsys 兜底。 */
     fun foregroundPackage(): String? =
         Y30AccessibilityService.instance?.foregroundPackage
             ?: com.y30.app.tools.AppControl.dumpsysForegroundPackage()

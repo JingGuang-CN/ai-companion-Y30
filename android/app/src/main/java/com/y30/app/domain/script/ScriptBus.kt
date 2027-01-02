@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
-/** 常驻脚本能订阅的三类事件。事件里只带界面/通知的可见信息，不带任何系统凭据。 */
 data class ScriptEvent(
     val kind: String,
     val pkg: String = "",
@@ -20,7 +19,6 @@ data class ScriptEvent(
     }
 }
 
-/** 进程内事件总线。没有订阅者时事件直接丢弃（脚本引擎未启动不排队补发，避免陈旧事件）。 */
 object ScriptBus {
     private val _events = MutableSharedFlow<ScriptEvent>(
         replay = 0,

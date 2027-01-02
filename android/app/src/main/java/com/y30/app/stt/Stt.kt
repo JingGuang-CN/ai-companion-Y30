@@ -29,17 +29,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/**
- * 本地语音转文字（STT）。
- *
- * 引擎：sherpa-onnx **流式** zipformer（中英双语），模型随 APK 打包在 assets 里 ——
- * **全程离线、不联网、不上传录音**，也不依赖系统语音服务或搜狗/讯飞之类的第三方输入法。
- *
- * 流程：AudioRecord 采 16kHz 单声道 PCM → 边说边喂给流式识别器 → 实时出字；
- * 模型自己判断「这句话说完了」（端点检测）或到达「单次录音上限」就自动收尾，交给调用方。
- *
- * 音频只存在于内存的一块小缓冲里：不写文件、不留存、不发送。
- */
 object Stt {
 
     private const val TAG = "Y30Stt"
@@ -50,11 +39,9 @@ object Stt {
     private const val JOINER = "joiner-epoch-99-avg-1.int8.onnx"
 
     private val _status = MutableStateFlow("")
-    /** 状态文案；**空串 = 空闲**，非空即表示正在加载模型 / 聆听 / 收尾。UI 以它判断是否在录音。 */
     val status: StateFlow<String> = _status.asStateFlow()
 
     private val _partial = MutableStateFlow("")
-    /** 实时识别到的文字（会不断刷新，供输入框边听边显示）。 */
     val partial: StateFlow<String> = _partial.asStateFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -69,14 +56,6 @@ object Stt {
 
     val busy: Boolean get() = session?.isActive == true
 
-    /**
-     * 开始一次语音输入。
-     * @param onFinal 识别结束（正常收尾）时回调最终文字，空串表示没听清。回调在主线程。
-     * @param onError 出错时回调一句人话（无权限 / 模型缺失 / 麦克风被占用等）。回调在主线程。
-     * @param callMode 打电话专用：改用 `VOICE_COMMUNICATION` 采集源，配合通话的语音通道播放
-     *   可启用平台的**回声消除（AEC）**，避免把 AI 自己的声音识别成用户插话。
-     *   聊天语音输入保持默认（`VOICE_RECOGNITION`，不做 AEC，音质更原始）。
-     */
     fun start(
         context: Context,
         onFinal: (String) -> Unit,
@@ -107,7 +86,6 @@ object Stt {
                 val minBuf = AudioRecord.getMinBufferSize(
                     SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
                 )
-                // 缓冲给足 400ms：太小会欠载丢音，识别就会断断续续
                 val bufBytes = maxOf(minBuf * 2, SAMPLE_RATE / 5 * 2)
                 rec = try {
                     AudioRecord(
@@ -136,11 +114,10 @@ object Stt {
                 val t0 = System.currentTimeMillis()
                 val maxMs = Y30Params.int(ctx, Y30Params.STT_MAX_SEC) * 1000L
                 val buf = ShortArray(1600)          // 100ms @16kHz
-                var peak = 0f                       // 本段录音的峰值振幅，用于区分「麦克风没收到声」与「模型没出字」
+                var peak = 0f
                 while (!stopping && System.currentTimeMillis() - t0 < maxMs) {
                     val n = rec.read(buf, 0, buf.size)
                     if (n <= 0) continue
-                    // 只把真正读到的 n 个点转成 float 喂进去（不能整块传，尾部补零会被当成额外的静音）。
                     val chunk = FloatArray(n)
                     for (i in 0 until n) {
                         val v = buf[i] / 32768f
@@ -148,18 +125,13 @@ object Stt {
                         val a = if (v < 0f) -v else v
                         if (a > peak) peak = a
                     }
-                    // ⚠ 第二个参数是**采样率**，不是采样点数！
-                    // 之前传的是 n(=1600)，sherpa 便按「1600Hz 输入」建了个 1600→16000 的重采样器，
-                    // 等于把语音拉长 10 倍再识别，结果永远是空字（logcat 里 `in_sample_rate: 1600` 即此证据）。
                     stream.acceptWaveform(chunk, SAMPLE_RATE)
                     while (engine.isReady(stream)) engine.decode(stream)
                     val text = engine.getResult(stream).text.trim()
                     if (text != _partial.value) _partial.value = text
-                    // 模型判定「这句话说完了」且已出字 → 自动结束，用户不必再点一次
                     if (text.isNotEmpty() && engine.isEndpoint(stream)) break
                 }
 
-                // 收尾：把最后一段音频解完，取最终结果
                 _status.value = "正在识别…"
                 stream.inputFinished()
                 while (engine.isReady(stream)) engine.decode(stream)
@@ -178,7 +150,6 @@ object Stt {
                 )
                 withContext(Dispatchers.Main) { onFinal(finalText) }
             } catch (e: Throwable) {
-                // 主动取消（cancel/stop/hangup 打断）不是故障，别报成 ERROR —— 否则日志里天天一条假异常
                 if (e !is kotlinx.coroutines.CancellationException && e.message?.contains("cancelled") != true) {
                     DebugLogger.log(DebugLevel.ERROR, "STT", "语音识别异常：${e.message}")
                     withContext(Dispatchers.Main) { onError("语音识别出错：${e.message}") }
@@ -194,14 +165,12 @@ object Stt {
         }
     }
 
-    /** 手动结束（把剩余音频解完再出字）。 */
     fun stop() {
         if (!busy) return
         stopping = true
         _status.value = "正在识别…"
     }
 
-    /** 放弃本次识别：立即中断，不回调最终文字。 */
     fun cancel() {
         if (!busy) return
         stopping = true
@@ -211,12 +180,7 @@ object Stt {
         _partial.value = ""
     }
 
-    // ==================== 模型加载（单飞，只加载一次）====================
 
-    /**
-     * 取（必要时加载）识别器。阻塞式，**只允许在 IO 线程调用**。
-     * 105MB 的 int8 编码器加载要几秒，所以第一次点麦克风会先显示「正在加载语音模型…」。
-     */
     private fun ensureRecognizer(ctx: Context): OnlineRecognizer? {
         val sil = Y30Params.float(ctx, Y30Params.STT_SILENCE_SEC)
         recognizer?.let { if (loadedSilenceSec == sil) return it }
@@ -224,7 +188,6 @@ object Stt {
             recognizer?.let { if (loadedSilenceSec == sil) return it }
             if (loadFailed) return null
             return try {
-                // 「说完停顿多久」是烘焙进识别器配置的，用户改过就得重建
                 recognizer?.release()
                 recognizer = null
                 val am = ctx.assets
@@ -247,7 +210,6 @@ object Stt {
         }
     }
 
-    /** 组装识别器配置：zipformer 流式 + 端点检测（端点规则即「静音断句」）。 */
     private fun buildConfig(silenceSec: Float): OnlineRecognizerConfig {
         val featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80, dither = 0f)
         val transducer = OnlineTransducerModelConfig(
@@ -264,8 +226,6 @@ object Stt {
             modelType = "zipformer"
         )
         val endpointConfig = EndpointConfig(
-            // rule1/rule2 都严格用用户设定的秒数，不做折半 ——
-            // 否则「说完停顿多久结束」填 2.4 秒实际 1.2 秒就断句，参数说明就成了假话。
             rule1 = EndpointRule(false, silenceSec, 0f),
             rule2 = EndpointRule(true, silenceSec, 0f),
             rule3 = EndpointRule(false, 0f, 20f)
@@ -279,20 +239,13 @@ object Stt {
         )
     }
 
-    // ==================== 自检（不走麦克风，直接喂 WAV）====================
 
-    /**
-     * 自检用：把一段 **16kHz / 单声道 / 16bit** 的 WAV 直接喂进同一个识别器，返回识别文本。
-     * 用的是与麦克风路径完全相同的模型与配置，所以"这里能出字"就证明模型与配置是对的；
-     * 若麦克风路径仍无字，问题就只可能在采集侧（配合日志里的峰值振幅判断）。
-     * 失败（模型不可用 / WAV 格式不符）返回 null。
-     */
     suspend fun recognizeWav(context: Context, path: String): String? = withContext(Dispatchers.IO) {
         val engine = ensureRecognizer(context.applicationContext) ?: return@withContext null
         val samples = readWav16kMono(path) ?: return@withContext null
         val stream = engine.createStream()
         try {
-            stream.acceptWaveform(samples, SAMPLE_RATE)   // 第二个参数是采样率
+            stream.acceptWaveform(samples, SAMPLE_RATE)
             stream.inputFinished()
             while (engine.isReady(stream)) engine.decode(stream)
             engine.getResult(stream).text.trim()
@@ -301,7 +254,6 @@ object Stt {
         }
     }
 
-    /** 极简 WAV 解析：只接受 16kHz/单声道/16bit，其余返回 null（避免拿错文件得出错误结论）。 */
     private fun readWav16kMono(path: String): FloatArray? {
         return try {
             val f = File(path)
@@ -334,7 +286,7 @@ object Stt {
                         dataLen = sz
                     }
                 }
-                pos = body + sz + (sz and 1)   // 块长为奇数时补 1 字节对齐
+                pos = body + sz + (sz and 1)
             }
             if (dataOff < 0 || channels != 1 || bits != 16 || rate != SAMPLE_RATE) return null
             val n = minOf(dataLen, b.size - dataOff) / 2

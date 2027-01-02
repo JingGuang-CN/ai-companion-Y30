@@ -38,16 +38,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-/**
- * 开发期半透明日志叠加层：半透明底、按级别着色、可拖动、可折叠、自动滚动到底。
- * 仅供调试。由 [DebugLogger.overlayOn] 控制显隐（叠加层隐藏不影响日志记录）。
- */
 @Composable
 fun DebugLogOverlay(modifier: Modifier = Modifier) {
     if (!DebugLogger.overlayOn) return
     val daily by DebugLogger.entries.collectAsState()
     val probe by DebugLogger.probeEntries.collectAsState()
-    // 叠加层同时看两条通道：日常在前、探针在后（探针已折叠，不会再把有用的行挤出视野）
     val entries = daily + probe
     var expanded by rememberSaveable { mutableStateOf(true) }
     var offsetY by rememberSaveable { mutableStateOf(0) }
@@ -72,7 +67,6 @@ fun DebugLogOverlay(modifier: Modifier = Modifier) {
                 color = Color.Black.copy(alpha = 0.66f)
             ) {
                 Column(Modifier.padding(6.dp)) {
-                    // 折叠条：级别计数 + 折叠/展开
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             "DBG ${entries.size} ▍心",
@@ -93,7 +87,6 @@ fun DebugLogOverlay(modifier: Modifier = Modifier) {
             }
         }
 
-        // 展开的日志正文
         if (expanded) {
             Column(
                 Modifier

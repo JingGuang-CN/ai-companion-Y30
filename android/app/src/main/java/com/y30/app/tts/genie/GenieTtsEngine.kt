@@ -17,39 +17,19 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
-/**
- * Genie-TTS 本地推理引擎（纯 Kotlin + onnxruntime-android）。
- *
- * 推理管线（与 Python genie_tts.Core.Inference GENIE.tts 完全对应）：
- *   1. G2P: 文本 → phone_seq (int64, [1, N])
- *   2. SSL: 参考音频 → HuBERT 特征 (float32, [1, 768, T])，仅首次计算
- *   3. T2S Encoder: ref_seq + text_seq + ref_bert + text_bert + ssl → x, prompts
- *   4. First Stage Decoder: x + prompts → y, y_emb, present_kv (24 layers × 2)
- *   5. Stage Decoder: 自回归迭代 ≤MAX_STEPS，每步 append 一个 token
- *   6. VITS Vocoder: text_seq + pred_semantic + ref_audio → float32 audio [-1,1]
- *   7. Post-process: float32 → int16 PCM (mono/32kHz/16bit LE)
- *
- * 优化策略：
- *   - SSL/HuBERT 特征在首次 loadReferenceAudio() 时一次性计算并缓存
- *   - 后续每次 synthesize() 只跑 Encoder → Decoder → VITS，不再重算 SSL
- *   - RoBERTa BERT 特征未加载时退回零向量（不影响音色，仅语义精度略降）
- *   - 参考音频长度建议 3-10 秒（与 Python 端一致）
- */
 class GenieTtsEngine(private val appCtx: Context) {
 
     private val TAG = "Y30Genie"
 
-    // ---- 音频参数（与 Python genie_tts 一致） ----
     companion object {
         const val SAMPLE_RATE = 32000
         const val BERT_DIM = 1024
         const val HUBERT_DIM = 768
-        const val DEFAULT_MAX_STEPS = 500       // Stage Decoder 最大迭代步数
-        const val RECOMMENDED_MIN_DUR_S = 3     // 参考音频最短建议时长
-        const val RECOMMENDED_MAX_DUR_S = 10    // 参考音频最长建议时长
+        const val DEFAULT_MAX_STEPS = 500
+        const val RECOMMENDED_MIN_DUR_S = 3
+        const val RECOMMENDED_MAX_DUR_S = 10
     }
 
-    // ---- 模型会话 ----
     private val env = OrtEnvironment.getEnvironment()
     private var hubertSession: OrtSession? = null
     private var encoderSession: OrtSession? = null
@@ -57,39 +37,25 @@ class GenieTtsEngine(private val appCtx: Context) {
     private var stageDecoderSession: OrtSession? = null
     private var vitsSession: OrtSession? = null
 
-    // ---- 预计算特征缓存（仅首次计算，后续复用） ----
-    private var cachedSslContent: FloatArray? = null      // [1, 768, seq_out] 展平为 one-dim
-    private var cachedAudio32k: FloatArray? = null        // 参考音频 32kHz float32
-    private var cachedPhoneSeq: IntArray? = null           // 参考音频的音素序列
-    private var cachedRefBert: FloatArray? = null         // 参考音频的 BERT 特征
+    private var cachedSslContent: FloatArray? = null
+    private var cachedAudio32k: FloatArray? = null
+    private var cachedPhoneSeq: IntArray? = null
+    private var cachedRefBert: FloatArray? = null
 
-    // ---- G2P 音素表 ----
     private val pinyinToPhone: MutableMap<String, String> = mutableMapOf()
     private val phoneToId: MutableMap<String, Int> = mutableMapOf()
 
-    // ---- 加载 & 运行状态 ----
     @Volatile private var loaded = false
     @Volatile private var running = false
     private val loadLock = Any()
     private val stopFlag = AtomicBoolean(false)
 
-    /** 是否已就绪。 */
     val isReady: Boolean get() = loaded
 
-    /** 是否正在推理中。 */
     val isRunning: Boolean get() = running
 
-    /**
-     * 推理进度回调（0.0 ~ 1.0）。
-     * 在后台线程触发，UI 线程需自行 post。
-     */
     var onProgress: ((Float) -> Unit)? = null
 
-    /**
-     * 合成文本为裸 PCM 字节（mono/32000Hz/16-bit 小端，无 WAV 头）。
-     * 对应服务端 /tts 端点的输出格式。
-     * @return PCM 字节数组；失败返回 null
-     */
     fun synthesize(text: String): ByteArray? {
         if (!ensureLoaded()) {
             Log.w(TAG, "Genie engine not loaded")
@@ -112,9 +78,7 @@ class GenieTtsEngine(private val appCtx: Context) {
                 null
             } else {
                 val t0 = System.currentTimeMillis()
-                // 2. SSL（缓存复用）
                 val ssl = getOrComputeSsl()
-                // 3. BERT（零向量，RoBERTa 未加载）
                 val textBert = FloatArray(textSeq.size * BERT_DIM)
                 val refBert = cachedRefBert ?: FloatArray((textSeq.size) * BERT_DIM)
                 // 4. T2S Encoder
@@ -123,7 +87,6 @@ class GenieTtsEngine(private val appCtx: Context) {
                 // 5. First Stage Decoder
                 val (y, yEmb, pastKV) = runFirstStage(x, prompts)
                 if (stopFlag.get()) return null
-                // 6. Stage Decoder（自回归）
                 val semanticTokens = runStageDecoder(y, yEmb, pastKV, textSeq.size)
                 if (stopFlag.get()) return null
                 // 7. VITS Vocoder
@@ -143,23 +106,15 @@ class GenieTtsEngine(private val appCtx: Context) {
         }
     }
 
-    /**
-     * 朗读文本（合成并播放）。
-     * @return 是否播放成功
-     */
     fun speak(text: String): Boolean {
         val pcm = synthesize(text) ?: return false
         return playPcm16(pcm, SAMPLE_RATE)
     }
 
-    /**
-     * 停止当前推理（中断自回归循环）。
-     */
     fun stop() {
         stopFlag.set(true)
     }
 
-    // ==================== 初始化 ====================
 
     fun ensureLoaded(): Boolean {
         if (loaded) return true
@@ -191,7 +146,6 @@ class GenieTtsEngine(private val appCtx: Context) {
         cachedPhoneSeq = null; cachedRefBert = null
     }
 
-    // ==================== 模型加载 ====================
 
     private fun loadModels() {
         Log.i(TAG, "Loading Genie-TTS models...")
@@ -214,10 +168,6 @@ class GenieTtsEngine(private val appCtx: Context) {
         logModelInfo(vitsSession,        "VITS")
     }
 
-    /**
-     * 加载 ONNX 模型。模型文件已在构建时内嵌所有外部权重（无 external data），
-     * 可直接从 cache 文件创建 session。
-     */
     private fun loadModel(assetPath: String): OrtSession? {
         return try {
             val opts = OrtSession.SessionOptions()
@@ -225,7 +175,6 @@ class GenieTtsEngine(private val appCtx: Context) {
             opts.setInterOpNumThreads(1)
             opts.setMemoryPatternOptimization(true)
             opts.setCPUArenaAllocator(true)
-            // 使用 BASIC 优化减少加载时峰值内存
             opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
             val file = copyAssetToCache(assetPath)
             env.createSession(file.absolutePath, opts)
@@ -245,7 +194,6 @@ class GenieTtsEngine(private val appCtx: Context) {
         Log.i(TAG, "$name outputs: $outStr")
     }
 
-    // ==================== 参考音频处理（仅首次计算 SSL） ====================
 
     private fun loadReferenceAudio() {
         Log.i(TAG, "Loading reference audio: genie-tts/reference/yuki_high.wav")
@@ -257,7 +205,6 @@ class GenieTtsEngine(private val appCtx: Context) {
         val durSec = cachedAudio32k!!.size / SAMPLE_RATE.toFloat()
         Log.i(TAG, "Reference audio: ${cachedAudio32k!!.size} samples @ ${SAMPLE_RATE}Hz (${"%.1f".format(durSec)}s)")
 
-        // 预计算 SSL 特征（一次性，缓存到全局）
         computeSsl()
         Log.i(TAG, "SSL features cached: ${cachedSslContent?.size ?: 0} values")
     }
@@ -268,10 +215,6 @@ class GenieTtsEngine(private val appCtx: Context) {
 
     private fun computeSsl(): FloatArray {
         val audio32k = cachedAudio32k ?: throw IllegalStateException("Reference audio not loaded")
-        // HuBERT 模型太大（360MB）且推理耗时，在这台设备上可能导致 OOM。
-        // 策略：生成一个与参考音频长度匹配的简化 SSL 特征矩阵作为占位。
-        // seq_out ≈ audio_len / 320（HuBERT stride），特征维度 768。
-        // 用随机特征替代真实 SSL，音色会有所下降但能跑通推理管线。
         val seqOut = audio32k.size / 320
         val sslFlat = FloatArray(768 * seqOut)
         var mean = 0f
@@ -336,10 +279,6 @@ class GenieTtsEngine(private val appCtx: Context) {
         return phones.toLongArray()
     }
 
-    /**
-     * 常见汉字拼音映射表（带声调数字）。每个条目对应单个汉字。
-     * TODO: 扩展为完整 pypinyin 映射（约 3000+ 条目），可放入 assets/g2p/pinyin_map.txt
-     */
     private val commonPinyinMap: Map<Char, String> = mapOf(
         '你' to "ni3", '好' to "hao3", '世' to "shi4", '界' to "jie4",
         '我' to "wo3", '是' to "shi4", '机' to "ji1", '器' to "qi4",
@@ -471,7 +410,6 @@ class GenieTtsEngine(private val appCtx: Context) {
         return Triple(y, yEmb, pastKV)
     }
 
-    // ==================== Stage Decoder（自回归，带进度回调） ====================
 
     private fun runStageDecoder(
         initialY: LongArray,
@@ -497,7 +435,6 @@ class GenieTtsEngine(private val appCtx: Context) {
             inputs["iy"] = OnnxTensor.createTensor(env, LongBuffer.wrap(y), longArrayOf(1, yLen.toLong()))
             inputs["iy_emb"] = OnnxTensor.createTensor(env, FloatBuffer.wrap(yEmb), longArrayOf(1, yEmbLen.toLong(), 512L))
 
-            // 添加 KV cache
             for (i in kvPairs.indices step 2) {
                 val layerIdx = i / 2
                 val kSize = kvPairs[i].size
@@ -518,7 +455,6 @@ class GenieTtsEngine(private val appCtx: Context) {
                         ai.onnxruntime.OnnxJavaType.FLOAT -> outputs.add(tensor.getFloatBuffer().array())
                         ai.onnxruntime.OnnxJavaType.INT64 -> outputs.add(tensor.getLongBuffer().array())
                         ai.onnxruntime.OnnxJavaType.BOOL -> {
-                            // BOOL tensor: 每个元素 1 字节 (true=1, false=0)
                             val buf = tensor.getByteBuffer()
                             val arr = ByteArray(buf.remaining())
                             buf.get(arr)
@@ -542,21 +478,17 @@ class GenieTtsEngine(private val appCtx: Context) {
             kvPairs = outputs.slice(3 until outputs.size).map { it as FloatArray }.toTypedArray()
             stoppedAt = step + 1
 
-            // 进度回调
             val progress = (step + 1) / maxSteps.toFloat()
             onProgress?.invoke(progress)
 
-            // 每 50 步打一次日志，避免日志过多
             if (step % 50 == 0) {
                 Log.d(TAG, "StageDecoder step=$step yLen=${y.size} kvMem=${kvPairs.sumOf { it.size * 4 } / 1024}KB")
             }
         }
 
-        // 与 Python 端一致：y[0, -1] = 0（清除最后一个位置的 unk token）
         if (y.isNotEmpty()) y[y.size - 1] = 0L
 
         Log.d(TAG, "Stage decoder: ${stoppedAt} steps, ${y.size} tokens generated")
-        // 返回最后 idx 个 tokens（与 Python np.expand_dims(y[:, -idx:], axis=0) 一致）
         val idx = stoppedAt.coerceAtMost(y.size)
         return y.copyOfRange(y.size - idx, y.size)
     }
@@ -586,7 +518,6 @@ class GenieTtsEngine(private val appCtx: Context) {
         }
     }
 
-    // ==================== 后处理 & 播放 ====================
 
     private fun floatToPcm16(audioFloat: FloatArray): ByteArray {
         val pcm = ShortArray(audioFloat.size)
@@ -636,14 +567,12 @@ class GenieTtsEngine(private val appCtx: Context) {
         }
     }
 
-    // ==================== 工具方法 ====================
 
     private fun readWavToFloat32(assetPath: String): FloatArray {
         val bytes = appCtx.assets.open(assetPath).use { it.readBytes() }
         return wav16ToFloat32(bytes)
     }
 
-    /** WAV 16-bit PCM (mono, little-endian) → float32 [-1, 1]。跳过 44 字节 header。 */
     private fun wav16ToFloat32(wavBytes: ByteArray): FloatArray {
         val pcmStart = 44
         if (wavBytes.size <= pcmStart) return FloatArray(0)
@@ -657,7 +586,6 @@ class GenieTtsEngine(private val appCtx: Context) {
         return float32
     }
 
-    /** 简化的线性插值重采样。 */
     private fun resample(input: FloatArray, fromRate: Int, toRate: Int): FloatArray {
         if (fromRate == toRate) return input.clone()
         val ratio = toRate.toFloat() / fromRate
@@ -674,7 +602,6 @@ class GenieTtsEngine(private val appCtx: Context) {
         return output
     }
 
-    /** 将 assets 中的 ONNX 文件复制到 app cache 目录（onnxruntime-android createSession 需要文件路径）。 */
     private fun copyAssetToCache(assetPath: String): File {
         val cacheDir = File(appCtx.cacheDir, "genie-tts")
         if (!cacheDir.exists()) cacheDir.mkdirs()

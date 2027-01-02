@@ -1,13 +1,5 @@
 package com.y30.app.data
 
-/**
- * 「情绪模拟」层的内置提示词目录。
- *
- * 来自 `domain/character/CharacterBehavior.kt`：把 26 个角色变量折算成给 AI 看的状态正文与语气倾向。
- * 状态正文 2027-01 精简为 4 个事实（饿/困/累/孤单）+ 1 行标题 + 1 段规则；语气倾向 6 个维度不变。
- * 每一档句子都单独成条 —— 用户能精确改写「饿到什么程度说什么话」「孤独到什么程度说什么话」，
- * 而不是被迫整体替换一个大模板。
- */
 object BuiltinBehaviorPrompts {
 
     private const val G = "情绪模拟"
@@ -20,7 +12,6 @@ object BuiltinBehaviorPrompts {
         vars: List<String> = emptyList()
     ) = BuiltinPromptEntry(key, G, title, note, defaultText, vars)
 
-    /** 把一个变量的四/六档句子按 pN..p0 顺序批量登记。 */
     private fun tiers(
         prefix: String,
         label: String,
@@ -101,8 +92,6 @@ object BuiltinBehaviorPrompts {
                 )
             )
         )
-        // 压力 / 亲密 / 好感 / 依恋 的分档句已随「正文只留 饿/困/累/孤单」一并移除：
-        // 它们仍折进语气倾向（情绪明暗、亲疏、主动性、回避），不需要在正文再单独说一遍。
         addAll(
             tiers(
                 "behavior.loneliness", "孤独", "按 loneliness 原始值分六档：≥85 / ≥60 / ≥30 / ≥10 / >-10 / 其余",
@@ -117,7 +106,6 @@ object BuiltinBehaviorPrompts {
             )
         )
 
-        // ---- 语气倾向（stylistic）----
         add(
             e(
                 "behavior.stylistic_template", "语气倾向 · 总模板",

@@ -41,13 +41,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 
-/**
- * 打电话界面（全屏覆盖，通话期间隐藏底部导航）。
- *
- * 按用户要求**极简**：只显示通话时长与当前状态（聆听 / 思考 / 说话 / 出错），
- * 不逐句显示用户说了什么、AI 说了什么。但通话内容仍然如实落库，
- * 挂断后回到聊天页可以看到这段对话，挂断时也会把内容概括进向量记忆。
- */
 @Composable
 fun PhoneScreen(onHangup: () -> Unit) {
     val context = LocalContext.current
@@ -59,7 +52,6 @@ fun PhoneScreen(onHangup: () -> Unit) {
     val speakerOn by engine.speakerOn.collectAsState()
     val muted by engine.muted.collectAsState()
 
-    // 麦克风权限：被拒时通话开不了麦，这里主动要一次；拿到后立刻开麦
     val permLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -93,7 +85,6 @@ fun PhoneScreen(onHangup: () -> Unit) {
 
             Spacer(Modifier.height(48.dp))
 
-            // 通话时长：大字 mm:ss + 一行"几分几秒"（用户明确要求显示分钟数）
             Text(
                 formatDuration(seconds),
                 style = MaterialTheme.typography.displayLarge,

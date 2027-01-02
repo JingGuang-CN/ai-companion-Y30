@@ -8,16 +8,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * 「谁来找我了」的读取侧：把通知捕获到的他人消息查成 AI 可读的文本。
- *
- * 两种用途：
- * - [recent]：你离开的这段时间，谁来找过你（默认只看聊天类 im，条数与截断走设置参数）；
- * - [search]：AI 主动翻历史记录——"张三上周跟我说了什么""微信里提过回款的事"。
- *
- * 边界：只返回本地数据库里的记录；服务未授权时如实说"没在监听"，
- * 不把"没有记录"包装成"没人找你"（两者含义不同）。
- */
 object NotifTools {
 
     private val fmt = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
@@ -25,10 +15,6 @@ object NotifTools {
     private fun limit(context: Context): Int = Y30Params.int(context, Y30Params.DATA_LIMIT)
     private fun perItem(context: Context): Int = Y30Params.int(context, Y30Params.DATA_ITEM_CHARS)
 
-    /**
-     * 最近 [minutes] 分钟内的消息（minutes<=0 表示不限时，取最近 limit 条）。
-     * [onlyIm] 默认 true：只返回聊天类，过滤掉下载完成/系统更新等噪音。
-     */
     suspend fun recent(
         context: Context,
         minutes: Int = 0,
@@ -74,7 +60,6 @@ object NotifTools {
         return sb.toString().trim()
     }
 
-    /** 按联系人 / 应用 / 内容关键词翻历史。 */
     suspend fun search(context: Context, keyword: String, appName: String = ""): String {
         val kw = keyword.trim()
         if (kw.isBlank()) return "（缺少关键词）"
@@ -98,7 +83,6 @@ object NotifTools {
         }.trim()
     }
 
-    /** 供系统提示词使用的简短统计（"有没有人最近找你"）。 */
     suspend fun brief(context: Context, minutes: Int = 120): String {
         val dao = Y30Database.get(context).notifDao()
         val since = System.currentTimeMillis() - minutes * 60_000L

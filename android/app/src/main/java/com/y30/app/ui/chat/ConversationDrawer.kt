@@ -49,12 +49,6 @@ import com.y30.app.data.ConversationPrefs
 import com.y30.app.data.ConversationSummary
 import com.y30.app.data.ProfileV2
 
-/**
- * 左侧「对话收纳框」：列出全部会话、切换、新建、重命名、删除。
- *
- * 主对话（id=1）承载 v8 迁移过来的全部历史，且心跳/通话也挂在它上面，
- * 因此不允许删除，菜单里只给「重命名」；其它会话可整条删除（消息与图片/语音一同清掉）。
- */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ConversationDrawerContent(
@@ -104,8 +98,6 @@ fun ConversationDrawerContent(
             ) {
                 items(conversations, key = { it.id }) { c ->
                     val selected = c.id == currentId
-                    // 标签按「实际会不会主动」判定：preset 一旦手动微调就变 custom，
-                    // 只看 preset 的话，codex 对话点过任一开关就丢掉标记。
                     val presetTag = when {
                         !ProfileV2.proactive(context, c.id) -> " · 静默"
                         ProfileV2.preset(context, c.id) == ProfileV2.PRESET_CODEX -> " · codex"
@@ -277,7 +269,6 @@ fun ConversationDrawerContent(
     }
 }
 
-/** 预设选项卡片：整块可点，避免小圆点难点中。 */
 @Composable
 private fun PresetOption(title: String, desc: String, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme

@@ -44,7 +44,6 @@ import com.y30.app.domain.character.CharacterGroup
 import com.y30.app.domain.character.CharacterHolder
 import com.y30.app.domain.character.CharacterVariable
 
-/** 由 SettingsScreen.kt 拆分而来（设置归位）。页面级函数请保持 internal，供路由调用。 */
 
 internal fun groupName(g: CharacterGroup) = when (g) {
     CharacterGroup.PHYSICAL -> "生理"
@@ -58,7 +57,6 @@ internal fun LogDetail(onBack: () -> Unit, vm: SettingsViewModel) {
     BackHandler { onBack() }
     val level by vm.logLevel.collectAsState()
     val levels = listOf("精简", "常规", "详细", "调试")
-    // 日常日志与探针日志是两条独立通道（探针每 8 秒一条，不隔离会淹没一切）
     val entries by DebugLogger.entries.collectAsState()
     val probeEntries by DebugLogger.probeEntries.collectAsState()
     var showProbe by remember { mutableStateOf(false) }
@@ -82,7 +80,6 @@ internal fun LogDetail(onBack: () -> Unit, vm: SettingsViewModel) {
         }
         Spacer(Modifier.height(16.dp))
 
-        // —— 两条通道切换 ——
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = !showProbe,
@@ -150,13 +147,6 @@ internal fun LogDetail(onBack: () -> Unit, vm: SettingsViewModel) {
     }
 }
 
-/**
- * 「调试与诊断」页。
- *
- * 收纳原散落在「情感变量」（开发者开盒 / 26 变量只读）与「心跳·触达」
- * （日志叠加层 / 模型门放行率 / 心跳审计）里的开发者工具：
- * 它们只服务于排查问题，不该和角色开关、心跳业务参数混在一起。
- */
 @Composable
 internal fun DebugDetail(onBack: () -> Unit) {
     BackHandler { onBack() }
@@ -165,7 +155,6 @@ internal fun DebugDetail(onBack: () -> Unit) {
     var openBox by remember { mutableStateOf(engine.openBoxPref) }
     var overlay by remember { mutableStateOf(DebugLogger.overlayOn) }
     var auditText by remember { mutableStateOf<String?>(null) }
-    // 与情感变量页共用同一套进程级初始化（init 内部幂等），避免页面退出取消加载
     LaunchedEffect(Unit) { CharacterHolder.ensureInitialized(context) }
 
     Column(detailContainer(Modifier)) {
@@ -216,7 +205,6 @@ internal fun DebugDetail(onBack: () -> Unit) {
         }
         Spacer(Modifier.height(12.dp))
 
-        // —— 心跳模型门与审计 ——
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -239,7 +227,6 @@ internal fun DebugDetail(onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 TextButton(onClick = {
-                    // 本对话的审计为主；本对话还没有记录时，把所有对话的拼起来（多对话并行后这是唯一能一眼看全的位置）
                     val mine = com.y30.app.domain.heartbeat.HeartbeatAudit.text(context, diagCid)
                     auditText = (if (mine.isNotBlank()) mine
                         else com.y30.app.domain.heartbeat.HeartbeatAudit.textAll(context))

@@ -4,18 +4,6 @@ import android.content.Context
 import java.security.MessageDigest
 import java.util.Locale
 
-/**
- * 退出对话时的「结算」：采集数值 + 配置 → 规范化 → SHA-256 → 与上次对比 → 写审计日志。
- *
- * 两个哈希分开算，是因为它们的语义不同：
- * - [configHash] 只覆盖配置（注入开关、提示词白名单、各域覆盖值、生效参数），
- *   退出之间没改设置就应该完全一致 —— **这才是「对比」真正要盯的东西**。
- * - [fullHash] = configHash + 26 变量数值快照。数值会被 tick 按真实时间持续演化，
- *   所以每次退出几乎必然不同，这属于正常演化而不是篡改，日志里会单独标注。
- *
- * 刻意不进哈希的内容：时间戳、退出次数、随机数、API 密钥、日志正文。
- * 前两者会让"什么都没改"也报差异；密钥不进哈希是为了不把敏感值写进可导出的日志。
- */
 object ProfileCheckout {
 
     private const val HEX = "0123456789abcdef"
@@ -41,7 +29,6 @@ object ProfileCheckout {
 
     fun short(hash: String): String = if (hash.length >= 12) hash.take(12) else hash.ifBlank { "—" }
 
-    /** 数值快照规范化：按变量名排序 + 定点两位小数，消除顺序与浮点尾差。 */
     fun canonicalValues(serialized: String): String {
         if (serialized.isBlank()) return ""
         return serialized.split('|').mapNotNull { part ->
@@ -52,7 +39,6 @@ object ProfileCheckout {
         }.sortedBy { it.first }.joinToString("\n") { "${it.first}=${it.second}" }
     }
 
-    /** 生成确定性配置文本。所有 map 先排序、浮点用 Locale.US 定点，保证跨语言环境一致。 */
     fun canonicalConfig(c: Context, cid: String, p: ConversationProfile.Profile): String {
         val lines = mutableListOf<String>()
         lines += "schema=1"
@@ -61,15 +47,12 @@ object ProfileCheckout {
             "prompts=" + p.whitelist.sorted().joinToString(",")
         } else "prompts=*"
 
-        // 覆盖值本体
         p.overrides.toSortedMap().forEach { (k, v) -> lines += "override:$k=$v" }
 
-        // 参数调整 / 多轮对话：记录生效值（已含按对话覆盖）
         for (spec in Y30Params.all) {
             lines += "param:${spec.key}=" + String.format(Locale.US, "%.4f", Y30Params.value(c, spec))
         }
 
-        // API 配置（只取非敏感字段；密钥不进哈希也不进日志）
         val api = c.getSharedPreferences("y30_api", Context.MODE_PRIVATE)
         lines += "api:base_url=" + ProfileOverrides.api(c, "base_url", api.getString("base_url", "") ?: "")
         lines += "api:model=" + ProfileOverrides.api(c, "model", api.getString("model", "") ?: "")
@@ -95,7 +78,6 @@ object ProfileCheckout {
             ProfileOverrides.ttsFloat(c, "tts_voice_prob", st.getFloat("tts_voice_prob", 0.3f))
         )
 
-        // 脚本启用名单与应用内权限白名单
         lines += "script:enabled_ids=" +
             (ProfileOverrides.enabledScriptIds(c)?.sorted()?.joinToString(",") ?: "*")
         lines += "perm:allowed=" +
@@ -104,15 +86,6 @@ object ProfileCheckout {
         return lines.sorted().joinToString("\n")
     }
 
-    /**
-     * 结算一次「退出」。
-     *
-     * @param values 调用方传入的当前 26 变量序列化快照；为空时沿用档案里上次的值。
-     * @param reason 触发来源（切换对话 / 离开聊天页 / 退到后台），只进日志、不进哈希。
-     *
-     * 幂等：同一 cid 在 1.5 秒内、且两个哈希都没变化时跳过写日志与计数，
-     * 避免「切走对话 → 页面销毁 → onPause」三连触发刷出三条一样的记录。
-     */
     fun checkout(c: Context, cid: String, reason: String, values: String): Result {
         val p = ConversationProfile.get(c, cid)
         val effectiveValues = values.ifBlank { p.values }
@@ -139,7 +112,7 @@ object ProfileCheckout {
                 exitCount = p.exitCount + 1,
                 lastExitReason = reason
             ),
-            sync = true   // 退后台/进程即将被杀，必须同步落盘
+            sync = true
         )
 
         val cfgWord = when {
@@ -164,7 +137,6 @@ object ProfileCheckout {
     }
 }
 
-/** 结算审计日志：SharedPreferences 环形文本，一行一条，最多 300 行。 */
 object ProfileAudit {
     private const val PREFS = "y30_profile_audit"
     private const val KEY_LINES = "lines"

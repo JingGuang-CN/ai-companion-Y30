@@ -41,29 +41,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/**
- * 提示词的数据层 + 可复用卡片/对话框。
- * 管理界面（列表、新建、删除确认）由「设置 → 提示词」页组装。
- *
- * 发送规则（用户决策）：**存在于本页的提示词一律发送给 AI**，除非用户把该条的开关关掉。
- * 因此不再是"单选一个系统提示词"，而是每条各有一个开关，可多条并存（如「角色设定」+「行为约束」）。
- */
 class PromptViewModel(app: Application) : AndroidViewModel(app) {
     private val dao = Y30Database.get(app).promptDao()
 
     val prompts: StateFlow<List<Prompt>> =
         dao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** 当前**不发送**的提示词 id 集合（交给界面显示每条开关的开/关）。 */
     val disabledIds = MutableStateFlow(PromptPrefs.disabledIds(app))
 
-    /** 拨动某条提示词后的开关。 */
     fun setEnabled(id: Long, on: Boolean) {
         PromptPrefs.setEnabled(getApplication(), id, on)
         disabledIds.value = PromptPrefs.disabledIds(getApplication())
     }
 
-    /** id==0 表示新建，否则更新（沿用原创建时间）。新提示词默认发送，无需额外登记。 */
     fun save(id: Long, title: String, content: String) {
         val t = title.trim()
         val c = content.trim()
@@ -76,19 +66,16 @@ class PromptViewModel(app: Application) : AndroidViewModel(app) {
                 val existing = dao.getById(id) ?: return@launch
                 dao.update(existing.copy(title = t, content = c, updatedAt = now))
             }
-            // 不再"保存后自动抢占用唯一的生效位"：默认就是发送，用户可随时单独关掉某条。
         }
     }
 
     fun delete(id: Long) = viewModelScope.launch {
         dao.deleteById(id)
-        // 顺手把这条移出关闭名单，避免名单里留下悬空 id
         PromptPrefs.forget(getApplication(), id)
         disabledIds.value = PromptPrefs.disabledIds(getApplication())
     }
 }
 
-/** 单个提示词的展示卡片：标题 + 内容预览 + 更新时间 + 「发送给 AI」开关 + 编辑/删除。 */
 @Composable
 fun PromptCard(
     p: Prompt,
@@ -136,7 +123,6 @@ fun PromptCard(
     }
 }
 
-/** 新建 / 编辑提示词的对话框（标题 + 内容），按需展示。 */
 @Composable
 fun PromptEditorDialog(
     initial: String,

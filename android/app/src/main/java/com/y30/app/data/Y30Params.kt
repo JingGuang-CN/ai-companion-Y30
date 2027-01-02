@@ -2,25 +2,12 @@ package com.y30.app.data
 
 import android.content.Context
 
-/**
- * 全局「参数调整」仓库。
- *
- * 背景：原先散落在各处的“能力上限 / 超时 / 节奏”常数都是写死在代码里的，用户改不了。
- * 这里把它们集中成一张参数表（[all]），由「设置 → 参数调整」页读写。
- *
- * 约定：
- * - 每个参数的**默认值 = 改造前的硬编码值**，用户没动过时行为与改造前完全一致；
- * - 读取一律经过 [min]..[max] 收敛，越界值不会写坏运行逻辑；
- * - 使用点每次用前读取，改完立即生效、无需重启；
- * - [hint] 是给用户看的通俗说明：调大 / 调小分别会发生什么、这个数绑定了什么。
- */
 object Y30Params {
 
     private const val PREFS = "y30_params"
 
     enum class Kind { INT, FLOAT, BOOL }
 
-    /** 一个可调参数的定义。key 是持久化键，也是跨页面识别的唯一标识。 */
     data class ParamSpec(
         val key: String,
         val group: String,
@@ -33,9 +20,7 @@ object Y30Params {
         val unit: String = ""
     )
 
-    // ==================== 参数表（唯一事实来源：读取与 UI 都以此为准）====================
 
-    // —— 模型对话 ——
     val TOOL_ROUNDS = ParamSpec(
         key = "tool_rounds", group = "模型对话", kind = Kind.INT,
         title = "工具调用最多轮次", def = 6f, min = 1f, max = 30f, unit = "轮",
@@ -65,16 +50,6 @@ object Y30Params {
             "它和「每轮携带历史条数」一起管窗口，哪个先到按哪个截。" +
             "调大：记得更久但单轮更贵、缓存命中率也更难保住；调小：更省但更早忘事。"
     )
-    /**
-     * 思考强度（DeepSeek V3.2 / R1 系列的 `thinking` 参数）。
-     *
-     * 取值与各家的接口对齐：
-     *   -1 = 关闭思考（最快、最省，但不擅长推理）
-     *    0 = 模型默认（服务端决定）
-     *    1 = 标准思考
-     *    2 = 深度思考（最慢、最贵，适合复杂问题）
-     * 不支持该参数的模型/中转会忽略它或报 400，此时把这一项调回「关闭」即可。
-     */
     val THINKING_LEVEL = ParamSpec(
         key = "thinking_level", group = "模型对话", kind = Kind.INT,
         title = "模型思考强度", def = 0f, min = -1f, max = 2f,
@@ -98,7 +73,6 @@ object Y30Params {
         hint = "只作用于「连上服务器」这一步（还没开始传输内容）。网络差或走代理时调大能少些「连不上」；调小则更快报错。它不参与 AI 思考时间的判定。"
     )
 
-    // —— 工具执行 ——
     val TOOL_OUTPUT_CHARS = ParamSpec(
         key = "tool_output_chars", group = "工具执行", kind = Kind.INT,
         title = "单次工具输出上限", def = 8000f, min = 200f, max = 50000f, unit = "字",
@@ -110,7 +84,6 @@ object Y30Params {
         hint = "只管「终端命令本身」跑多久，与 AI 是否响应无关（终端响应一般是秒级、小指令毫秒级，只有大而难的任务才需要多给十秒）。调大：能跑完耗时的命令（下载、扫描）；调小：长命令会被中途掐断并提示「命令超时」。"
     )
 
-    // —— 数据与读屏 ——
     val DATA_LIMIT = ParamSpec(
         key = "data_limit", group = "数据与读屏", kind = Kind.INT,
         title = "数据工具返回条数", def = 30f, min = 1f, max = 200f, unit = "条",
@@ -131,7 +104,6 @@ object Y30Params {
         title = "读屏最大层级", def = 10f, min = 1f, max = 50f, unit = "层",
         hint = "读屏向下遍历控件树的最大层数。调大：能读到更深的嵌套内容；调小：省时间，但深层控件读不到。"
     )
-    // —— 应用与文件操作 ——
     val FILE_READ_CHARS = ParamSpec(
         key = "file_read_chars", group = "工具执行", kind = Kind.INT,
         title = "读文件最大字数", def = 20000f, min = 1000f, max = 200000f, unit = "字",
@@ -143,7 +115,6 @@ object Y30Params {
         hint = "调用启动应用 / 等待应用到前台时，最多等多久确认目标应用真的出现在屏幕上。调大：慢设备/冷启动更稳；调小：反馈更快，但可能误报「没打开」。"
     )
 
-    // —— 语音输入（本地语音转文字）——
     val STT_SILENCE_SEC = ParamSpec(
         key = "stt_silence_sec", group = "语音输入", kind = Kind.FLOAT,
         title = "说完停顿多久自动结束", def = 2.4f, min = 0.4f, max = 8f, unit = "秒",
@@ -158,7 +129,6 @@ object Y30Params {
             "调大：可以一口气说完很长的段落；调小：每次只能说短句，话说长了会被截断。"
     )
 
-    // —— 打电话（实时语音通话）——
     val PHONE_BARGE_ENABLED = ParamSpec(
         key = "phone_barge_enabled", group = "打电话", kind = Kind.BOOL,
         title = "允许打断 AI 说话", def = 1f, min = 0f, max = 1f,
@@ -205,7 +175,6 @@ object Y30Params {
             "注意：这是 DeepSeek 自己的字段，换用别家中转/模型时如果报错，把它关掉即可。"
     )
 
-    // —— 心跳节奏 ——
     val HB_TICK_SEC = ParamSpec(
         key = "hb_tick_sec", group = "心跳节奏", kind = Kind.INT,
         title = "心跳检测间隔", def = 8f, min = 2f, max = 60f, unit = "秒",
@@ -268,7 +237,6 @@ object Y30Params {
         hint = "AI 主动找你时那条消息最多写多少字。调小：更像随手一句（推荐）；调大：能说更完整的事，但也更不像真人发的短消息。"
     )
 
-    // —— 情感时钟（2026-11-13 用户决策：生理变量只随时间变化）——
     val CHAR_RISE_HOUR = ParamSpec(
         key = "char_rise_hour", group = "情感时钟", kind = Kind.FLOAT,
         title = "开始上升的时刻", def = 5.5f, min = 0f, max = 23f, unit = "时",
@@ -306,7 +274,6 @@ object Y30Params {
             "不会一睁眼就精神满格。允许跨零点，例如 23.5 入睡、7 醒来。"
     )
 
-    /** 全部参数（顺序即 UI 展示顺序）。 */
     val all: List<ParamSpec> = listOf(
         TOOL_ROUNDS, MODEL_MAX_TOKENS, TEMPERATURE, HISTORY_MESSAGES, CONTEXT_BUDGET_TOKENS, STREAM_MODE, THINKING_LEVEL,
         HTTP_CONNECT_TIMEOUT_SEC, HTTP_READ_TIMEOUT_SEC,
@@ -321,22 +288,10 @@ object Y30Params {
         CHAR_SLEEP_HOUR, CHAR_WAKE_HOUR
     )
 
-    /** 分组名列表（用于 UI 分卡片）。 */
     val groups: List<String> = all.map { it.group }.distinct()
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /**
-     * 读整数参数（越界一律收敛到合法区间，坏值不会影响运行）。
-     *
-     * 读序（v2 起四层，越靠前优先级越高）：
-     * 1. 本对话档案 `cfg["params.<key>"]` —— 新建对话那一刻整份快照写入，此后完全独立；
-     * 2. v1 覆盖层 `param:<key>` —— 老档案与「设置页单点保存」仍在用，保留兼容；
-     * 3. 全局 SP（`y30_params`）；
-     * 4. [ParamSpec.def]。
-     *
-     * 改这里而不是改三十几个调用点，是因为所有参数读取本来就收敛在本 object 内。
-     */
     fun int(c: Context, spec: ParamSpec): Int = intFor(c, ConversationPrefs.currentId(c), spec)
 
     fun intFor(c: Context, cid: String, spec: ParamSpec): Int {
@@ -346,7 +301,6 @@ object Y30Params {
         return base.coerceIn(spec.min.toInt(), spec.max.toInt())
     }
 
-    /** 读浮点参数（读序同 [intFor]）。 */
     fun float(c: Context, spec: ParamSpec): Float = floatFor(c, ConversationPrefs.currentId(c), spec)
 
     fun floatFor(c: Context, cid: String, spec: ParamSpec): Float {
@@ -356,7 +310,6 @@ object Y30Params {
         return base.coerceIn(spec.min, spec.max)
     }
 
-    /** 读开关参数（0/1 → false/true）。 */
     fun bool(c: Context, spec: ParamSpec): Boolean = boolFor(c, ConversationPrefs.currentId(c), spec)
 
     fun boolFor(c: Context, cid: String, spec: ParamSpec): Boolean {
@@ -366,7 +319,6 @@ object Y30Params {
             ?: prefs(c).getBoolean(spec.key, spec.def >= 0.5f)
     }
 
-    /** 读参数（统一成 Float，便于 UI 展示；开关为 0/1）。 */
     fun value(c: Context, spec: ParamSpec): Float = valueFor(c, ConversationPrefs.currentId(c), spec)
 
     fun valueFor(c: Context, cid: String, spec: ParamSpec): Float = when (spec.kind) {
@@ -375,14 +327,6 @@ object Y30Params {
         else -> floatFor(c, cid, spec)
     }
 
-    /**
-     * 写参数（自动收敛到合法区间）。
-     *
-     * 落点规则（v2）：
-     * - 本对话已是**完整档案**（[ProfileV2.isComplete]）→ 写本对话 `params.<key>`，
-     *   从此这个滑块只影响这个对话。这是「每个对话都要记录用户调整的参数」的落地点；
-     * - 否则沿用 v1：有覆盖写覆盖，没覆盖写全局 —— 保证升级后行为不变。
-     */
     fun set(c: Context, spec: ParamSpec, v: Float) = setFor(c, ConversationPrefs.currentId(c), spec, v)
 
     fun setFor(c: Context, cid: String, spec: ParamSpec, v: Float) {
@@ -404,7 +348,6 @@ object Y30Params {
         e.apply()
     }
 
-    /** 恢复默认：完整档案清本对话的 `params.<key>`；否则沿用 v1「有覆盖清覆盖，没覆盖删全局键」。 */
     fun reset(c: Context, spec: ParamSpec) {
         val cid = ConversationPrefs.currentId(c)
         if (ProfileV2.isComplete(c, cid) && ProfileV2.paramOverride(c, cid, spec.key) != null) {
@@ -418,21 +361,13 @@ object Y30Params {
         }
     }
 
-    /** 参数值的显示文本（整数不带小数，浮点保留两位，开关显示「开 / 关」）。 */
     fun text(v: Float, spec: ParamSpec): String = when (spec.kind) {
         Kind.FLOAT -> "%.2f".format(v)
         Kind.BOOL -> if (v >= 0.5f) "开" else "关"
         else -> v.toInt().toString()
     }
 
-    // ==================== 整份快照（对话档案 v2 用）====================
 
-    /**
-     * **全局层**快照：只读 `y30_params` 与本表默认值，**不叠任何按对话覆盖**。
-     *
-     * 用途：给新建对话写初始参数。必须走全局层——新对话创建的那一刻 `current_id` 可能还停在
-     * 上一个对话，若按「当前生效值」抄，新对话就会莫名继承别人的覆盖，正是 v2 要消灭的漂移。
-     */
     fun snapshotGlobal(c: Context): Map<String, String> {
         val p = prefs(c)
         return all.associate { spec ->
@@ -445,10 +380,8 @@ object Y30Params {
         }
     }
 
-    /** **当前生效**快照（已叠按对话覆盖），用于导出 / 对比 / 排查「显示值与生效值不一致」。 */
     fun snapshot(c: Context): Map<String, String> = all.associate { it.key to encode(it, value(c, it)) }
 
-    /** 持久化文本：整数不带小数点，浮点去掉多余的 `.0`，开关固定 `1`/`0`。 */
     private fun encode(spec: ParamSpec, v: Float): String = when (spec.kind) {
         Kind.INT -> v.toInt().toString()
         Kind.BOOL -> if (v >= 0.5f) "1" else "0"

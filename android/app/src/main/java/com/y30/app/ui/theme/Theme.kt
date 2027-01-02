@@ -10,13 +10,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 
-/**
- * 应用主题。
- *
- * - 深色/浅色跟随系统设置（isSystemInDarkTheme）。
- * - Android 12（API 31）及以上：优先使用壁纸动态配色。
- * - 其余设备：回退到备用 [LightColorScheme] / [DarkColorScheme]（Custom 系）。
- */
 @Composable
 fun Y30Theme(
     useDynamicColor: Boolean = true,

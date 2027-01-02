@@ -42,15 +42,12 @@ abstract class Y30Database : RoomDatabase() {
         @Volatile
         private var instance: Y30Database? = null
 
-        // v3 → v4：messages 表增加语音消息列 audioPath（AI 单方语音消息）。显式迁移以保留对话历史，
-        // 不能只靠 fallbackToDestructiveMigration（否则升级会清空用户聊天）。
         private val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE messages ADD COLUMN audioPath TEXT")
             }
         }
 
-        // v4 → v5：新增角色黑盒状态两张表（character_snapshots 全量快照 / character_access 访问审计）。
         private val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -71,13 +68,6 @@ abstract class Y30Database : RoomDatabase() {
             }
         }
 
-        // v5 → v6：新增 notifications 表（"谁来找我了"：通知监听捕获的他人消息）。
-        // 显式建表不破坏已有聊天/日记/记忆，升级后旧数据全在。
-        //
-        // ⚠ 这里**不能**多加索引：Room 打开库时会拿 TableInfo（含索引集合）与实体定义逐字段比对，
-        // 实体上没声明 @Index，迁移里多建了索引就会报
-        // "Migration didn't properly handle: notifications(...)"，整个库连不上。
-        // 需要索引就必须同时给实体加 @Index（两边严格一致）。
         private val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -95,11 +85,6 @@ abstract class Y30Database : RoomDatabase() {
             }
         }
 
-        // v6 → v7：修复迁移疤痕。
-        // 0.2.55 的 MIGRATION_5_6 多建了 3 个实体未声明的索引，导致 Room 结构校验失败
-        // （"Migration didn't properly handle: notifications(...)"），凡是装过 0.2.55 的设备
-        // 都卡在这个坏结构上。这一步把多余索引删掉，让表结构与实体重新一致；
-        // 对没装过 0.2.55 的设备是空操作（DROP INDEX IF EXISTS）。
         private val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("DROP INDEX IF EXISTS `index_notifications_postedAt`")
@@ -108,19 +93,12 @@ abstract class Y30Database : RoomDatabase() {
             }
         }
 
-        // v7 → v8：messages 表新增 thought 列（存模型思考过程，供聊天页「展开思考」）。
-        // 老用户的聊天记录必须保留，所以走真正的 ALTER 而不是破坏性重建。
         private val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `messages` ADD COLUMN `thought` TEXT")
             }
         }
 
-        // v8 → v9：多对话。
-        // ① messages 加列并给 DEFAULT 1：老聊天记录一条不动，全部归入 id=1 的「主对话」；
-        //    实体上写了 @ColumnInfo(defaultValue="1")，两边必须一致，否则 Room 的 TableInfo
-        //    校验会报 "Migration didn't properly handle: messages(...)"。
-        // ② 新建 conversations 表并插入主对话。索引一律不建（见 MIGRATION_5_6 的教训）。
         private val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `messages` ADD COLUMN `conversationId` INTEGER NOT NULL DEFAULT 1")
@@ -135,10 +113,6 @@ abstract class Y30Database : RoomDatabase() {
             }
         }
 
-        /**
-         * 主对话兜底。v8→v9 建的还是 INTEGER 主键，必须插数字 1；
-         * v12 起表是 TEXT 主键，插固定 UUID。两者不能混，否则 SQLite 报 datatype mismatch。
-         */
         private fun insertDefaultConversation(db: SupportSQLiteDatabase, legacy: Boolean = false) {
             val now = System.currentTimeMillis()
             val id = if (legacy) "1" else "'${ConversationPrefs.DEFAULT_ID}'"
@@ -148,9 +122,6 @@ abstract class Y30Database : RoomDatabase() {
             )
         }
 
-        // v9 → v10：AI 自写脚本的持久化。只新建三张表，messages / conversations 一行都不动。
-        // 索引一律不建（见 MIGRATION_5_6 的教训：实体没声明 @Index，迁移多建索引会让
-        // Room 的 TableInfo 校验失败，整个库连不上）。
         private val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -183,10 +154,6 @@ abstract class Y30Database : RoomDatabase() {
             }
         }
 
-        // v10 → v11：脚本触发上限与「已触发」标记。
-        // 旧行一律给 0（不限），保证升级不会把用户已有的周期性脚本突然变成一次性。
-        // 两列都声明 NOT NULL DEFAULT，且 defaultValue 与实体上的 @ColumnInfo 严格一致，
-        // 否则 Room 的 TableInfo 校验会报 "Migration didn't properly handle: scripts(...)"。
         private val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `scripts` ADD COLUMN `maxRuns` INTEGER NOT NULL DEFAULT 0")
@@ -194,14 +161,6 @@ abstract class Y30Database : RoomDatabase() {
             }
         }
 
-        // v11 → v12：对话 ID 从自增数字改成 UUID 字符串。
-        //
-        // 为什么必须重建 messages：SQLite 不支持把列从 INTEGER 改成 TEXT，
-        // 而 `conversationId` 是逻辑外键，只改 conversations 会让所有历史消息失去归属。
-        // 临时表 `_cid_map` 保存「旧数字 → 新 UUID」，用一条 INSERT...SELECT 完成换算，
-        // 映射不到（孤儿消息）的统一落到固定 UUID 的主对话，绝不丢消息。
-        // [ConversationPrefs.fromLegacy] 是确定性函数，数据库与 SharedPreferences
-        // 各自迁移也能得到完全一致的 UUID。迁移结束立刻删掉临时表，不留额外 schema。
         private val MIGRATION_11_12 = object : Migration(11, 12) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -212,9 +171,6 @@ abstract class Y30Database : RoomDatabase() {
                 )
                 db.execSQL("CREATE TABLE `_cid_map` (`old` INTEGER PRIMARY KEY, `uuid` TEXT NOT NULL)")
 
-                // 记住当前最大消息 id：DROP 旧表会删掉 sqlite_sequence 里 messages 那行，
-                // 而低版本 SQLite 的 RENAME 不会把 messages_new 的计数搬回来，
-                // 新消息就可能复用旧 id 触发 UNIQUE 冲突。迁移末尾显式回填。
                 val maxMessageId = db.query("SELECT COALESCE(MAX(`id`), 0) FROM `messages`").use { c ->
                     if (c.moveToFirst()) c.getLong(0) else 0L
                 }
@@ -247,8 +203,6 @@ abstract class Y30Database : RoomDatabase() {
                     )
                 }
 
-                // 列定义必须与 Message 实体逐字对应（含 NOT NULL / 无默认值），
-                // 否则 Room 的 TableInfo 校验会报 "Migration didn't properly handle: messages"。
                 db.execSQL(
                     "CREATE TABLE `messages_new` (" +
                         "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
@@ -269,7 +223,6 @@ abstract class Y30Database : RoomDatabase() {
                 db.execSQL("DROP TABLE `conversations`")
                 db.execSQL("ALTER TABLE `conversations_new` RENAME TO `conversations`")
 
-                // 恢复 AUTOINCREMENT 计数；两行都是幂等的，高低版本 SQLite 都安全。
                 db.execSQL(
                     "INSERT INTO `sqlite_sequence` (`name`,`seq`) SELECT 'messages', ? " +
                         "WHERE NOT EXISTS (SELECT 1 FROM `sqlite_sequence` WHERE `name` = 'messages')",
@@ -283,14 +236,6 @@ abstract class Y30Database : RoomDatabase() {
             }
         }
 
-        // v12 → v13：一条消息可以带多张图 + 用户文字，图片改成带编号的结构化记录。
-        //
-        // 只加一列即可，不需要重建表：`imageRefs` 是可空 TEXT，ADD COLUMN 无默认值，
-        // 与 Room 生成的实体列定义一致（TableInfo 校验比对列名/类型/notNull/defaultValue，不比对顺序）。
-        //
-        // 顺带把历史单图消息补齐：老实现把「[用户发来一张图片，画面内容：xxx]」写进了 text，
-        // 所以那些消息既没有编号、界面也不敢显示文字。这里按 conversationId + id 的时序
-        // 给每个对话单独发号，把简介抽进 caption、清空 text，旧图从此也能被 inspect_image 复查。
         private val MIGRATION_12_13 = object : Migration(12, 13) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `messages` ADD COLUMN `imageRefs` TEXT")
@@ -330,7 +275,6 @@ abstract class Y30Database : RoomDatabase() {
             }
         }
 
-        // 全新安装不走迁移，也要有主对话；onOpen 再兜一次底，防止异常升级后表在而记录不在。
         private val DEFAULT_CONVERSATION_CALLBACK = object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) = insertDefaultConversation(db)
             override fun onOpen(db: SupportSQLiteDatabase) = insertDefaultConversation(db)
@@ -339,8 +283,6 @@ abstract class Y30Database : RoomDatabase() {
         fun get(context: Context): Y30Database =
             instance ?: synchronized(this) {
                 instance ?: run {
-                    // 偏好层迁移必须先于任何按 cid 读取的调用：
-                    // 四类 SP 键（档案 / 心跳 / 额度 / 审计）里的数字要换成同一个 UUID。
                     ConversationPrefs.ensureMigrated(context.applicationContext)
                     Room.databaseBuilder(
                         context.applicationContext,
@@ -354,7 +296,6 @@ abstract class Y30Database : RoomDatabase() {
                             MIGRATION_12_13
                         )
                         .addCallback(DEFAULT_CONVERSATION_CALLBACK)
-                        // 尚未对外发布，其余 schema 变化仍走破坏性迁移兜底
                         .fallbackToDestructiveMigration()
                         .build()
                         .also { instance = it }

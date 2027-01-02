@@ -33,19 +33,11 @@ import com.y30.app.ui.components.DebugLogger
 import com.y30.vmem.data.MemorySource
 import kotlinx.coroutines.launch
 
-/**
- * 「消息助手」页：谁来找我了。
- *
- * 从「辅助·权限」页拆出。那三个开关是**功能开关**，权限页只该放系统授权状态；
- * 授权本身（通知使用权）仍留在权限页，本页第一段给出前置提示。
- */
 @Composable
 internal fun MessageAssistantDetail(onBack: () -> Unit) {
     BackHandler { onBack() }
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
-    // 清理动作要 suspend 查库，用页面级作用域而不是裸线程：随页面退出自动取消，
-    // 也不会在后台线程上写 Compose 状态。
     val scope = rememberCoroutineScope()
     var enabled by remember { mutableStateOf(com.y30.app.notify.NotifCapturePrefs.enabled(context)) }
     var proactive by remember { mutableStateOf(com.y30.app.notify.NotifCapturePrefs.proactive(context)) }
@@ -99,7 +91,6 @@ internal fun MessageAssistantDetail(onBack: () -> Unit) {
                 com.y30.app.notify.NotifCapturePrefs.setToMemory(context, v)
             }
 
-            // —— 一键清理：把历史里由通知写入的记忆全部删掉（事故后补救 / 定期打扫）——
             var notifMemCount by remember { mutableStateOf(-1) }
             LaunchedEffect(toMemory) {
                 notifMemCount = MemoryStore(context).countBySource(com.y30.vmem.data.MemorySource.NOTIF)

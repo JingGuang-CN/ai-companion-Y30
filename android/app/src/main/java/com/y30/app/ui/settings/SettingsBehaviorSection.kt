@@ -36,13 +36,12 @@ import com.y30.app.domain.heartbeat.HeartbeatPrefs
 import com.y30.app.ui.components.DebugLevel
 import com.y30.app.ui.components.DebugLogger
 
-/** 由 SettingsScreen.kt 拆分而来（设置归位）。页面级函数请保持 internal，供路由调用。 */
 
 @Composable
 internal fun ParamsDetail(onBack: () -> Unit, vm: SettingsViewModel) {
     BackHandler { onBack() }
     val context = LocalContext.current
-    var tick by remember { mutableStateOf(0) }   // 用于改值后刷新「当前生效」文案
+    var tick by remember { mutableStateOf(0) }
 
     Column(detailContainer(Modifier)) {
         DetailHeader("参数调整", onBack)
@@ -76,7 +75,6 @@ internal fun ParamsDetail(onBack: () -> Unit, vm: SettingsViewModel) {
             Spacer(Modifier.height(12.dp))
         }
 
-        // —— 发消息行为（原来误放在 TTS 页：它控制「发不发语音消息」，不是合成参数）——
         Text("发消息行为", style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
         Surface(
@@ -98,7 +96,6 @@ internal fun ParamsDetail(onBack: () -> Unit, vm: SettingsViewModel) {
         }
         Spacer(Modifier.height(12.dp))
 
-        // —— 向量记忆参数（原来埋在「向量记忆」功能页里）——
         Text("向量记忆", style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
         Surface(
@@ -119,7 +116,6 @@ internal fun ParamsDetail(onBack: () -> Unit, vm: SettingsViewModel) {
         Spacer(Modifier.height(8.dp))
     }
 }
-/** 单个参数的一行：标题 + 通俗说明 + 数值输入 + 允许范围 + 恢复默认。 */
 @Composable
 internal fun ParamRow(
     spec: Y30Params.ParamSpec,
@@ -127,10 +123,8 @@ internal fun ParamRow(
     onChanged: () -> Unit
 ) {
     val context = LocalContext.current
-    // 输入框文本只由用户输入驱动；需求：越界不落库，只提示
     var text by remember { mutableStateOf(Y30Params.text(current, spec)) }
     val parsed = text.trim().toFloatOrNull()
-    // 开关类参数没有“范围”概念，只对数值参数判越界
     val bad = spec.kind != Y30Params.Kind.BOOL &&
         (parsed == null || parsed < spec.min || parsed > spec.max)
 
@@ -141,7 +135,6 @@ internal fun ParamRow(
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (spec.kind == Y30Params.Kind.BOOL) {
-                // 开关类参数用 Switch，比输入框更直观
                 Switch(
                     checked = current >= 0.5f,
                     onCheckedChange = { on ->
@@ -156,7 +149,6 @@ internal fun ParamRow(
                     onValueChange = { raw ->
                         text = raw
                         val v = raw.trim().toFloatOrNull() ?: return@TextField
-                        // 只在合法区间内保存，避免把运行逻辑写坏
                         if (v >= spec.min && v <= spec.max) {
                             Y30Params.set(context, spec, v)
                             onChanged()
@@ -167,7 +159,6 @@ internal fun ParamRow(
                     singleLine = true,
                     isError = bad,
                     keyboardOptions = KeyboardOptions(
-                        // 浮点参数需要小数点，整数参数用纯数字键盘避免误输入
                         keyboardType = if (spec.kind == Y30Params.Kind.FLOAT) KeyboardType.Decimal else KeyboardType.Number
                     ),
                     shape = RoundedCornerShape(16.dp),
@@ -203,13 +194,6 @@ internal fun ParamRow(
         }
     }
 }
-/**
- * 24 段时段权重编辑器。
- *
- * 为什么压缩成两行而不是 24 条滑块：24 条一次性铺开会把设置页拉得极长、根本没法对比。
- * 这里按 0~23 小时排成一个紧凑的两列网格，每格是「小时 + 迷你滑块 + 百分比」。
- * 改动即时落盘（[TimeWeights.save]），心跳下一拍就按新曲线走。
- */
 @Composable
 internal fun HourWeightsEditor(ctx: Context) {
     var weights by remember { mutableStateOf(com.y30.app.domain.heartbeat.TimeWeights.load(ctx)) }
@@ -251,15 +235,6 @@ internal fun HourWeightsEditor(ctx: Context) {
         }
     }
 }
-/**
- * 繁忙时段编辑器：列表 + 逐条编辑 + 增删。
- *
- * 逐条可改的东西：起止小时（0~24，支持跨零点）、削减系数（0=禁止，滑块 0~1）、
- * 是否在节假日生效、限定星期（1~7）。
- *
- * 交互取舍：不做时间轮盘/拖拽选择器——太花、在设置页里不好点。
- * 用「点一次 +1 小时」的步进按钮最稳：04:00 到 16:00 也只是点几下，而且不会被误触。
- */
 @Composable
 internal fun BusyWindowsEditor(ctx: Context) {
     var windows by remember { mutableStateOf(com.y30.app.domain.heartbeat.BusySchedule.load(ctx)) }
@@ -279,7 +254,6 @@ internal fun BusyWindowsEditor(ctx: Context) {
             Surface(shape = RoundedCornerShape(16.dp), color = scheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // 标题行：名称 + 删除
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             if (w.label.isBlank()) "时段 ${idx + 1}" else w.label,
@@ -293,7 +267,6 @@ internal fun BusyWindowsEditor(ctx: Context) {
                     Text(com.y30.app.domain.heartbeat.BusySchedule.describe(w),
                         style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
 
-                    // 起止：步进按钮 +1h（跨零点由 covers 处理）
                     fun updateHour(start: Boolean, delta: Int) {
                         val next = if (start) {
                             w.copy(startHour = ((w.startHour + delta) % 24 + 24) % 24)
@@ -315,7 +288,6 @@ internal fun BusyWindowsEditor(ctx: Context) {
                         TextButton(onClick = { updateHour(false, +1) }) { Text("＋") }
                     }
 
-                    // 削减系数
                     Text("削减到 %.0f%%（0 = 完全禁止开口）".format(w.factor * 100),
                         style = MaterialTheme.typography.labelMedium)
                     Slider(
@@ -330,7 +302,6 @@ internal fun BusyWindowsEditor(ctx: Context) {
                         }
                     )
 
-                    // 星期选择（1=周一 … 7=周日）
                     Text("生效日期", style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         (1..7).forEach { day ->
@@ -348,7 +319,6 @@ internal fun BusyWindowsEditor(ctx: Context) {
                         }
                     }
 
-                    // 节假日是否生效
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("节假日不生效", style = MaterialTheme.typography.labelMedium)
@@ -393,7 +363,6 @@ internal fun BusyWindowsEditor(ctx: Context) {
 internal fun HeartbeatDetail(onBack: () -> Unit) {
     BackHandler { onBack() }
     val ctx = LocalContext.current
-    // P3：心跳状态按对话隔离。设置页改的是**当前这个对话**的 K / 心情 / 开关与额度。
     val cid = com.y30.app.data.ConversationPrefs.currentId(ctx)
     var hb by remember { mutableStateOf(HeartbeatPrefs.enabledFor(ctx, cid)) }
     var k by remember { mutableStateOf(HeartbeatPrefs.k(ctx, cid)) }
@@ -423,10 +392,6 @@ internal fun HeartbeatDetail(onBack: () -> Unit) {
                         hb = v
                         HeartbeatPrefs.setEnabledFor(ctx, cid, v)
                         if (v) {
-                            // **不再写时间锚**：旧代码在这里写 last_user，于是你每进一次设置页看心跳，
-                            // 静置计时就归零、概率回到最低——「越观察越不开口」（P2 观察者效应）。
-                            // 现在观察行为只记在独立槽位；只有该对话从无锚点时，才顺手立一个基线，
-                            // 否则首次采样会把静置算成「1970 年至今」。
                             HeartbeatPrefs.setLastSettingsTouch(ctx, cid, System.currentTimeMillis())
                             if (HeartbeatPrefs.lastUser(ctx, cid) == 0L) {
                                 HeartbeatPrefs.setLastUser(
@@ -455,7 +420,6 @@ internal fun HeartbeatDetail(onBack: () -> Unit) {
                 Text("当前 M = %+.2f（正向促进主动，负向克制）".format(mood),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                // —— 今日额度：今天该说几句、已经说了几句 ——
                 Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -477,7 +441,6 @@ internal fun HeartbeatDetail(onBack: () -> Unit) {
                     }
                 }
 
-                // —— 时间权重曲线：24 段 ——
                 Text("时段权重曲线（24 段）", style = MaterialTheme.typography.titleSmall)
                 Text(
                     "决定一天的话往哪些钟点撒。权重越高越可能在那小时找你；调到 0 = 那个钟点完全不开口。" +
@@ -486,7 +449,6 @@ internal fun HeartbeatDetail(onBack: () -> Unit) {
                 )
                 HourWeightsEditor(ctx)
 
-                // —— 繁忙时段：多个、可设削减或禁止 ——
                 Text("繁忙时段", style = MaterialTheme.typography.titleSmall)
                 Text(
                     "上课/上班/睡觉这些时段里，AI 的权重被削减（默认降到 10%），额度攒着、出时段后回补；" +
@@ -495,7 +457,6 @@ internal fun HeartbeatDetail(onBack: () -> Unit) {
                 )
                 BusyWindowsEditor(ctx)
 
-                // —— F3 日型判定器 ——
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("F3 日型判定（每轮）", style = MaterialTheme.typography.titleSmall)
@@ -512,8 +473,6 @@ internal fun HeartbeatDetail(onBack: () -> Unit) {
                     })
                 }
                 if (f3On) {
-                    // 与文件里其它输入框保持一致：用 TextField（本文件未引入 OutlinedTextField，
-                    // 不做无谓的样式混搭——统一 Material3 默认外观）。
                     TextField(
                         value = f3Model,
                         onValueChange = { v ->
