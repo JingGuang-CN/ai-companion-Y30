@@ -17,6 +17,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -38,7 +39,7 @@ object PhoneLlm {
         history: List<LlmChatMessage>,
         onDelta: (String) -> Unit,
         control: GenerationHandle? = null,
-        /** Conversation used to attribute token usage. */
+        /** 归属对话 id：Token 仪表盘按对话分账用。 */
         cid: String = ""
     ): Result = withContext(Dispatchers.IO) {
         val app = context.applicationContext
@@ -92,18 +93,18 @@ object PhoneLlm {
         var firstDeltaMs = -1
         val sb = StringBuilder()
         var chunks = 0
-        // Interrupted calls may end before the server sends usage.
-        val stream = ApiStream(s.apiFormat)
+        // usage 附在最后一个 chunk（无 choices）；拿到就记账，中断/挂断时通常没有
+        var usage: LlmUsage? = null
         try {
             if (control?.isCancelled == true) return@withContext Result(false, "", stopped = true)
             conn.outputStream.use {
-                it.write(Json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), ApiProtocol.request(body, s.apiFormat)).toByteArray(Charsets.UTF_8))
+                it.write(Json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), body).toByteArray(Charsets.UTF_8))
             }
             val code = conn.responseCode
             if (code !in 200..299) {
                 val raw = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
                 Log.d("Y30Phone", "POST $endpoint -> $code | resp=${raw.take(300)}")
-                val hint = if (s.apiFormat == ApiFormat.CHAT_COMPLETIONS && noThinking && code == 400 && raw.contains("thinking", ignoreCase = true))
+                val hint = if (noThinking && code == 400 && raw.contains("thinking", ignoreCase = true))
                     "（这份接口不认识「关思考」字段，请到 设置 → 参数调整 → 打电话 关掉「通话时关掉模型思考」）" else ""
                 return@withContext Result(false, sb.toString(), "接口返回 $code：${raw.take(200)}$hint")
             }
@@ -125,21 +126,21 @@ object PhoneLlm {
                     } catch (_: Exception) {
                         null
                     } ?: continue
-                    val delta = stream.feed(root)
-                    if (delta.isNotEmpty()) {
-                        if (firstDeltaMs < 0) firstDeltaMs = (System.currentTimeMillis() - started).toInt()
-                        sb.append(delta)
-                        onDelta(delta)
-                    }
-                    if (root["type"]?.jsonPrimitive?.contentOrNull == "response.completed") break
+                    runCatching { LlmUsage.from(root)?.let { usage = it } }
+                    val d = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: continue
+                    val piece = d["delta"]?.jsonObject ?: d["message"]?.jsonObject
+                    val delta = piece?.get("content")?.jsonPrimitive?.contentOrNull ?: continue
+                    if (delta.isEmpty()) continue
+                    if (firstDeltaMs < 0) firstDeltaMs = (System.currentTimeMillis() - started).toInt()
+                    sb.append(delta)
+                    onDelta(delta)
                 }
             }
             if (!sawSse) {
                 return@withContext Result(false, "", "服务端没有返回流式（SSE）数据，电话需要流式支持")
             }
             val secs = ((System.currentTimeMillis() - started) / 1000).toInt()
-            stream.result()
-            stream.usage?.let { runCatching { UsageStats.record(app, "PHONE", cid, it) } }
+            usage?.let { runCatching { UsageStats.record(app, "PHONE", cid, it) } }
             Result(true, sb.toString(), chunks = chunks, waitedSec = secs, firstDeltaMs = firstDeltaMs)
         } catch (e: SocketTimeoutException) {
             if (control?.isCancelled == true) Result(false, sb.toString(), stopped = true)

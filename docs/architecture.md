@@ -94,8 +94,6 @@ Prompt assembly also incorporates the available prompt and voice services. Voice
 
 The Vue renderer uses WinUIonWeb controls through `src/ui.js`. Page components live in `src/pages`, IPC subscriptions and audio lifecycle in `src/composables`, and translations in `src/i18n`. Optional pages load on demand. Vendored component sources and their license notices remain under `vendor/winui-on-web`.
 
-The LLM plugin adapts the internal message/tool contract to either Chat Completions or Responses. Responses output items are kept only within a tool loop; conversation storage retains normal messages. See the [protocol reference](reference/model-api.md).
-
 ## Android domain and storage
 
 ```mermaid

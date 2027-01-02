@@ -62,9 +62,6 @@ object ProfileCheckout {
             c, "vision_enabled", api.getBoolean("vision_enabled", false)
         )
 
-        lines += "api:api_format=" + ProfileOverrides.api(c, "api_format", api.getString("api_format", "chat-completions") ?: "chat-completions")
-        lines += "api:vision_api_format=" + ProfileOverrides.api(c, "vision_api_format", api.getString("vision_api_format", "chat-completions") ?: "chat-completions")
-
         // TTS
         val st = c.getSharedPreferences("y30_settings", Context.MODE_PRIVATE)
         lines += "tts:enabled=" + ProfileOverrides.ttsBool(c, "tts_enabled", st.getBoolean("tts_enabled", true))

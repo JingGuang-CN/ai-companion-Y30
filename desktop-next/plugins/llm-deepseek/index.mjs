@@ -1,6 +1,5 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { API_FORMATS, endpointUrl, requestBody, responseMessage } from './protocol.mjs'
 
 const DEFAULT_BASE_URL = 'https://api.deepseek.com'
 const DEFAULT_MODEL = 'deepseek-chat'
@@ -24,7 +23,6 @@ export default {
         if (typeof raw.baseUrl === 'string' && raw.baseUrl) saved.baseUrl = raw.baseUrl
         if (typeof raw.model === 'string' && raw.model) saved.model = raw.model
         if (typeof raw.apiKey === 'string' && raw.apiKey) saved.apiKey = raw.apiKey
-        if (API_FORMATS.includes(raw.apiFormat)) saved.apiFormat = raw.apiFormat
       }
     } catch {
       saved = {}
@@ -38,8 +36,7 @@ export default {
       const baseUrl = trimSlash(saved.baseUrl || process.env.DEEPSEEK_BASE_URL || DEFAULT_BASE_URL)
       const model = saved.model || process.env.DEEPSEEK_MODEL || DEFAULT_MODEL
       const keySource = savedKey ? 'saved' : envKey ? 'env' : 'none'
-      const apiFormat = saved.apiFormat || 'chat-completions'
-      return { apiKey, baseUrl, model, keySource, apiFormat }
+      return { apiKey, baseUrl, model, keySource }
     }
 
     const save = () => {
@@ -57,18 +54,14 @@ export default {
         mode: r.apiKey ? 'deepseek' : 'mock',
         model: r.model,
         baseUrl: r.baseUrl,
-        apiFormat: r.apiFormat,
         hasKey: !!r.apiKey,
         keyHint: maskKey(r.apiKey),
         keySource: r.keySource,
-        defaults: { baseUrl: DEFAULT_BASE_URL, model: DEFAULT_MODEL, apiFormat: 'chat-completions' },
+        defaults: { baseUrl: DEFAULT_BASE_URL, model: DEFAULT_MODEL },
       }
     }
 
     const configure = (patch = {}) => {
-      if ('apiFormat' in patch) {
-        if (!API_FORMATS.includes(patch.apiFormat)) throw new Error('不支持的 API 格式')
-      }
       if ('baseUrl' in patch) {
         const v = trimSlash(String(patch.baseUrl ?? '').trim())
         if (v && !/^https?:\/\/[^\s]+$/i.test(v)) throw new Error('Base URL 需要以 http:// 或 https:// 开头')
@@ -90,7 +83,6 @@ export default {
           delete saved.apiKey
         }
       }
-      if ('apiFormat' in patch) saved.apiFormat = patch.apiFormat
       save()
       return view()
     }
@@ -98,12 +90,28 @@ export default {
     async function remote(messages, opts = {}) {
       const r = resolve()
       if (!r.apiKey) throw new Error('未配置 API Key')
-      const body = requestBody(messages, { ...r, tools: opts.tools })
+      const tools = opts.tools ?? []
+      const body = {
+        model: r.model,
+        messages: messages.map((m) => {
+          const out = { role: m.role, content: m.content ?? '' }
+          if (m.tool_calls) out.tool_calls = m.tool_calls
+          if (m.tool_call_id) out.tool_call_id = m.tool_call_id
+          return out
+        }),
+        temperature: 0.3,
+      }
+      if (tools.length) {
+        body.tools = tools.map((t) => ({
+          type: 'function',
+          function: { name: t.name, description: t.description, parameters: t.parameters },
+        }))
+      }
 
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), 30000)
       try {
-        const res = await fetch(endpointUrl(r.baseUrl, r.apiFormat), {
+        const res = await fetch(`${r.baseUrl}/chat/completions`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${r.apiKey}` },
           body: JSON.stringify(body),
@@ -123,7 +131,9 @@ export default {
         } catch {
           throw new Error('模型接口返回的不是 JSON')
         }
-        return responseMessage(json, r.apiFormat)
+        const msg = json.choices?.[0]?.message
+        if (!msg) throw new Error('模型接口返回里没有 choices[0].message')
+        return { role: 'assistant', content: msg.content ?? '', tool_calls: msg.tool_calls }
       } catch (err) {
         if (err?.name === 'AbortError') throw new Error('模型接口超时（30s）')
         throw err
@@ -209,10 +219,10 @@ export default {
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), 12000)
       try {
-        const res = await fetch(endpointUrl(r.baseUrl, r.apiFormat), {
+        const res = await fetch(`${r.baseUrl}/chat/completions`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${r.apiKey}` },
-          body: JSON.stringify(requestBody([{ role: 'user', content: 'ping' }], r)),
+          body: JSON.stringify({ model: r.model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 5, temperature: 0 }),
           signal: controller.signal,
         })
         const text = await res.text()
@@ -223,8 +233,11 @@ export default {
           } catch {}
           return { ok: false, status: res.status, latencyMs: Date.now() - started, model: r.model, error: `接口返回 ${res.status}：${detail}` }
         }
-        const json = JSON.parse(text)
-        const reply = String(responseMessage(json, r.apiFormat).content).trim().slice(0, 80)
+        let json = null
+        try {
+          json = JSON.parse(text)
+        } catch {}
+        const reply = String(json?.choices?.[0]?.message?.content ?? '').trim().slice(0, 80)
         return { ok: true, status: res.status, latencyMs: Date.now() - started, model: json?.model || r.model, reply }
       } catch (err) {
         return {

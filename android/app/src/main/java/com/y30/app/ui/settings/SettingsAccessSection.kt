@@ -3,7 +3,6 @@ package com.y30.app.ui.settings
 import android.widget.Toast
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,8 +15,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,7 +39,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import com.y30.app.net.ApiFormat
 import com.y30.app.net.ApiSettings
 import com.y30.app.net.Llm
 
@@ -55,26 +51,20 @@ internal fun ApiDetail(onBack: () -> Unit, vm: SettingsViewModel) {
     var base by remember { mutableStateOf(saved.baseUrl) }
     var key by remember { mutableStateOf(saved.apiKey) }
     var model by remember { mutableStateOf(saved.model) }
-    var format by remember { mutableStateOf(saved.apiFormat) }
-    var visionFormat by remember { mutableStateOf(saved.visionApiFormat) }
     var enabled by rememberSaveable { mutableStateOf(saved.enabled) }
     var showKey by rememberSaveable { mutableStateOf(false) }
     var vBase by remember { mutableStateOf(saved.visionBaseUrl) }
     var vKey by remember { mutableStateOf(saved.visionApiKey) }
     var vModel by remember { mutableStateOf(saved.visionModel) }
     var vEnabled by rememberSaveable { mutableStateOf(saved.visionEnabled) }
+    // 主模型多模态（图片直通）
     var mEnabled by rememberSaveable { mutableStateOf(saved.multimodalEnabled) }
     var showVKey by rememberSaveable { mutableStateOf(false) }
 
     val configured = Llm.current().isConfigured
 
     fun persist() = vm.saveApi(
-        ApiSettings(
-            baseUrl = base, apiKey = key, model = model, enabled = enabled,
-            visionBaseUrl = vBase, visionApiKey = vKey, visionModel = vModel,
-            visionEnabled = vEnabled, multimodalEnabled = mEnabled,
-            apiFormat = format, visionApiFormat = visionFormat
-        )
+        ApiSettings(base, key, model, enabled, vBase, vKey, vModel, vEnabled, mEnabled)
     )
 
     Column(detailContainer(Modifier)) {
@@ -93,21 +83,13 @@ internal fun ApiDetail(onBack: () -> Unit, vm: SettingsViewModel) {
                     Text("启用该接入", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Switch(checked = enabled, onCheckedChange = { enabled = it })
                 }
-                ApiFormatField("API 格式", format) { format = it }
-                if (format == ApiFormat.RESPONSES) {
-                    Text(
-                        "Responses 使用服务端默认的采样与推理设置。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 TextField(
                     value = base,
                     onValueChange = { base = it },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("接口地址（完整 URL）") },
-                    placeholder = { Text(if (format == ApiFormat.RESPONSES) "https://api.openai.com/v1/responses" else "https://api.deepseek.com/v1/chat/completions") },
-                    supportingText = { Text("填写所选格式的完整地址（/responses 或 /chat/completions），应用不会自动补路径") },
+                    placeholder = { Text("https://api.deepseek.com/v1/chat/completions") },
+                    supportingText = { Text("请填到 /chat/completions 为止，应用不会自动补任何路径") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     shape = RoundedCornerShape(20.dp),
@@ -186,14 +168,13 @@ internal fun ApiDetail(onBack: () -> Unit, vm: SettingsViewModel) {
                     Text("启用图片识别", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Switch(checked = vEnabled, onCheckedChange = { vEnabled = it })
                 }
-                ApiFormatField("图片识别 API 格式", visionFormat) { visionFormat = it }
                 TextField(
                     value = vBase,
                     onValueChange = { vBase = it },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("图片识别接口地址（完整 URL）") },
-                    placeholder = { Text(if (visionFormat == ApiFormat.RESPONSES) "https://api.openai.com/v1/responses" else "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions") },
-                    supportingText = { Text("图片识别可单独选择格式；请填写该格式的完整接口地址") },
+                    placeholder = { Text("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions") },
+                    supportingText = { Text("和主模型一样，请填到 /chat/completions 为止，应用不会自动补路径") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     shape = RoundedCornerShape(20.dp),
@@ -342,24 +323,5 @@ internal fun TtsDetail(onBack: () -> Unit, vm: SettingsViewModel) {
             }
         }
         Spacer(Modifier.height(16.dp))
-    }
-}
-
-@Composable
-private fun ApiFormatField(label: String, selected: ApiFormat, onSelect: (ApiFormat) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Box {
-            TextButton(onClick = { expanded = true }) { Text(selected.label) }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                ApiFormat.entries.forEach { format ->
-                    DropdownMenuItem(
-                        text = { Text(format.label) },
-                        onClick = { onSelect(format); expanded = false }
-                    )
-                }
-            }
-        }
     }
 }

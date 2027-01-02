@@ -94,8 +94,6 @@ sequenceDiagram
 
 Vue 渲染层通过 `src/ui.js` 使用 WinUIonWeb 控件。页面组件位于 `src/pages`，IPC 订阅与音频生命周期位于 `src/composables`，翻译文案位于 `src/i18n`。非默认页面按需加载。第三方组件源码及其许可声明保留在 `vendor/winui-on-web`。
 
-LLM 插件将内部消息及工具约定转换为 Chat Completions 或 Responses。Responses 原始输出项仅在当前工具循环中保留，对话存储仍使用普通消息。详见[协议参考](reference/model-api.zh-CN.md)。
-
 ## Android 领域与存储
 
 ```mermaid

@@ -21,7 +21,7 @@ $env:VITE_DEV_SERVER_URL = 'http://localhost:5317'
 npm start --prefix desktop-next
 ```
 
-在 API 设置页配置 Base URL、模型名称、API Key 与 Chat Completions 或 Responses 格式。两端地址规则见[模型 API 配置](model-api.zh-CN.md)。未配置密钥时，LLM 插件使用本地演示响应，不执行真实模型推理。
+在 API 设置页配置兼容 OpenAI 接口的 Base URL、模型名称与 API Key。未配置密钥时，LLM 插件使用本地演示响应，不执行真实模型推理。
 
 | 环境变量                                                  | 用途                                          |
 | --------------------------------------------------------- | --------------------------------------------- |
@@ -42,7 +42,7 @@ npm start --prefix desktop-next
 
 ```powershell
 Set-Location android
-gradle :app:compileDebugKotlin :vmem:compileDebugKotlin :app:testDebugUnitTest
+gradle :app:compileDebugKotlin :vmem:compileDebugKotlin
 gradle :app:assembleDebug :vmem:assembleDebug
 ```
 
@@ -59,14 +59,6 @@ gradle :app:assembleDebug :vmem:assembleDebug
 | `android/vmem/src/main/assets/vmem/onnx/model.onnx` | 独立记忆应用的嵌入模型权重                              |
 
 编译引用 Sherpa API 的类时需要本地 AAR；运行语音与记忆功能时需要相应模型资源。分词器词表已纳入版本控制。通过 `ANDROID_HOME` 或被忽略的 `android/local.properties` 配置 SDK 路径。设备权限与模型延迟需要在设备上验证。
-
-纯 Kotlin API 协议测试还可独立运行，不依赖 Android SDK、模型资源或本地 AAR。在仓库根目录执行：
-
-```powershell
-gradle -p android/protocol-tests test
-```
-
-这个独立 JVM 测试工程直接编译生产代码中的协议与用量适配器，覆盖请求转换、图片、工具回填、流式完成及失败、旧协议兼容和用量统计，CI 也单独运行此任务。它不编译 Android 界面，也不验证设备行为。
 
 ## 旧版 Rust/Tauri 桌面端
 

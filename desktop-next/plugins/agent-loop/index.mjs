@@ -55,7 +55,7 @@ export default {
           const res = await ctx.llm.chat(messages, { tools: ctx.tools.list() })
 
           if (res.tool_calls?.length) {
-            messages.push(res)
+            messages.push({ role: 'assistant', content: res.content ?? '', tool_calls: res.tool_calls })
             for (const tc of res.tool_calls) {
               const name = tc.function?.name ?? 'unknown'
               const rawArgs = tc.function?.arguments ?? '{}'

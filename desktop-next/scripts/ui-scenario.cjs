@@ -226,8 +226,6 @@ exports.run = async function run(win, issues) {
   )
 
   await go('api')
-  await click('[data-field="api-format"] [role="combobox"]')
-  await click('[role="option"]:nth-child(2)')
   await fill('[data-field="api-base"] input', 'https://api.example.com/v1')
   await fill('[data-field="api-model"] input', 'smoke-model')
   await fill('[data-field="api-key"] input', 'sk-ui-test-1234567890')
@@ -239,16 +237,6 @@ exports.run = async function run(win, issues) {
   await check(
     'API key is cleared from editor',
     'document.querySelector("[data-field=api-key] input").value === ""',
-  )
-  await check(
-    'Responses API selection is saved',
-    '(async () => (await window.y30.list()).llm.apiFormat === "responses")()',
-  )
-  await go('chat')
-  await go('api')
-  await check(
-    'Responses API selection survives page navigation',
-    'document.querySelector("[data-field=api-format] [role=combobox]").textContent.includes("Responses")',
   )
   await snap('07-api-zh')
   await click('[data-action="api-clear"]')
@@ -313,12 +301,6 @@ exports.run = async function run(win, issues) {
     'document.documentElement.lang === "en-US" && document.documentElement.dataset.theme === "dark"',
   )
   await check('Persisted chat history reloads', 'document.querySelectorAll(".message").length >= 4')
-  await go('api')
-  await check(
-    'API format label is translated and selection survives reload',
-    'document.querySelector("[data-field=api-format]").getAttribute("aria-label") === "API format" && document.querySelector("[data-field=api-format] [role=combobox]").textContent.includes("Responses")',
-  )
-  await go('chat')
   await snap('11-chat-dark-en')
 
   win.setContentSize(880, 640)

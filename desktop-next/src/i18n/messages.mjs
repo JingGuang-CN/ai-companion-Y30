@@ -137,11 +137,6 @@ export const messages = {
     'Any service compatible with the OpenAI protocol',
   ],
   'api.url': ['Base URL', 'Base URL'],
-  'api.format': ['API 格式', 'API format'],
-  'api.urlHint': [
-    '填写包含版本号的 Base URL（如 https://api.openai.com/v1），或完整接口地址；路径随所选格式切换。',
-    'Enter a versioned base URL (e.g. https://api.openai.com/v1) or a full endpoint; the path follows the selected format.',
-  ],
   'api.model': ['模型名称', 'Model name'],
   'api.key': ['API Key', 'API key'],
   'api.keyHint': ['已保存 {hint}，留空保留', '{hint} saved; leave blank to keep'],
