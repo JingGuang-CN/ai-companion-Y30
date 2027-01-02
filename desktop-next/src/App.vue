@@ -14,6 +14,11 @@ import PluginsPage from './pages/PluginsPage.vue'
 import AboutPage from './pages/AboutPage.vue'
 
 const { status, error, loading, page, running, plugins } = createDesktop()
+const runtimeLabel = computed(() =>
+  status.value
+    ? t('app.connected', { running: running.value, total: plugins.value.length })
+    : t('app.connecting'),
+)
 const navigation = (entries) =>
   entries.map(([Tag, Icon]) => ({
     Tag,
@@ -78,11 +83,9 @@ const pages = {
         <PluginSlot target="sidebar.top"
       /></NavigationView.PaneCustomContent>
       <NavigationView.PaneFooter
-        ><div class="runtime-status">
-          <span class="status-dot" :class="{ connected: status }"></span
-          ><span>{{
-            status ? t('app.connected', { running, total: plugins.length }) : t('app.connecting')
-          }}</span>
+        ><div class="runtime-status" role="status" :aria-label="runtimeLabel" :title="runtimeLabel">
+          <span class="status-dot" :class="{ connected: status }" aria-hidden="true"></span
+          ><span class="runtime-status-text">{{ runtimeLabel }}</span>
         </div></NavigationView.PaneFooter
       >
       <div class="workspace" :data-page="page">

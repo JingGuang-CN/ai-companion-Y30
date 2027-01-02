@@ -149,6 +149,19 @@ code {
 .desktop-navigation .win-nav-page-header {
   display: none;
 }
+.desktop-navigation .win-nav-pane-custom-content {
+  flex-direction: column;
+  align-items: stretch;
+}
+/* 收起后的窄栏只呈现图标，自定义内容不能依赖上游的裁切隐藏文字。 */
+.desktop-navigation .win-nav-left-panel.is-closed-compact .win-nav-pane-custom-content,
+.desktop-navigation .win-nav-left-panel.is-closed-compact .runtime-status-text {
+  display: none;
+}
+.desktop-navigation .win-nav-left-panel.is-closed-compact .runtime-status {
+  justify-content: center;
+  padding: 16px 0;
+}
 .nav-intro {
   padding: 15px 17px 25px;
 }
@@ -163,6 +176,12 @@ code {
   padding: 16px 12px;
   font-size: 0.625rem;
   color: var(--text-secondary);
+}
+.runtime-status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .status-dot {
   display: inline-block;

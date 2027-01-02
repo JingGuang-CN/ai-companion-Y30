@@ -112,8 +112,28 @@ exports.run = async function run(win, issues) {
       '(() => { const title = document.querySelector(".win-nav-pane-command-row").getBoundingClientRect(); const intro = document.querySelector(".nav-intro").getBoundingClientRect(); const menu = document.querySelector(".win-nav-left-scrollable").getBoundingClientRect(); return intro.height > 0 && intro.top >= title.bottom && menu.top >= intro.bottom - 1 })()',
     )
   }
+  async function checkCollapsedPane(label) {
+    await waitFor(
+      '!!document.querySelector(".win-nav-left-panel.is-closed-compact")',
+      'collapsed navigation',
+    )
+    await sleep(400)
+    await check(
+      label + ' hides introductory and status text',
+      '(() => { const intro = document.querySelector(".nav-intro"); const text = document.querySelector(".runtime-status > span:last-child"); const range = document.createRange(); range.selectNodeContents(text); return intro.getClientRects().length === 0 && range.getClientRects().length === 0 })()',
+    )
+    await check(
+      label + ' keeps an accessible centered status indicator',
+      '(() => { const status = document.querySelector(".runtime-status"); const dot = status.querySelector(".status-dot").getBoundingClientRect(); const pane = document.querySelector(".win-nav-left-panel").getBoundingClientRect(); const width = parseFloat(getComputedStyle(document.querySelector(".desktop-navigation")).getPropertyValue("--win-nav-compact-pane-length")); return !!status.getAttribute("aria-label") && dot.width > 0 && Math.abs((dot.left + dot.right) / 2 - pane.left - width / 2) <= 2 })()',
+    )
+  }
   await checkPaneLayout('Expanded navigation title and introduction do not overlap')
   await snap('01-chat-zh')
+  await click('.win-nav-hamburger')
+  await checkCollapsedPane('Chinese collapsed sidebar')
+  await snap('01a-sidebar-collapsed-zh')
+  await click('.win-nav-hamburger')
+  await sleep(400)
 
   await fill('.composer textarea', '帮我执行 node --version')
   await click('[data-action="send"]')
@@ -261,6 +281,11 @@ exports.run = async function run(win, issues) {
   }
 
   await checkPaneLayout('English navigation title and introduction do not overlap')
+  await click('.win-nav-hamburger')
+  await checkCollapsedPane('English collapsed sidebar')
+  await snap('en-sidebar-collapsed')
+  await click('.win-nav-hamburger')
+  await sleep(400)
   await go('theme')
   await click('[data-field="mode"] [role="switch"]')
   await waitFor('document.documentElement.dataset.theme === "dark"', 'dark theme')
@@ -280,7 +305,7 @@ exports.run = async function run(win, issues) {
   await snap('11-chat-dark-en')
 
   win.setContentSize(880, 640)
-  await sleep(200)
+  await checkCollapsedPane('Automatically collapsed narrow sidebar')
   await check(
     'Compact layout keeps composer within viewport',
     '(() => { const rect = document.querySelector(".composer").getBoundingClientRect(); return rect.width > 200 && rect.right <= innerWidth + 1 && rect.bottom <= innerHeight + 1 })()',
@@ -289,6 +314,7 @@ exports.run = async function run(win, issues) {
   await checkPaneLayout('Compact expanded navigation does not overlap')
   await snap('12-chat-compact-expanded')
   await click('.win-nav-hamburger')
+  await checkCollapsedPane('Narrow sidebar after closing')
   await snap('12-chat-compact')
   assert.deepEqual(issues, [], 'Renderer must not report errors')
   console.log('[ui-smoke] ' + passed + ' checks passed; screenshots: ' + process.env.Y30_SMOKE_DIR)

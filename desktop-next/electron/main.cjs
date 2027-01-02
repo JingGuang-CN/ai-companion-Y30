@@ -5,6 +5,11 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const root = path.join(__dirname, '..')
+if (process.env.Y30_SMOKE_DIR && process.env.Y30_SMOKE_PROFILE) {
+  const profile = path.resolve(process.env.Y30_SMOKE_PROFILE)
+  fs.mkdirSync(profile, { recursive: true })
+  app.setPath('userData', profile)
+}
 
 // 本机（远程/沙箱会话）GPU 进程不可用时也能跑；有独显的普通机器上软件渲染同样够用
 app.disableHardwareAcceleration()
