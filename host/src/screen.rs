@@ -1,13 +1,7 @@
-//! 屏幕服务：截屏、获取屏幕分辨率。
-//!
-//! 插件通过 `core.host.screen.capture` 调用。
-//! 使用 Windows GDI 或 CrossWindow 方案；此处以跨平台抽象接口实现。
-
 use std::path::PathBuf;
 
 use crate::json::Value;
 
-/// 屏幕分辨率信息。
 #[derive(Debug, Clone)]
 pub struct ScreenInfo {
     pub width: u32,
@@ -16,7 +10,6 @@ pub struct ScreenInfo {
     pub dpi_y: u32,
 }
 
-/// 截屏结果（原始像素数据或文件路径）。
 #[derive(Debug, Clone)]
 pub struct CaptureResult {
     pub path: PathBuf,
@@ -26,16 +19,11 @@ pub struct CaptureResult {
     pub size_bytes: u64,
 }
 
-/// 屏幕服务沙箱（限制截屏区域和输出路径）。
 #[derive(Debug, Clone, Default)]
 pub struct ScreenSandbox {
-    /// 允许保存的路径前缀（空 = 任意）。
     output_root: Option<PathBuf>,
-    /// 是否允许全屏截屏。
     allow_fullscreen: bool,
-    /// 是否允许指定区域截屏。
     allow_region: bool,
-    /// 默认截图格式（png / jpg / bmp）。
     default_format: String,
 }
 
@@ -47,31 +35,26 @@ impl ScreenSandbox {
         }
     }
 
-    /// 限制输出路径。
     pub fn with_output_root(mut self, root: impl AsRef<std::path::Path>) -> Self {
         self.output_root = Some(root.as_ref().to_path_buf());
         self
     }
 
-    /// 允许全屏截屏。
     pub fn allow_fullscreen(mut self, allow: bool) -> Self {
         self.allow_fullscreen = allow;
         self
     }
 
-    /// 允许指定区域截屏。
     pub fn allow_region(mut self, allow: bool) -> Self {
         self.allow_region = allow;
         self
     }
 
-    /// 设置默认格式。
     pub fn with_format(mut self, fmt: &str) -> Self {
         self.default_format = fmt.to_string();
         self
     }
 
-    /// 验证输出路径。
     fn validate_output(&self, path: &str) -> Result<PathBuf, String> {
         let p = PathBuf::from(path);
         if let Some(ref root) = self.output_root {
@@ -82,15 +65,6 @@ impl ScreenSandbox {
         Ok(p)
     }
 
-    /// 截屏（全屏或指定区域）。
-    ///
-    /// 跨平台实现策略：
-    /// - Windows: 使用 `gdi32::BitBlt` 或 `dxgi` 捕获
-    /// - macOS: 使用 `CoreGraphics` 截屏
-    /// - Linux: 使用 `xdotool` / `scrot` / `import`（ImageMagick）
-    ///
-    /// 当前以跨平台抽象接口提供，实际实现需按 OS 分发。
-    /// 首次实现仅支持 Windows。
     pub fn capture(
         &self,
         region: Option<(i32, i32, u32, u32)>,
@@ -99,7 +73,6 @@ impl ScreenSandbox {
     ) -> Result<CaptureResult, String> {
         let out_path = self.validate_output(output_path)?;
 
-        // 确保父目录存在
         if let Some(parent) = out_path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {e}"))?;
         }
@@ -114,7 +87,6 @@ impl ScreenSandbox {
         }
     }
 
-    /// 获取屏幕信息。
     pub fn get_info(&self) -> Result<ScreenInfo, String> {
         #[cfg(windows)]
         {
@@ -140,7 +112,6 @@ fn capture_windows(
 ) -> Result<CaptureResult, String> {
     let format_upper = format.to_uppercase();
 
-    // 获取屏幕分辨率
     let (width, height) = if let Some((_, _, w, h)) = region {
         (w, h)
     } else {
@@ -149,7 +120,6 @@ fn capture_windows(
         (w, h)
     };
 
-    // 使用 PowerShell 截图（System.Windows.Forms + System.Drawing）
     let (x, y) = if let Some((rx, ry, _, _)) = region {
         (rx, ry)
     } else {
@@ -203,13 +173,7 @@ fn capture_windows(
     })
 }
 
-// ─── RPC 入口 ─────────────────────────────────────────────────────────────
-
-pub fn invoke(
-    sandbox: &ScreenSandbox,
-    method: &str,
-    params: &Value,
-) -> Result<Value, String> {
+pub fn invoke(sandbox: &ScreenSandbox, method: &str, params: &Value) -> Result<Value, String> {
     match method {
         "capture" => {
             let region: Option<(i32, i32, u32, u32)> = if sandbox.allow_region {
@@ -241,7 +205,10 @@ pub fn invoke(
                 .ok_or("缺少 output 字段")?;
             let result = sandbox.capture(region, format, output)?;
             Ok(Value::Obj(vec![
-                ("path".into(), Value::Str(result.path.to_string_lossy().to_string())),
+                (
+                    "path".into(),
+                    Value::Str(result.path.to_string_lossy().to_string()),
+                ),
                 ("width".into(), Value::Num(result.width as f64)),
                 ("height".into(), Value::Num(result.height as f64)),
                 ("format".into(), Value::Str(result.format)),

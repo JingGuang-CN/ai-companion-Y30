@@ -1,41 +1,26 @@
-/* ═══════════════════════════════════════════════════════════════════════════
-   QFluentWidgets 风格主题 — Microsoft Fluent Design System（Y30）
-   参考：qfluentwidgets v1.5.5 light theme + Y20 实现
-   ═══════════════════════════════════════════════════════════════════════════ */
-
+/* Fluent-inspired theme based on QFluentWidgets 1.5.5 and the Y20 theme. */
 :root {
-  /* 主题色系 */
   --accent:        #009faa;
   --accent-light1: #00b8c5;
   --accent-dark1:  #008691;
   --accent-dark2:  #006e78;
-
-  /* FluentWindow 背景 */
   --bg:            #f3f3f3;
   --bg-secondary:  #fafafa;
   --bg-card:       rgba(255, 255, 255, 0.75);
   --bg-input:      rgba(255, 255, 255, 0.7);
-
-  /* 侧边栏（acrylic-like） */
   --nav-bg:        rgba(249, 249, 249, 0.92);
   --nav-width:     322px;
   --nav-compact:   48px;
   --nav-item-h:    36px;
   --nav-indicator-w: 3px;
   --nav-indicator-h: 16px;
-
-  /* 文字 */
   --text:          #1a1a1a;
   --text-secondary:#616161;
   --text-muted:    #999;
   --text-on-accent: #ffffff;
-
-  /* 边框 */
   --border:        rgba(0, 0, 0, 0.08);
   --border-strong: rgba(0, 0, 0, 0.15);
   --border-accent: rgba(0, 159, 170, 0.35);
-
-  /* 状态色 */
   --success:       #107c10;
   --success-bg:    rgba(16, 124, 16, 0.08);
   --warning:       #ff8c00;
@@ -54,20 +39,14 @@
   --pink-bg:       rgba(233, 30, 99, 0.08);
   --red:           #e81123;
   --red-bg:        rgba(232, 17, 35, 0.08);
-
-  /* 圆角与阴影 */
   --radius-sm:     5px;
   --radius:        8px;
   --radius-lg:     12px;
   --shadow-sm:     0 1px 3px rgba(0,0,0,0.06);
   --shadow:        0 2px 8px rgba(0,0,0,0.08);
   --shadow-lg:     0 8px 24px rgba(0,0,0,0.12);
-
-  /* 过渡 */
   --transition:    0.15s ease;
 }
-
-/* 深色模式 */
 html[data-theme="dark"],
 [data-theme="dark"] {
   --bg:            #202020;
@@ -85,12 +64,6 @@ html[data-theme="dark"],
 
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; padding: 0; height: 100%; }
-/* 让 #root 成为显式层叠上下文(z-index:1)：
-   插件背景层 #y30-bg-overlay 是 body 级兄弟节点(z-index:0)。若 #root 自身不参与层叠
-   (static / 无 z-index)，其内部透明外壳 + 全屏 fixed 特效层(如 mouse-fx 的 effects 层)
-   在 WebView2 合成器中可能与后面注入的背景层按 DOM 顺序平级竞争，导致背景误盖 UI。
-   给 #root 一个明确的层级把「整个应用」钉成一个整体，可靠叠于背景层之上；
-   背景经透明壳透出，内部任何特效/透明层都无法再翻到背景前。 */
 #root { position: relative; z-index: 1; }
 body {
   font-family: ui-sans-serif, system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
@@ -98,24 +71,13 @@ body {
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
 }
-
-/* ─── 应用骨架 ─────────────────────────────────────────────── */
 .app-container {
   position: relative;
-  /* 必须显式设 z-index：插件背景层 #y30-bg-overlay 是 body 级兄弟节点（z-index:0）、
-     且晚于本容器绘制。若此处 z-index 缺省(auto)，会与背景落在同一绘制分组按 DOM 顺序
-     竞争，导致后注入的背景盖住先渲染的 UI。取 1 使整个应用外壳可靠叠于背景层之上。 */
   z-index: 1;
   height: 100vh;
   overflow: hidden;
-  /* 必须透明：本容器若带不透明 background，会把插件注入的 #y30-bg-overlay(z0) 完全盖住，
-     背景永远看不见（要么灰色盖背景、要么背景盖 UI，全取决于层叠顺序）。置透明后：
-     - z1 保证 UI 在背景之上；- 背景经透明 content-area / 半透明侧栏透出。
-     body 自带 var(--bg) 仍保留无背景图时的底色。 */
   background: transparent;
 }
-
-/* ─── 侧边栏（抽屉式 · 展开时才覆盖，收起时完全藏起） ─────────────── */
 .sidebar {
   position: absolute;
   left: 0;
@@ -128,7 +90,6 @@ body {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  /* 收起 = 整体滑出屏幕左侧，内容区零遮挡 */
   transform: translateX(-100%);
   transition: transform 0.25s ease;
 }
@@ -138,8 +99,6 @@ body {
 .sidebar.collapsed {
   transform: translateX(-100%);
 }
-
-/* 浮动展开按钮：抽屉完全收起时，左上角悬停的小入口 */
 .sidebar-float-toggle {
   position: fixed;
   left: 10px;
@@ -159,8 +118,6 @@ body {
 }
 .sidebar-float-toggle:hover { background: var(--bg-input); color: var(--accent); }
 .sidebar-float-toggle svg { width: 16px; height: 16px; fill: currentColor; }
-
-/* 遮罩层：侧边栏展开时显示（仅作点击外部关闭的区域，不遮黑画面） */
 .sidebar-backdrop {
   position: fixed;
   inset: 0;
@@ -237,8 +194,6 @@ html[data-theme="dark"] .sidebar-toggle:hover { background: rgba(255,255,255,0.0
 .menu-item:hover { background: rgba(0,0,0,0.04); color: var(--text); }
 html[data-theme="dark"] .menu-item:hover { background: rgba(255,255,255,0.06); }
 .menu-item:active { opacity: 0.7; }
-
-/* 选中态：左侧 3px 指示条 + 微灰背景 */
 .menu-item.active {
   background: rgba(0,0,0,0.06);
   color: var(--text);
@@ -262,21 +217,15 @@ html[data-theme="dark"] .menu-item.active { background: rgba(255,255,255,0.08); 
 .menu-icon { display: inline-flex; flex-shrink: 0; width: 16px; height: 16px; align-items: center; justify-content: center; }
 .menu-icon svg { width: 16px; height: 16px; fill: currentColor; }
 .menu-label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-
-/* ─── 内容区（纯抽屉式：始终保持全宽，收纳时零遮挡） ──────────────── */
 .content-area {
   width: 100%;
   height: 100vh;
   overflow: auto;
-  /* 背景交由底层承载（app-container 底色 / 插件背景层 z-index:0）；
-     此处保持透明，否则不透明 background 会把插件注入的背景层完全盖住 */
   background: transparent;
   position: relative;
   z-index: 1;
 }
 .workspace-host { height: 100%; min-height: 0; }
-
-/* ─── 页面通用 ────────────────────────────────────────────── */
 .page {
   display: flex;
   flex-direction: column;
@@ -314,8 +263,6 @@ html[data-theme="dark"] .menu-item.active { background: rgba(255,255,255,0.08); 
 .page h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600; }
 .page h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--text); }
 .muted { color: var(--text-muted); font-size: 13px; margin: 0; }
-
-/* 段落描述 */
 .section-desc {
   font-size: 13px;
   color: var(--text-secondary);
@@ -326,8 +273,6 @@ html[data-theme="dark"] .menu-item.active { background: rgba(255,255,255,0.08); 
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
-
-/* 分区 */
 .section {
   margin-bottom: 24px;
 }
@@ -341,8 +286,6 @@ html[data-theme="dark"] .menu-item.active { background: rgba(255,255,255,0.08); 
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
 }
-
-/* 卡片 */
 .card {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -362,13 +305,9 @@ html[data-theme="dark"] .menu-item.active { background: rgba(255,255,255,0.08); 
 
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
-
-/* 键值 */
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0; }
 .kv dt { color: var(--text-secondary); font-size: 13px; }
 .kv dd { margin: 0; font-weight: 600; }
-
-/* 信息网格 */
 .info-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
@@ -385,15 +324,11 @@ html[data-theme="dark"] .menu-item.active { background: rgba(255,255,255,0.08); 
 }
 .info-label { font-size: 12px; color: var(--text-muted); }
 .info-value { font-size: 15px; font-weight: 600; color: var(--text); }
-
-/* 表格 */
 .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tbl th, .tbl td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .tbl th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
 .tbl tr:last-child td { border-bottom: none; }
 .clip { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* 徽标 */
 .badge {
   display: inline-block; font-size: 11px; padding: 2px 8px;
   border-radius: 10px; margin-left: 6px; background: var(--bg-input); color: var(--text-secondary);
@@ -401,14 +336,10 @@ html[data-theme="dark"] .menu-item.active { background: rgba(255,255,255,0.08); 
 }
 .badge.on { background: var(--success-bg); color: var(--success); border-color: transparent; }
 .badge.off { background: var(--danger-bg); color: var(--danger); border-color: transparent; }
-
-/* 列表 */
 .sidecars { list-style: none; margin: 0; padding: 0; }
 .sidecars li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
 .sidecars li:last-child { border-bottom: none; }
 .sidecars code { font-family: Consolas, monospace; font-size: 12px; color: var(--accent); }
-
-/* 按钮 */
 .btn {
   border: 1px solid var(--border-strong);
   background: var(--bg-card);
@@ -429,15 +360,11 @@ html[data-theme="dark"] .menu-item.active { background: rgba(255,255,255,0.08); 
 .btn-warning { border-color: var(--warning); color: var(--warning); }
 .btn-warning:hover { background: var(--warning-bg); }
 .btn-sm { padding: 4px 10px; font-size: 12px; }
-
-/* 提示条 */
 .alert {
   background: var(--danger-bg); color: var(--danger);
   border: 1px solid rgba(232,17,35,.2);
   border-radius: var(--radius); padding: 10px 14px; font-size: 13px; margin-bottom: 16px;
 }
-
-/* Gap / 占位块 */
 .gap-block {
   display: flex; align-items: flex-start; gap: 12px;
   background: var(--warning-bg); color: var(--text);
@@ -449,8 +376,6 @@ html[data-theme="dark"] .menu-item.active { background: rgba(255,255,255,0.08); 
   background: var(--warning); color: #fff; border-radius: 4px; padding: 2px 6px;
   flex-shrink: 0;
 }
-
-/* ─── 空态 ────────────────────────────────────────────────── */
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -464,8 +389,6 @@ html[data-theme="dark"] .menu-item.active { background: rgba(255,255,255,0.08); 
 .empty-state .icon { font-size: 32px; opacity: 0.5; }
 .empty-state .text { font-size: 15px; font-weight: 500; color: var(--text-secondary); }
 .empty-state .empty-hint { font-size: 13px; color: var(--text-muted); max-width: 400px; line-height: 1.6; }
-
-/* ─── 加载 ────────────────────────────────────────────────── */
 .loading {
   display: flex; align-items: center; justify-content: center; gap: 12px;
   padding: 48px; color: var(--text-secondary); font-size: 14px;
@@ -494,8 +417,6 @@ html[data-theme="dark"] .menu-item.active { background: rgba(255,255,255,0.08); 
   animation: toast-in 0.2s ease;
 }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-
-/* ─── 插件卡片 ────────────────────────────────────────────── */
 .plugin-list { display: flex; flex-direction: column; gap: 12px; }
 .plugin-card {
   display: flex;
@@ -537,8 +458,6 @@ html[data-theme="dark"] .menu-item.active { background: rgba(255,255,255,0.08); 
 .tag-perm { background: var(--red-bg); color: var(--red); border-color: transparent; }
 .tag-perm-item { background: var(--bg-input); margin-left: 4px; }
 .plugin-path { font-size: 9px; color: var(--text-muted); font-family: monospace; }
-
-/* 开关 */
 .toggle-switch {
   display: inline-flex; align-items: center; cursor: pointer; position: relative;
 }
@@ -563,19 +482,13 @@ html[data-theme="dark"] .menu-item.active { background: rgba(255,255,255,0.08); 
 .toggle-switch input:checked + .toggle-slider { background: var(--accent); }
 .toggle-switch input:checked + .toggle-slider::before { transform: translateX(16px); }
 .toggle-switch input:disabled + .toggle-slider { opacity: 0.4; cursor: not-allowed; }
-
-/* ─── 覆盖层宿主 ──────────────────────────────────────────── */
 .y30-overlay-bg {
   position: fixed; inset: 0; z-index: 0;
   overflow: hidden; pointer-events: none;
 }
 .y30-overlay-bg-item, .y30-overlay-frame { width: 100%; height: 100%; border: none; display: block; }
 .content-area { position: relative; z-index: 1; }
-/* 侧边栏须高于遮罩层（遮罩 z15 仅用于"点外部关闭"，不能盖住抽屉本身） */
 .sidebar { z-index: 20; }
-
-/* effects 槽位：常驻顶层特效层（鼠标光效/拖尾）。指针穿透、不挡交互；
-   插件在此作画（canvas），卸载 = unmount = 揭膜，底层只读。 */
 .y30-overlay-effects {
   position: fixed; inset: 0; z-index: 9990;
   isolation: isolate;
@@ -597,8 +510,6 @@ html[data-theme="dark"] .menu-item.active { background: rgba(255,255,255,0.08); 
 }
 .y30-overlay-card-body { width: 100%; height: 100%; }
 .y30-overlay-card-body .y30-overlay-frame { border: none; }
-
-/* ─── 内容锚点槽位（前端内容扩展） ──────────────────────────── */
 .y30-content-slot {
   display: flex; flex-direction: column; gap: 6px;
   padding: 4px 8px;
@@ -615,7 +526,6 @@ html[data-theme="dark"] .menu-item.active { background: rgba(255,255,255,0.08); 
   background: var(--bg-card);
   display: block;
 }
-/* 未知锚点兜底：独立 <div> 层，不叠加在宿主布局上 */
 .y30-content-host-fallback {
   position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 15;
   display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end;
@@ -636,8 +546,6 @@ html[data-theme="dark"] .menu-item.active { background: rgba(255,255,255,0.08); 
   padding: 0 2px;
   user-select: none;
 }
-
-/* ─── 滚动条美化 ──────────────────────────────────────────── */
 .sidebar-menu::-webkit-scrollbar,
 .page-content::-webkit-scrollbar { width: 4px; }
 .sidebar-menu::-webkit-scrollbar-thumb,

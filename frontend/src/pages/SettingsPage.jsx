@@ -1,7 +1,4 @@
-//! 设置页 —— Y30 backend 真实数据填充。
 //!
-//! 展示：
-//! - 日志查看（来源筛选/导出/清除）
 
 import React, { useState, useEffect, useRef } from "react";
 import { rpc, rpcSoft } from "../core.js";
@@ -36,7 +33,6 @@ export default function SettingsPage() {
   const logViewerRef = useRef(null);
   const userScrolledUp = useRef(false);
   const isFirstLoad = useRef(true);
-  // 插件配置区：可配置插件清单 + 每插件命名空间编辑副本 + 持久化状态
   const [cfgPlugins, setCfgPlugins] = useState([]);
   const [cfgEdits, setCfgEdits] = useState({});
   const [cfgSaving, setCfgSaving] = useState({});
@@ -56,13 +52,11 @@ export default function SettingsPage() {
     };
   }, []);
 
-  // 订阅外观主题状态（主题插件安装/切换时同步）
   useEffect(() => {
     const unsub = subscribeTheme((snap) => setThemeState(snap));
     return () => unsub();
   }, []);
 
-  // 加载 layer 列表（用于描述信息）
   useEffect(() => {
     const load = async () => {
       const layers = await getLayerList();
@@ -88,7 +82,6 @@ export default function SettingsPage() {
     if (ok) showToast(ok && id === "default" ? "已恢复默认外观" : "外观已切换");
   };
 
-  // 加载可配置插件（manifest 声明了 config 对象）并读取其命名空间持久值
   useEffect(() => {
     let alive = true;
     const load = async () => {
@@ -104,7 +97,6 @@ export default function SettingsPage() {
         const persisted = (nsRes && nsRes.namespace && nsRes.namespace.config)
           ? nsRes.namespace.config
           : {};
-        // 合并：默认值 + 持久值覆盖，缺省的键补默认
         const merged = { ...p.config };
         for (const k of Object.keys(persisted)) merged[k] = persisted[k];
         nextEdits[p.id] = merged;
@@ -124,11 +116,10 @@ export default function SettingsPage() {
 
   const savePluginConfig = async (pluginId) => {
     const edits = cfgEdits[pluginId] || {};
-    const SAVE_TIMEOUT = 5000; // 5 秒超时
+    const SAVE_TIMEOUT = 5000;
     setCfgSaving((s) => ({ ...s, [pluginId]: true }));
 
     try {
-      // ── 步骤1：保存（带超时）────────────────────────────────────────────
       const savePromise = rpc("core.config.ns.set", { plugin_id: pluginId, ...edits });
       const timeoutPromise = new Promise((_, reject) =>
         setTimeout(() => reject(new Error("TIMEOUT")), SAVE_TIMEOUT)
@@ -136,19 +127,16 @@ export default function SettingsPage() {
       const saveResult = await Promise.race([savePromise, timeoutPromise]);
 
       if (saveResult?.saved !== true) {
-        // 保存链路返回异常（未返回 saved=true）
         setCfgSaving((s) => ({ ...s, [pluginId]: false }));
         showToast(`保存失败 (ERR_SAVE_LINK): 保存链路返回异常`);
         return;
       }
 
-      // ── 步骤2：验返（读取并比对）────────────────────────────────────────
       const getPromise = rpc("core.config.ns.get", { plugin_id: pluginId });
       const verifyResult = await Promise.race([getPromise, timeoutPromise]);
 
       const persistedConfig = verifyResult?.namespace?.config || {};
 
-      // 逐键比对：前端编辑值 vs 后端持久值
       let mismatch = false;
       for (const [key, value] of Object.entries(edits)) {
         if (JSON.stringify(persistedConfig[key]) !== JSON.stringify(value)) {
@@ -160,10 +148,8 @@ export default function SettingsPage() {
       setCfgSaving((s) => ({ ...s, [pluginId]: false }));
 
       if (mismatch) {
-        // 验返失败：内容不相符
         showToast(`保存失败 (ERR_VERIFY_MISMATCH): 验返内容不一致`);
       } else {
-        // 验返成功
         showToast(`保存成功 (OK_SAVED)`);
       }
     } catch (e) {
@@ -176,7 +162,6 @@ export default function SettingsPage() {
     }
   };
 
-  // 渲染单个配置项：boolean → 开关，number → 数字输入，字符串 → 文本输入，其它 → JSON 文本框
   const renderCfgField = (pluginId, key, value) => {
     if (typeof value === "boolean") {
       return (
@@ -209,14 +194,13 @@ export default function SettingsPage() {
         />
       );
     }
-    // 对象/数组等：JSON 文本框
     return (
       <textarea
         rows={2}
         value={typeof value === "string" ? value : JSON.stringify(value, null, 2)}
         onChange={(e) => {
           try { setCfgKey(pluginId, key, JSON.parse(e.target.value)); }
-          catch { /* 中间态非法 JSON 不写入，保持原值 */ }
+          catch {   }
         }}
         style={{ minWidth: 220, fontFamily: "monospace", fontSize: 12, padding: "4px 8px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-strong)", background: "var(--bg-input)", color: "var(--text)" }}
       />
@@ -308,7 +292,7 @@ export default function SettingsPage() {
       <div className="page-content">
         {toast && <div className="toast">{toast}</div>}
 
-        {/* 外观：明暗模式 + 分层主题 */}
+        { }
         <div className="section">
           <h3>外观</h3>
           <div className="card">
@@ -334,7 +318,7 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          {/* 插件独立膜：启用/停用 */}
+          { }
           <div className="card">
             <div className="card-row">
               <h3>外观插件（独立膜）</h3>
@@ -386,7 +370,7 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* API 通道配置（宿主内置，替代 api-config 插件 UI） */}
+        { }
         <div className="section">
           <h3>API 配置</h3>
           <div className="section-desc" style={{ marginBottom: 12 }}>
@@ -395,7 +379,7 @@ export default function SettingsPage() {
           <ApiConfigSection />
         </div>
 
-        {/* 插件配置：插件命名空间（读默认+持久值→编辑→保存） */}
+        { }
         <div className="section">
           <h3>插件配置</h3>
           {cfgPlugins.length === 0 ? (
@@ -449,7 +433,7 @@ export default function SettingsPage() {
           )}
         </div>
 
-        {/* 日志 */}
+        { }
         <div className="section">
           <h3>日志</h3>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>

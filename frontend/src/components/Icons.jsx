@@ -1,5 +1,3 @@
-// 图标集（仿 Y20 填充图标风格）。
-// 侧边栏用到的图标在此集中定义。
 
 const I = ({ d, ...props }) => (
   <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" {...props}>

@@ -1,23 +1,5 @@
 # -*- coding: utf-8 -*-
-"""
-Y30 记忆导入 · 第三步（最终）：让模型做语义级去重合并。
-
-## 为什么不用纯规则合并
-实测规则合并（字符二元组 Jaccard + 主题词剥离）只能压掉"完全同义"的条目，
-像「用户皮肤为干性敏感肌，冬季脸部容易起皮」「用户脸部起皮疼痛，需要涂凡士林护理」
-这类**部分重叠**的条目压不掉——但它们进向量库后会在同一查询下同时命中，浪费 Top-K 名额。
-语义级合并必须靠模型判断"这两条是不是在说同一件事"。
-
-## 做法
-1. 丢弃事件（type=2）：半衰期仅 1 小时，入库即死，没有召回价值；
-2. 把剩余条目整体交给 DeepSeek，要求：
-   - 合并同义/重叠条目（保留信息最全的表述，可适度改写让一条覆盖两件事）；
-   - 消解矛盾（如身高冲突，保留更可信的一条）；
-   - 保持 type 与 importance 合理；
-3. 输出 memories_final.json。
-
-输出：docs/记忆-导入/memories_final.json
-"""
+"""Merge imported memory candidates using semantic similarity."""
 import json
 import os
 import sys
@@ -119,7 +101,7 @@ def parse(text):
 
 def main():
     items = json.loads(SRC.read_text(encoding="utf-8"))
-    # 1) 丢弃事件
+
     kept = [x for x in items if x["type"] != 2]
     print(f"原始 {len(items)} 条，丢弃事件 {len(items) - len(kept)} 条 → {len(kept)} 条待整理")
 

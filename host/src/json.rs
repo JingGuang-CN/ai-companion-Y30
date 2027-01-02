@@ -1,16 +1,7 @@
-//! 最小递归下降 JSON（零依赖、离线可编）。
-//!
-//! C 档协议采用 NDJSON lines：每行是一个合法 JSON。前端/插件经此与后端交换结构化消息。
-//! 本模块只做「值的解析与序列化」，语义（缺字段诊断 / 未知字段忽略 / 错误类型）在
-//! session 层解释 —— 对应清单第十二批（G-15）的"合法 JSON 解析 / 缺字段可诊断不 panic /
-//! 未知字段忽略或转发 / 未知消息不挂死"。
-
-/// 最小化 JSON 值。对象用有序键值对（保持输入顺序，序列化确定性）。
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Null,
     Bool(bool),
-    // 数字统一为 f64；激活 id / 序号等整数值经 `as_u64` 取整（协议侧约定整数）。
     Num(f64),
     Str(String),
     Arr(Vec<Value>),
@@ -18,7 +9,6 @@ pub enum Value {
 }
 
 impl Value {
-    /// 取对象中的键；非对象或缺键返回 `None`。
     pub fn get(&self, key: &str) -> Option<&Value> {
         match self {
             Value::Obj(fields) => fields.iter().find(|(k, _)| k == key).map(|(_, v)| v),
@@ -26,7 +16,6 @@ impl Value {
         }
     }
 
-    /// 取字符串；非字符串返回 `None`。
     pub fn as_str(&self) -> Option<&str> {
         match self {
             Value::Str(s) => Some(s),
@@ -34,7 +23,6 @@ impl Value {
         }
     }
 
-    /// 取整数（数字或整数字符串皆可；非整丢弃小数）。缺/错返回 `None`。
     pub fn as_u64(&self) -> Option<u64> {
         match self {
             Value::Num(n) if n.fract() == 0.0 && *n >= 0.0 => Some(*n as u64),
@@ -86,7 +74,6 @@ impl From<i64> for Value {
     }
 }
 
-/// 序列化一个值。对象键保持插入序（确定性）。
 pub fn to_string(v: &Value) -> String {
     let mut out = String::new();
     write_value(v, &mut out);
@@ -146,7 +133,6 @@ fn write_str(s: &str, out: &mut String) {
     out.push('"');
 }
 
-/// 错误：无法把一行解析为合法 JSON。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError {
     pub message: String,
@@ -158,7 +144,6 @@ impl std::fmt::Display for ParseError {
     }
 }
 
-/// 解析一段 UTF-8 的完整 JSON 文档。
 pub fn parse(input: &str) -> Result<Value, ParseError> {
     let mut p = Parser {
         bytes: input.as_bytes(),
@@ -289,9 +274,7 @@ impl<'a> Parser<'a> {
                 }
                 Some(b'\\') => {
                     self.pos += 1;
-                    let esc = self
-                        .peek()
-                        .ok_or_else(|| self.fail("转义后缺字符"))?;
+                    let esc = self.peek().ok_or_else(|| self.fail("转义后缺字符"))?;
                     self.pos += 1;
                     match esc {
                         b'"' => s.push('"'),
@@ -303,11 +286,11 @@ impl<'a> Parser<'a> {
                         b'r' => s.push('\r'),
                         b't' => s.push('\t'),
                         b'u' => {
-                            // 仅处理 BMP 代理对拼接的简化路径。
                             let hi = self.parse_hex4()?;
                             let cp: u32 = if (0xD800..=0xDBFF).contains(&hi) {
-                                // 高代理须紧跟低代理。
-                                if self.peek() == Some(b'\\') && self.bytes.get(self.pos + 1) == Some(&b'u') {
+                                if self.peek() == Some(b'\\')
+                                    && self.bytes.get(self.pos + 1) == Some(&b'u')
+                                {
                                     self.pos += 2;
                                     let lo = self.parse_hex4()?;
                                     0x10000 + ((hi as u32 - 0xD800) << 10) + (lo as u32 - 0xDC00)
@@ -331,7 +314,6 @@ impl<'a> Parser<'a> {
                     self.pos += 1;
                 }
                 _ => {
-                    // 多字节 UTF-8 原样复制。
                     let remaining = &self.bytes[self.pos..];
                     let len = utf8_len(remaining[0]);
                     if remaining.len() < len {
@@ -392,7 +374,6 @@ impl<'a> Parser<'a> {
         if self.peek() == Some(b'-') {
             self.pos += 1;
         }
-        // 整数部分。
         match self.peek() {
             Some(b'0') => {
                 self.pos += 1;
@@ -407,7 +388,6 @@ impl<'a> Parser<'a> {
             }
             _ => return Err(self.fail("非法数字")),
         }
-        // 小数部分。
         if self.peek() == Some(b'.') {
             self.pos += 1;
             if !matches!(self.peek(), Some(b'0'..=b'9')) {
@@ -417,7 +397,6 @@ impl<'a> Parser<'a> {
                 self.pos += 1;
             }
         }
-        // 指数部分。
         if matches!(self.peek(), Some(b'e') | Some(b'E')) {
             self.pos += 1;
             if matches!(self.peek(), Some(b'+') | Some(b'-')) {
@@ -458,13 +437,15 @@ mod tests {
         let doc = r#"{"a":1,"b":[true,null,"x\n"],"c":{"d":-2.5}}"#;
         let v = parse(doc).unwrap();
         assert_eq!(v.get("a").unwrap().as_u64(), Some(1));
-        assert_eq!(v.get("b").unwrap(), &Value::Arr(vec![
-            Value::Bool(true),
-            Value::Null,
-            Value::Str("x\n".into()),
-        ]));
+        assert_eq!(
+            v.get("b").unwrap(),
+            &Value::Arr(vec![
+                Value::Bool(true),
+                Value::Null,
+                Value::Str("x\n".into()),
+            ])
+        );
         assert_eq!(v.get("c").unwrap().get("d").unwrap().as_u64(), None);
-        // 序列化后能再次解析且等价。
         let back = parse(&to_string(&v)).unwrap();
         assert_eq!(back, v);
     }

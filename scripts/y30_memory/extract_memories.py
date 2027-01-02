@@ -1,21 +1,5 @@
 # -*- coding: utf-8 -*-
-"""
-Y30 记忆导入 · 第二步：把 100 轮对话提炼成「可入库的记忆条目」。
-
-## 口径（用户拍板）
-- 主角：对话双方（角色设定见 prompts.json）
-- 抽取口径：只抽事实、偏好、事件三类记忆条目
-- 类型沿用安卓端 MemoryEngine 的三分法：
-    0 = 事实（长期稳定）、1 = 偏好（喜好/习惯）、2 = 事件（临时，半衰期仅 1 小时）
-- 重要度：事实 0.8~0.95 / 偏好 0.7 / 事件 0.3~0.5
-
-## 输出
-docs/记忆-导入/memories.json：[{ "content": "...", "type": 0, "importance": 0.9, "from": "L123" }]
-
-## 为什么要切分轮次批量喂
-100 轮一次塞进去，模型的注意力会摊薄，抽出来的条目要么泛泛而谈要么漏掉细节。
-按 10 轮一批（约 10 批），每批单独提炼，再全局去重合并。
-"""
+"""Extract structured memory candidates from recent dialogue rounds."""
 
 import json
 import os
@@ -32,7 +16,7 @@ OUT = DATA / "memories.json"
 
 CFG = ROOT / ".y30-data" / "api-config" / "config.json"
 
-# 抽取用的上游：DeepSeek 官方。key 从环境变量读，**不写进代码**（避免随仓库外泄）。
+
 DS_URL = "https://api.deepseek.com/chat/completions"
 DS_MODEL = "deepseek-chat"
 
@@ -63,10 +47,7 @@ PROMPT = """你是 Y30 的个人记忆提炼器。下面是你（大肥鱼）与
 
 
 def load_engine():
-    """
-    取抽取上游。
-    优先用 DeepSeek 官方（Y30_DS_KEY 环境变量），否则退回 api-config 里的 chat 上游。
-    """
+    """Load extraction engine configuration."""
     ds_key = os.environ.get("Y30_DS_KEY", "").strip()
     if ds_key:
         return {"url": DS_URL, "key": ds_key, "model": DS_MODEL, "temp": 0.3, "proxy": ""}
@@ -113,7 +94,7 @@ def call(engine, prompt, retries=3):
 
 
 def parse_items(text):
-    """从模型输出里容错截取 JSON 数组。"""
+    """Extract a JSON array from a model response."""
     s = text.strip()
     s = re.sub(r"^```(?:json)?|```$", "", s, flags=re.M).strip()
     a, b = s.find("["), s.rfind("]")
@@ -158,7 +139,7 @@ def fmt(rs):
     for r in rs:
         lines.append(f"用户：{r['user']}")
         lines.append(f"大肥鱼：{r['ai']}")
-    # 片段也控制长度：embedding 端只有 128 token，这里靠切分粒度控制
+
     return "\n".join(lines)[:4000]
 
 

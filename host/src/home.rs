@@ -1,13 +1,7 @@
-//! 家电控制服务：通过 MQTT/HTTP/API 控制智能家居设备。
-//!
-//! 插件通过 `core.host.home.*` 调用。
-//! 实际设备通信协议（Zigbee/Z-Wave/Matter/HTTP）由具体实现提供。
-
 use std::collections::HashMap;
 
 use crate::json::Value;
 
-/// 家电设备状态。
 #[derive(Debug, Clone)]
 pub struct DeviceState {
     pub device_id: String,
@@ -17,53 +11,42 @@ pub struct DeviceState {
     pub state: HashMap<String, Value>,
 }
 
-/// 家电控制沙箱（限制可控制的设备）。
 #[derive(Debug, Clone, Default)]
 pub struct HomeSandbox {
-    /// 已注册的可用设备。
     devices: HashMap<String, DeviceState>,
-    /// 允许控制的设备 ID 列表（空 = 全部）。
     allowed_ids: Vec<String>,
-    /// 控制协议适配器（模拟）。
     adapter: String, // "mqtt", "http", "zwave"
 }
 
 impl HomeSandbox {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
-    /// 设置协议适配器。
     pub fn with_adapter(mut self, adapter: &str) -> Self {
         self.adapter = adapter.to_string();
         self
     }
 
-    /// 注册一个设备。
     pub fn register_device(&mut self, device: DeviceState) {
         self.devices.insert(device.device_id.clone(), device);
     }
 
-    /// 允许控制指定设备。
     pub fn allow_device(mut self, device_id: impl Into<String>) -> Self {
         self.allowed_ids.push(device_id.into());
         self
     }
 
-    /// 列出所有设备。
     pub fn list_devices(&self) -> Vec<&DeviceState> {
         self.devices.values().collect()
     }
 
-    /// 获取设备状态。
     pub fn get_state(&self, device_id: &str) -> Result<&DeviceState, String> {
         self.devices
             .get(device_id)
             .ok_or_else(|| format!("设备不存在: {device_id}"))
     }
 
-    /// 控制设备。
-    ///
-    /// 诚实化：真实家电控制需要已接入的协议端点（如 MQTT/HTTP 具体设备的 endpoint）。
-    /// 在当前没有真实设备协议适配器时，明确报错，绝不返回假 `ok`。
     pub fn control(
         &self,
         device_id: &str,
@@ -80,7 +63,6 @@ impl HomeSandbox {
         ))
     }
 
-    /// 批量控制多个设备（每项独立返回结果，不伪造 ok）。
     pub fn control_batch(
         &self,
         commands: &[(String, String, HashMap<String, Value>)],
@@ -101,13 +83,7 @@ impl HomeSandbox {
     }
 }
 
-// ─── RPC 入口 ─────────────────────────────────────────────────────────────
-
-pub fn invoke(
-    sandbox: &HomeSandbox,
-    method: &str,
-    params: &Value,
-) -> Result<Value, String> {
+pub fn invoke(sandbox: &HomeSandbox, method: &str, params: &Value) -> Result<Value, String> {
     match method {
         "list" => {
             let devices: Vec<Value> = sandbox
@@ -137,7 +113,10 @@ pub fn invoke(
                 ("name".into(), Value::Str(device.name.clone())),
                 ("type".into(), Value::Str(device.device_type.clone())),
                 ("online".into(), Value::Bool(device.online)),
-                ("state".into(), Value::Obj(device.state.clone().into_iter().collect())),
+                (
+                    "state".into(),
+                    Value::Obj(device.state.clone().into_iter().collect()),
+                ),
             ]))
         }
         "control" => {
@@ -164,9 +143,20 @@ pub fn invoke(
                             Value::Obj(ref m) => m,
                             _ => return None,
                         };
-                        let device_id = obj.iter().find(|(k, _)| k == "device_id")?.1.as_str()?.to_string();
-                        let action = obj.iter().find(|(k, _)| k == "action")?.1.as_str()?.to_string();
-                        let params_vec: Vec<(String, Value)> = obj.iter()
+                        let device_id = obj
+                            .iter()
+                            .find(|(k, _)| k == "device_id")?
+                            .1
+                            .as_str()?
+                            .to_string();
+                        let action = obj
+                            .iter()
+                            .find(|(k, _)| k == "action")?
+                            .1
+                            .as_str()?
+                            .to_string();
+                        let params_vec: Vec<(String, Value)> = obj
+                            .iter()
                             .find(|(k, _)| k == "params")
                             .map(|(_, v)| match v {
                                 Value::Obj(m) => m.clone(),
@@ -222,7 +212,6 @@ mod tests {
         });
         let mut params = HashMap::new();
         params.insert("on".into(), Value::Bool(false));
-        // 没有真实设备协议端点时必须如实报错，绝不返回假 ok。
         assert!(sb.control("light_01", "set", &params).is_err());
     }
 }

@@ -1,4 +1,2 @@
-# y30-host 全程静态链接 MSVC CRT，安装到无 VC++ 运行库的环境（如 Windows Sandbox）也能直接运行。
-# 若移除本节，release 产物将依赖 VCRUNTIME140.dll / MSVCP140.dll，目标机须预装 VC++ Redistributable。
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]

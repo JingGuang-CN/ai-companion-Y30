@@ -1,21 +1,9 @@
-//! 工具调用服务（Function Calling）：真实工具的浏览与执行。
-//!
-//! 设计原则（不再套壳）：
-//! - 工具的真实执行逻辑由宿主内置（文件、终端、时间等真实能力），
-//!   `invoke` **真实执行**并返回真实结果（文件内容、命令 stdout、退出码），
-//!   绝不返回假成功的壳。
-//! - 插件通过 `core.tools.list` 浏览可用工具、`core.tools.invoke` 真实调用。
-//! - 插件无法注入「自定义 Rust 逻辑函数」——宿主不接受外部可执行代码注入，
-//!   插件的专有逻辑走插件系统自身（python/js 等运行时），tools 只负责把宿主
-//!   能力暴露为可被 Agent 检索与调用的工具目录。
-
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::json::Value;
 use crate::shell::ShellSandbox;
 
-/// 工具参数 schema（面向人读与 Agent 生成参数）。
 #[derive(Debug, Clone)]
 pub struct ToolParamSchema {
     pub name: String,
@@ -25,10 +13,8 @@ pub struct ToolParamSchema {
     pub default: Option<Value>,
 }
 
-/// 工具处理函数：接收参数字典，返回真实结果。
 pub type ToolFn = fn(&Value) -> Result<Value, String>;
 
-/// 一个真实工具。
 #[derive(Debug, Clone)]
 pub struct ToolDef {
     pub name: String,
@@ -57,16 +43,16 @@ impl ToolDef {
     }
 }
 
-/// 工具调用沙箱（白名单控制 + 真实执行）。
 #[derive(Debug, Clone)]
 pub struct ToolSandbox {
     tools: HashMap<String, ToolDef>,
-    /// 允许调用的工具白名单（空 = 全部允许）。
     allowed_tools: Vec<String>,
 }
 
 impl Default for ToolSandbox {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ToolSandbox {
@@ -130,7 +116,6 @@ impl ToolSandbox {
             vec![str_param("text", "任意文本", true)],
             tool_echo,
         ));
-        // ── 对齐 K70 的自包含系统/文件工具 ──
         add(ToolDef::new(
             "fs.list_dir",
             "列出目录下的条目（文件/目录）。参数：path。",
@@ -172,18 +157,15 @@ impl ToolSandbox {
         ));
     }
 
-    /// 注册一个工具（供宿主内部装配；插件侧不开放自定义处理函数）。
     pub fn register(&mut self, def: ToolDef) {
         self.tools.insert(def.name.clone(), def);
     }
 
-    /// 允许调用指定工具（白名单）。
     pub fn allow_tool(mut self, name: impl Into<String>) -> Self {
         self.allowed_tools.push(name.into());
         self
     }
 
-    /// 列出所有可用工具（真实目录）。
     pub fn list_tools(&self) -> Vec<&ToolDef> {
         self.tools.values().collect()
     }
@@ -204,7 +186,6 @@ impl ToolSandbox {
         Ok(())
     }
 
-    /// 真实执行一个工具并返回真实结果。
     pub fn invoke(&mut self, name: &str, args: &Value) -> Result<Value, String> {
         self.check_allowed(name)?;
         let tool = self.get_tool(name)?.clone();
@@ -212,29 +193,48 @@ impl ToolSandbox {
     }
 }
 
-// ─── 内置真实工具实现 ─────────────────────────────────────────────────────
-
 fn tool_file_read_text(args: &Value) -> Result<Value, String> {
-    let path = args.get("path").and_then(|v| v.as_str()).ok_or("缺少 path 参数")?;
+    let path = args
+        .get("path")
+        .and_then(|v| v.as_str())
+        .ok_or("缺少 path 参数")?;
     let content = std::fs::read_to_string(path).map_err(|e| format!("读取文件失败: {e}"))?;
     Ok(Value::Obj(vec![("content".into(), Value::Str(content))]))
 }
 
 fn tool_file_write_text(args: &Value) -> Result<Value, String> {
-    let path = args.get("path").and_then(|v| v.as_str()).ok_or("缺少 path 参数")?;
-    let content = args.get("content").and_then(|v| v.as_str()).ok_or("缺少 content 参数")?;
+    let path = args
+        .get("path")
+        .and_then(|v| v.as_str())
+        .ok_or("缺少 path 参数")?;
+    let content = args
+        .get("content")
+        .and_then(|v| v.as_str())
+        .ok_or("缺少 content 参数")?;
     std::fs::write(path, content).map_err(|e| format!("写入文件失败: {e}"))?;
-    Ok(Value::Obj(vec![("status".into(), Value::Str("written".into()))]))
+    Ok(Value::Obj(vec![(
+        "status".into(),
+        Value::Str("written".into()),
+    )]))
 }
 
 fn tool_file_delete(args: &Value) -> Result<Value, String> {
-    let path = args.get("path").and_then(|v| v.as_str()).ok_or("缺少 path 参数")?;
+    let path = args
+        .get("path")
+        .and_then(|v| v.as_str())
+        .ok_or("缺少 path 参数")?;
     std::fs::remove_file(path).map_err(|e| format!("删除失败: {e}"))?;
-    Ok(Value::Obj(vec![("status".into(), Value::Str("deleted".into()))]))
+    Ok(Value::Obj(vec![(
+        "status".into(),
+        Value::Str("deleted".into()),
+    )]))
 }
 
 fn tool_shell_run(args: &Value) -> Result<Value, String> {
-    let command = args.get("command").and_then(|v| v.as_str()).ok_or("缺少 command 参数")?;
+    let command = args
+        .get("command")
+        .and_then(|v| v.as_str())
+        .ok_or("缺少 command 参数")?;
     let sb = ShellSandbox::new().with_timeout(15000);
     let result = sb.run("cmd", &["/C", command], Some(15000))?;
     Ok(Value::Obj(vec![
@@ -250,10 +250,12 @@ fn tool_time_now(_args: &Value) -> Result<Value, String> {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    // 用 PowerShell 取本地格式化时间（含原生时区偏移，如 2026-08-30 14:23:45 +08）。
-    // 失败则降级为 UTC ISO（纯 std 计算），保证任何情况下都返回可读日期时间。
     let local = match run_powershell("Get-Date -Format 'yyyy-MM-dd HH:mm:ss zz'", 8000) {
-        Ok(s) => s.trim().trim_matches(['\r', '\n', '[', ']']).trim().to_string(),
+        Ok(s) => s
+            .trim()
+            .trim_matches(['\r', '\n', '[', ']'])
+            .trim()
+            .to_string(),
         Err(_) => String::new(),
     };
     let mut fields = vec![
@@ -267,7 +269,6 @@ fn tool_time_now(_args: &Value) -> Result<Value, String> {
     Ok(Value::Obj(fields))
 }
 
-/// 从 Unix 秒数计算 UTC ISO 字符串（纯 std，无外部依赖）。
 fn format_utc_iso(secs: u64) -> String {
     let days = (secs / 86_400) as i64;
     let rem = secs % 86_400;
@@ -278,7 +279,6 @@ fn format_utc_iso(secs: u64) -> String {
     format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", y, mo, d, h, m, s)
 }
 
-/// 天数 → 公历 (year, month, day)，Howard Hinnant civil_from_days 标准算法。
 fn civil_from_days(mut z: i64) -> (i64, u32, u32) {
     z += 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
@@ -294,17 +294,18 @@ fn civil_from_days(mut z: i64) -> (i64, u32, u32) {
 }
 
 fn tool_echo(args: &Value) -> Result<Value, String> {
-    let text = args.get("text").cloned().unwrap_or(Value::Str(String::new()));
+    let text = args
+        .get("text")
+        .cloned()
+        .unwrap_or(Value::Str(String::new()));
     Ok(Value::Obj(vec![("echo".into(), text)]))
 }
 
-// ─── 对齐 K70：补齐自包含、真实可执行的系统/文件工具 ───────────────────────
-// （list_processes / kill_process / system_info / open 用 PowerShell 经本地
-//  ShellSandbox 执行真实系统操作，与模型 function calling 仅靠 name/args 对接，
-//  handler 不再依赖任何 chat 上下文，卸载即与 Agent 解耦，符合膜原则。）
-
 fn tool_fs_list_dir(args: &Value) -> Result<Value, String> {
-    let path = args.get("path").and_then(|v| v.as_str()).ok_or("缺少 path 参数")?;
+    let path = args
+        .get("path")
+        .and_then(|v| v.as_str())
+        .ok_or("缺少 path 参数")?;
     let mut items: Vec<String> = Vec::new();
     let rd = std::fs::read_dir(path).map_err(|e| format!("打开目录失败: {e}"))?;
     for entry in rd {
@@ -319,7 +320,12 @@ fn tool_fs_list_dir(args: &Value) -> Result<Value, String> {
 }
 
 fn tool_sys_list_processes(args: &Value) -> Result<Value, String> {
-    let filter = args.get("filter").and_then(|v| v.as_str()).unwrap_or("").trim().to_lowercase();
+    let filter = args
+        .get("filter")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
     let where_clause = if filter.is_empty() {
         String::new()
     } else {
@@ -335,7 +341,10 @@ fn tool_sys_list_processes(args: &Value) -> Result<Value, String> {
 
 fn tool_sys_kill_process(args: &Value) -> Result<Value, String> {
     let pid = args.get("pid").and_then(|v| v.as_u64());
-    let name = args.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
+    let name = args
+        .get("name")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
     let script = if let Some(pid) = pid {
         format!("Stop-Process -Id {pid} -Force -ErrorAction Stop; '已结束进程 PID: {pid}'")
     } else if let Some(name) = name {
@@ -354,8 +363,10 @@ fn tool_sys_system_info(_args: &Value) -> Result<Value, String> {
 }
 
 fn tool_fs_open(args: &Value) -> Result<Value, String> {
-    let path = args.get("path").and_then(|v| v.as_str()).ok_or("缺少 path 参数")?;
-    // 单引号包裹整条路径，规避 cmd 对中文路径的代码页解析问题。
+    let path = args
+        .get("path")
+        .and_then(|v| v.as_str())
+        .ok_or("缺少 path 参数")?;
     let escaped = path.replace('\'', "''");
     let script = format!("Start-Process -FilePath '{escaped}' -ErrorAction Stop");
     let out = run_powershell(&script, 20000)?;
@@ -367,10 +378,13 @@ fn tool_fs_open(args: &Value) -> Result<Value, String> {
     Ok(Value::Obj(vec![("result".into(), Value::Str(tail))]))
 }
 
-/// 用本地 ShellSandbox 执行 PowerShell 并取 stdout+stderr 文本（带超时）。
 fn run_powershell(script: &str, timeout_ms: u64) -> Result<String, String> {
     let sb = ShellSandbox::new().with_timeout(timeout_ms);
-    let r = sb.run("powershell", &["-NoProfile", "-NonInteractive", "-Command", script], Some(timeout_ms))?;
+    let r = sb.run(
+        "powershell",
+        &["-NoProfile", "-NonInteractive", "-Command", script],
+        Some(timeout_ms),
+    )?;
     let mut out = r.stdout;
     if !r.stderr.is_empty() {
         out.push_str("\n[stderr] ");
@@ -379,13 +393,7 @@ fn run_powershell(script: &str, timeout_ms: u64) -> Result<String, String> {
     Ok(out)
 }
 
-// ─── RPC 入口 ─────────────────────────────────────────────────────────────
-
-pub fn invoke(
-    sandbox: &mut ToolSandbox,
-    method: &str,
-    params: &Value,
-) -> Result<Value, String> {
+pub fn invoke(sandbox: &mut ToolSandbox, method: &str, params: &Value) -> Result<Value, String> {
     match method {
         "list" => {
             let tools: Vec<Value> = sandbox
@@ -425,7 +433,6 @@ pub fn invoke(
             sandbox.invoke(name, &args)
         }
         "register" => {
-            // 插件不能注入自定义处理函数；真实工具一律由宿主内置注册。
             Err("工具处理函数必须由宿主内置提供，插件不能动态注册自定义逻辑；请使用 core.tools.list / invoke 调用已有真实工具".to_string())
         }
         _ => Err(format!("未知工具操作: {method}")),
@@ -451,7 +458,10 @@ mod tests {
         let path = std::env::temp_dir().join("y30_tool_read_test.txt");
         std::fs::write(&path, "hello from tool").unwrap();
         let mut sb = ToolSandbox::new();
-        let args = Value::Obj(vec![("path".into(), Value::Str(path.to_string_lossy().into_owned()))]);
+        let args = Value::Obj(vec![(
+            "path".into(),
+            Value::Str(path.to_string_lossy().into_owned()),
+        )]);
         let out = sb.invoke("file.read_text", &args).unwrap();
         let content = out.get("content").and_then(|v| v.as_str()).unwrap_or("");
         assert_eq!(content, "hello from tool");

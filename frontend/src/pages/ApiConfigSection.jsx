@@ -1,19 +1,10 @@
-// Y30 宿主内建 · API 通道配置组件（设置页 section）。
 //
-// 目的：把 API 配置 UI 从 api-config 插件收进宿主内置前端，实现「API 对接 UI 内置化」。
-// 逻辑照搬 api-config/renderer.jsx（多上游降级 / 备用 Key 轮换 / 掩码 / 保存回读校验）。
 //
-// RPC 面：走宿主顶层 core.plugin.rpc，method 用 api-config 短名 config.get / config.set。
-// 宿主在 session.rs try_native_chat 已按 plugin_id=="api-config" 拦截这两方法并落到内置
-// ChatEngine.config_get/config_set 执行 —— 因此这里完全不依赖 api-config 插件存在，
-// 即使稳定后删除插件目录，本组件依旧读写同一份宿主内置配置。
 //
-// 与插件的差异：这是宿主 ES Module（Vite 打包），可用 import；非插件单文件协议。
 
 import React, { useState, useEffect, useRef } from "react";
 import { rpc } from "../core.js";
 
-// 经宿主顶层 core.plugin.rpc 调用；解包宿主信封，只认成功 response。
 async function cfgRpc(method, params = {}) {
   const res = await rpc("core.plugin.rpc", { plugin_id: "api-config", method, params });
   if (res && typeof res === "object") {
