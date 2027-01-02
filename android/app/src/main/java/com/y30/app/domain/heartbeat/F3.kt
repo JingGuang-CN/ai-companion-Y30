@@ -2,6 +2,8 @@ package com.y30.app.domain.heartbeat
 
 import android.content.Context
 import com.y30.app.data.BuiltinPrompts
+import com.y30.app.data.Y30Params
+import com.y30.app.net.ApiFormat
 import com.y30.app.net.ApiProtocol
 import com.y30.app.net.ApiConfig
 import com.y30.app.net.LlmUsage
@@ -47,10 +49,13 @@ object F3 {
                 return@withContext Verdict(null, null, "未配置 API，F3 跳过", ok = false)
             }
             val model = F3Prefs.model(app).ifBlank { s.model }
+            val outputLimit = if (s.apiFormat == ApiFormat.RESPONSES) {
+                Y30Params.int(app, Y30Params.AUX_RESPONSES_MAX_TOKENS)
+            } else 60
             val body = buildJsonObject {
                 put("model", model)
                 put("temperature", 0.0)
-                put("max_tokens", 60)
+                put("max_tokens", outputLimit)
                 put("thinking", buildJsonObject { put("type", "disabled") })
                 put("messages", buildJsonArray {
                     add(buildJsonObject {

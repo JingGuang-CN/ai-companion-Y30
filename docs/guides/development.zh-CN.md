@@ -66,7 +66,7 @@ gradle :app:assembleDebug :vmem:assembleDebug
 gradle -p android/protocol-tests test
 ```
 
-这个独立 JVM 测试工程直接编译生产代码中的协议与用量适配器，覆盖请求转换、图片、工具回填、流式完成及失败、旧协议兼容和用量统计，CI 也单独运行此任务。它不编译 Android 界面，也不验证设备行为。
+这个独立 JVM 测试工程直接编译生产代码中的协议与用量适配器，覆盖请求转换、图片、工具回填、流式完成及失败、旧协议兼容和用量统计。它还将生产 F3、模型门、轻量调用与参数代码和仅供 JVM 使用的边界替身一起编译，通过本地 HTTP 服务验证辅助预算配置与未完成响应处理。替身代替 Android 存储及无关服务，不验证 Android 持久化或界面行为。CI 单独运行此任务。
 
 ## 旧版 Rust/Tauri 桌面端
 

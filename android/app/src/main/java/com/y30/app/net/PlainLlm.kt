@@ -2,6 +2,7 @@ package com.y30.app.net
 
 import android.content.Context
 import android.util.Log
+import com.y30.app.data.Y30Params
 import com.y30.app.ui.components.DebugLevel
 import com.y30.app.ui.components.DebugLogger
 import kotlinx.coroutines.Dispatchers
@@ -37,10 +38,14 @@ object PlainLlm {
             return@withContext null
         }
         val model = if (usage.isBlank()) s.model else AuxModelConfig.resolve(app, usage, s.model)
+        // Responses counts reasoning in its output limit; small Chat budgets cannot be reused.
+        val outputLimit = if (s.apiFormat == ApiFormat.RESPONSES) {
+            Y30Params.int(app, Y30Params.AUX_RESPONSES_MAX_TOKENS)
+        } else maxTokens
         val body = buildJsonObject {
             put("model", model)
             put("temperature", temperature)
-            put("max_tokens", maxTokens)
+            put("max_tokens", outputLimit)
             put("thinking", buildJsonObject { put("type", "disabled") })
             put("messages", buildJsonArray {
                 messages.forEach { m ->

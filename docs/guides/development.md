@@ -64,7 +64,7 @@ The pure Kotlin API protocol tests can also run without an Android SDK, model as
 gradle -p android/protocol-tests test
 ```
 
-This standalone JVM test build compiles the production protocol and usage adapters directly. It covers request conversion, image parts, tool results, stream completion/failures, legacy compatibility, and usage counters. CI runs this task separately. It does not compile the Android UI or verify device behavior.
+This standalone JVM test build compiles the production protocol and usage adapters directly. It covers request conversion, image parts, tool results, stream completion/failures, legacy compatibility, and usage counters. It also compiles the production F3, GATE, lightweight caller, and parameter code against JVM-only boundary fixtures, exercising configurable auxiliary budgets and incomplete-result handling through a loopback HTTP server. These fixtures replace Android storage and unrelated services; they do not verify Android persistence or UI behavior. CI runs this task separately.
 
 ## Legacy Rust/Tauri desktop
 

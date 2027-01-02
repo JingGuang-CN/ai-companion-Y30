@@ -26,6 +26,8 @@ Main chat, inline images, phone calls, heartbeat judgments, memory extraction, c
 
 Responses uses the service's default sampling and reasoning settings. Android's temperature and DeepSeek thinking controls apply to Chat Completions. The configured output limit still applies to Responses, including reasoning tokens where the provider counts them. Increase it if the service reports an incomplete response due to `max_output_tokens`.
 
+For F3 and lightweight auxiliary calls, open **设置 → 参数调整 → 辅助调用 → Responses 辅助调用输出上限**. This separate Responses budget defaults to 4096 tokens, accepts 16–32000, and includes reasoning as well as final text. It covers F3, GATE judgment/message generation, memory, character judgments, speech text selection, and script questions. The main chat output limit does not change it. If `max_output_tokens` is exhausted, increase this auxiliary budget; larger limits can increase latency and cost. An incomplete F3 result is skipped, and an incomplete GATE result conservatively denies sending. Neither retries automatically. Chat Completions retains each caller's existing limit, including 60 tokens for F3 and 80 for GATE judgment.
+
 ## Troubleshooting
 
 - A 404 or HTML response usually requires checking the provider's API URL and selected format.

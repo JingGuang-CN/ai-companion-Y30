@@ -23,11 +23,20 @@ kotlin {
         }
         test {
             kotlin.srcDir("../app/src/test/java")
+            // JVM-only boundaries replace Android storage, UI logging, and unrelated domain services.
+            kotlin.srcDir("src/fixtures/kotlin")
+            kotlin.srcDir("../app/src/main/java")
+            kotlin.include(
+                "**/PlainLlm.kt", "**/AuxModelConfig.kt", "**/Y30Params.kt",
+                "**/F3.kt", "**/F3Prefs.kt", "**/ProactiveGate.kt",
+                "**/*Test.kt", "**/*Fixture.kt"
+            )
         }
     }
 }
 
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.4")
     testImplementation("junit:junit:4.13.2")
 }
