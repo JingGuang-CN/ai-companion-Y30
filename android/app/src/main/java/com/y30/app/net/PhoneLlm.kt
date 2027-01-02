@@ -38,7 +38,9 @@ object PhoneLlm {
         context: Context,
         history: List<LlmChatMessage>,
         onDelta: (String) -> Unit,
-        control: GenerationHandle? = null
+        control: GenerationHandle? = null,
+        /** 归属对话 id：Token 仪表盘按对话分账用。 */
+        cid: String = ""
     ): Result = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val s = ApiConfig.load(app)
@@ -61,6 +63,9 @@ object PhoneLlm {
                 put("content", it.content)
             }) } })
             put("stream", true)
+            if (Y30Params.bool(app, Y30Params.STREAM_USAGE)) {
+                put("stream_options", buildJsonObject { put("include_usage", true) })
+            }
             if (noThinking) put("thinking", buildJsonObject { put("type", "disabled") })
         }
         DebugLogger.log(
@@ -88,6 +93,8 @@ object PhoneLlm {
         var firstDeltaMs = -1
         val sb = StringBuilder()
         var chunks = 0
+        // usage 附在最后一个 chunk（无 choices）；拿到就记账，中断/挂断时通常没有
+        var usage: LlmUsage? = null
         try {
             if (control?.isCancelled == true) return@withContext Result(false, "", stopped = true)
             conn.outputStream.use {
@@ -114,12 +121,13 @@ object PhoneLlm {
                     val payload = t.removePrefix("data:").trim()
                     if (payload == "[DONE]") break
                     chunks++
-                    val d = try {
-                        Json.parseToJsonElement(payload).jsonObject["choices"]
-                            ?.jsonArray?.firstOrNull()?.jsonObject
+                    val root = try {
+                        Json.parseToJsonElement(payload).jsonObject
                     } catch (_: Exception) {
                         null
                     } ?: continue
+                    runCatching { LlmUsage.from(root)?.let { usage = it } }
+                    val d = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: continue
                     val piece = d["delta"]?.jsonObject ?: d["message"]?.jsonObject
                     val delta = piece?.get("content")?.jsonPrimitive?.contentOrNull ?: continue
                     if (delta.isEmpty()) continue
@@ -132,6 +140,7 @@ object PhoneLlm {
                 return@withContext Result(false, "", "服务端没有返回流式（SSE）数据，电话需要流式支持")
             }
             val secs = ((System.currentTimeMillis() - started) / 1000).toInt()
+            usage?.let { runCatching { UsageStats.record(app, "PHONE", cid, it) } }
             Result(true, sb.toString(), chunks = chunks, waitedSec = secs, firstDeltaMs = firstDeltaMs)
         } catch (e: SocketTimeoutException) {
             if (control?.isCancelled == true) Result(false, sb.toString(), stopped = true)

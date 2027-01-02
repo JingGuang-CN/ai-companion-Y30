@@ -5,6 +5,7 @@ import com.y30.app.data.BuiltinPrompts
 import com.y30.app.data.ConversationPrefs
 import com.y30.app.data.ImageRef
 import com.y30.app.data.ImageRefs
+import com.y30.app.data.ImageWindow
 import com.y30.app.data.Message
 import com.y30.app.data.ScriptEntity
 import com.y30.app.data.ScriptLogEntity
@@ -69,6 +70,7 @@ class ToolRunner(private val context: Context) {
         const val SEARCH_NOTIFICATIONS = "search_notifications"
         const val LIST_IMAGES = "list_images"
         const val INSPECT_IMAGE = "inspect_image"
+        const val VIEW_IMAGE = "view_image"
 
         @Volatile private var suChecked = false
         @Volatile private var hasSu = false
@@ -392,7 +394,31 @@ class ToolRunner(private val context: Context) {
         )
     )
 
-    val tools: List<Y30Tool> get() = tools0
+    val tools: List<Y30Tool> get() {
+        return if (com.y30.app.net.ApiConfig.load(context).mainMultimodal()) {
+            tools0.filter { it.name != INSPECT_IMAGE } + listOf(viewImageTool())
+        } else {
+            tools0
+        }
+    }
+
+    private fun viewImageTool() = Y30Tool(
+        name = VIEW_IMAGE,
+        displayName = "调取图片",
+        description = "调取一张已撤出上下文的用户发过的图片原图重看。图片索引里有编号与画面概括；" +
+            "需要看原图细节（文字、颜色、布局）时按编号调用。调取后图片重新活跃 3 轮，" +
+            "期间可直接看图作答，无需反复调用。",
+        params = listOf("no" to "图片编号（整数，来自图片索引，如 7）")
+    )
+
+    suspend fun imagePathByNo(no: Int): String? {
+        if (no <= 0) return null
+        val cid = ConversationPrefs.currentId(context)
+        val ref = messageDao().getByConversation(cid)
+            .flatMap { it.refs() }.firstOrNull { it.no == no }
+            ?: return null
+        return ref.path.takeIf { java.io.File(it).exists() }
+    }
 
     fun buildSystemMessage(): String {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
@@ -403,7 +429,7 @@ class ToolRunner(private val context: Context) {
 
     fun functionSchemas(): List<kotlinx.serialization.json.JsonObject> = tools.map { it.functionSchema() }
 
-    suspend fun execute(toolName: String, argumentsJson: String): String {
+    suspend fun execute(toolName: String, argumentsJson: String, cid: String = ""): String {
         val tool = tools.find { it.name == toolName }
         val input = argumentsJson.take(maxOut())
         if (!ProfileOverrides.permAllowed(context, toolName)) {
@@ -462,6 +488,7 @@ class ToolRunner(private val context: Context) {
                 STOP_ALL_SCRIPTS -> { ScriptRuntime.stopAll(); "已停用全部常驻脚本，唤醒锁已释放。" }
                 LIST_IMAGES -> listImages(argumentsJson)
                 INSPECT_IMAGE -> inspectImage(argumentsJson)
+                VIEW_IMAGE -> viewImage(argumentsJson, cid)
                 else -> "（未知工具：$toolName）"
             }
             runCatching {
@@ -471,11 +498,25 @@ class ToolRunner(private val context: Context) {
         }
     }
 
+    //
+    //
     private fun messageDao() = Y30Database.get(context).messageDao()
 
-    private suspend fun imageGroups(): List<Pair<Message, List<ImageRef>>> {
-        val cid = ConversationPrefs.currentId(context)
-        return messageDao().getByConversation(cid).mapNotNull { m ->
+    private suspend fun viewImage(json: String, cid: String): String {
+        val no = arg(json, "no").trim().toIntOrNull()
+            ?: return "（缺少图片编号：先从图片索引里认出编号再调用，不要猜）"
+        val ref = imageGroups(cid).flatMap { it.second }.firstOrNull { it.no == no }
+            ?: return "#$no：没有这个编号的图片（可用 list_images 查全部编号）"
+        if (!java.io.File(ref.path).exists()) return "#$no：原图文件已不存在，无法调取"
+        val cid2 = cid.ifBlank { ConversationPrefs.currentId(context) }
+        val userCount = messageDao().getByConversation(cid2).count { it.isUser }
+        ImageWindow.markRecalled(context, cid2, no, userCount)
+        return "图 #$no 原图已附在随后的消息里，可直接看图作答；本轮起重新活跃 ${ImageWindow.ACTIVE_ROUNDS} 轮。"
+    }
+
+    private suspend fun imageGroups(cid: String = ""): List<Pair<Message, List<ImageRef>>> {
+        val cid2 = cid.ifBlank { ConversationPrefs.currentId(context) }
+        return messageDao().getByConversation(cid2).mapNotNull { m ->
             val refs = m.refs()
             if (refs.isEmpty()) null else m to refs
         }

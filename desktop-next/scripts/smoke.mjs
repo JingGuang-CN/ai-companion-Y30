@@ -13,15 +13,23 @@ import { fileURLToPath } from 'node:url'
 import { createHost } from '../runtime/host.mjs'
 import { decayT, lexicalOverlap, lexicalTokens, MemoryType } from '../plugins/vector-memory/engine.mjs'
 import { analyzeAudio, parseWav, pcmToWav } from '../plugins/tts/audio.mjs'
+import { runMemorySmoke } from './memory-smoke.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 fs.mkdirSync(path.join(root, '.tmp'), { recursive: true })
 const dataDir = fs.mkdtempSync(path.join(root, '.tmp', 'host-smoke-'))
 
 let failed = 0
+let passed = 0
+let skipped = 0
+const skip = (label) => {
+  skipped++
+  console.log('SKIP  ' + label)
+}
 const check = (label, cond, extra = '') => {
   console.log(`${cond ? 'PASS' : 'FAIL'}  ${label}${extra ? '  -> ' + extra : ''}`)
   if (!cond) failed++
+  else passed++
 }
 const byId = (s) => Object.fromEntries(s.plugins.map((p) => [p.id, p]))
 const uiStates = []
@@ -69,6 +77,10 @@ const readWorkerLog = () => {
     return []
   }
 }
+
+const engineTestDir = path.join(dataDir, 'engine-contracts')
+fs.mkdirSync(engineTestDir, { recursive: true })
+await runMemorySmoke({ directory: engineTestDir, check })
 
 let host = await openHost(dataDir)
 const ap = (method, args) => host.appearanceInvoke(method, args)
@@ -209,60 +221,72 @@ check('memory 服务已提供（recallForTurn / ingestReply）', !!memSvc && typ
 let mst = host.status().memory
 check('记忆视图：启用 + 初始 0 条', !!mst && mst.enabled === true && mst.stats.total === 0, JSON.stringify(mst && mst.stats))
 const warmed = await memSvc.warmup()
-check('本地 bge-small-zh 嵌入模型就绪', warmed === true && host.status().memory.ready === true)
-const in1 = await host.memoryInvoke('write', [{ content: '用户有低血压，常居上海', type: 0, importance: 0.85 }])
-const in2 = await host.memoryInvoke('write', [{ content: '用户喜欢喝美式咖啡', type: 1, importance: 0.7 }])
-const in3 = await host.memoryInvoke('write', [{ content: '用户最近在练音游 Phigros', type: 2, importance: 0.45 }])
-const id1 = in1.result?.id, id2 = in2.result?.id, id3 = in3.result?.id
-check('写入三条记忆（真实 embedding）成功', id1 > 0 && id2 > 0 && id3 > 0, `${id1},${id2},${id3}`)
-check('记忆计数 3 条且均为活跃', host.status().memory.stats.total === 3 && host.status().memory.stats.active === 3, JSON.stringify(host.status().memory.stats))
-const hitRes = await host.memoryInvoke('search', ['我是不是低血压啊', 5])
-const hit = hitRes.result?.[0]
-check('检索命中低血压记忆（Sim ≥ 0.55，带 sim/score）', !!hit && hit.content.includes('低血压') && hit.sim >= 0.55 && typeof hit.score === 'number', hit ? `${hit.content} sim=${hit.sim.toFixed(3)} score=${hit.score.toFixed(3)}` : 'none')
-check('不相关查询不误召回（天气）', (await host.memoryInvoke('search', ['今天天气怎么样', 5])).result.length === 0)
-const beforeHit = host.ctx.get('memory').listAll().find((x) => x.id === id1)
-await host.chatSend('我低血压怎么办')
-await new Promise((r) => setTimeout(r, 200))
-const afterHit = host.ctx.get('memory').listAll().find((x) => x.id === id1)
-check('对话命中：确认命中（hitCount+1、imp+0.02）', afterHit.hitCount === beforeHit.hitCount + 1 && Math.abs(afterHit.imp - (0.85 + 0.02)) < 1e-4, `hit=${afterHit.hitCount} imp=${afterHit.imp.toFixed(3)}`)
-await host.chatSend('今天天气真不错')
-await new Promise((r) => setTimeout(r, 200))
-check('无关对话不再涨命中', host.ctx.get('memory').listAll().find((x) => x.id === id1).hitCount === afterHit.hitCount)
-const cleaned = memSvc.ingestReply('好呀，%W^用户喜欢猫^W% 记住了')
-check('意图刻录锚点被摘除，只留干净正文', !cleaned.includes('%W^') && cleaned.includes('好呀') && cleaned.includes('记住了'), JSON.stringify(cleaned))
-await new Promise((r) => setTimeout(r, 400))
-const anchorMem = host.ctx.get('memory').listAll().find((x) => x.content === '用户喜欢猫')
-check('锚点异步写入为「偏好 w=0.7 来源对话」', !!anchorMem && anchorMem.type === 1 && Math.abs(anchorMem.imp - 0.7) < 1e-4 && anchorMem.source === 0 && host.status().memory.stats.total === 4, anchorMem ? `#${anchorMem.id} type=${anchorMem.type} imp=${anchorMem.imp}` : 'none')
-const stOff = (await host.memoryInvoke('updateSettings', [{ enabled: false }])).result
-check('停用记忆：视图 enabled=false', stOff.enabled === false)
-check('停用后检索返回空', (await host.memoryInvoke('search', ['我是不是低血压啊', 5])).result.length === 0)
-await host.chatSend('我低血压怎么办')
-await new Promise((r) => setTimeout(r, 200))
-check('停用后对话不再确认命中', host.ctx.get('memory').listAll().find((x) => x.id === id1).hitCount === afterHit.hitCount)
-await host.memoryInvoke('updateSettings', [{ enabled: true }])
-await host.memoryInvoke('setImportance', [id2, 0.33])
-check('手动改权重生效', Math.abs(host.ctx.get('memory').listAll().find((x) => x.id === id2).imp - 0.33) < 1e-4)
-const mt = await host.memoryInvoke('maintain', [])
-check('立即维护返回 {decayed,recycled,total}', typeof mt.result?.decayed === 'number' && typeof mt.result?.recycled === 'number' && mt.result.total === 4)
-await host.memoryInvoke('delete', [id3])
-check('删除记忆后剩 3 条', host.status().memory.stats.total === 3)
+const modelPresent = !!mst.modelDir
+if (modelPresent) check('本地 bge-small-zh 嵌入模型就绪', warmed === true && host.status().memory.ready === true)
+else check('缺少模型时预热返回 false，并明确报告未就绪及错误', warmed === false && host.status().memory.ready === false && !!host.status().memory.error)
+if (warmed) {
+  const in1 = await host.memoryInvoke('write', [{ content: '用户有低血压，常居上海', type: 0, importance: 0.85 }])
+  const in2 = await host.memoryInvoke('write', [{ content: '用户喜欢喝美式咖啡', type: 1, importance: 0.7 }])
+  const in3 = await host.memoryInvoke('write', [{ content: '用户最近在练音游 Phigros', type: 2, importance: 0.45 }])
+  const id1 = in1.result?.id, id2 = in2.result?.id, id3 = in3.result?.id
+  check('写入三条记忆（真实 embedding）成功', id1 > 0 && id2 > 0 && id3 > 0, `${id1},${id2},${id3}`)
+  check('记忆计数 3 条且均为活跃', host.status().memory.stats.total === 3 && host.status().memory.stats.active === 3, JSON.stringify(host.status().memory.stats))
+  const hitRes = await host.memoryInvoke('search', ['我是不是低血压啊', 5])
+  const hit = hitRes.result?.[0]
+  check('检索命中低血压记忆（Sim ≥ 0.55，带 sim/score）', !!hit && hit.content.includes('低血压') && hit.sim >= 0.55 && typeof hit.score === 'number', hit ? `${hit.content} sim=${hit.sim.toFixed(3)} score=${hit.score.toFixed(3)}` : 'none')
+  check('不相关查询不误召回（天气）', (await host.memoryInvoke('search', ['今天天气怎么样', 5])).result.length === 0)
+  const beforeHit = host.ctx.get('memory').listAll().find((x) => x.id === id1)
+  await host.chatSend('我低血压怎么办')
+  await new Promise((r) => setTimeout(r, 200))
+  const afterHit = host.ctx.get('memory').listAll().find((x) => x.id === id1)
+  check('对话命中：确认命中（hitCount+1、imp+0.02）', afterHit.hitCount === beforeHit.hitCount + 1 && Math.abs(afterHit.imp - (0.85 + 0.02)) < 1e-4, `hit=${afterHit.hitCount} imp=${afterHit.imp.toFixed(3)}`)
+  await host.chatSend('今天天气真不错')
+  await new Promise((r) => setTimeout(r, 200))
+  check('无关对话不再涨命中', host.ctx.get('memory').listAll().find((x) => x.id === id1).hitCount === afterHit.hitCount)
+  const cleaned = memSvc.ingestReply('好呀，%W^用户喜欢猫^W% 记住了')
+  check('意图刻录锚点被摘除，只留干净正文', !cleaned.includes('%W^') && cleaned.includes('好呀') && cleaned.includes('记住了'), JSON.stringify(cleaned))
+  await new Promise((r) => setTimeout(r, 400))
+  const anchorMem = host.ctx.get('memory').listAll().find((x) => x.content === '用户喜欢猫')
+  check('锚点异步写入为「偏好 w=0.7 来源对话」', !!anchorMem && anchorMem.type === 1 && Math.abs(anchorMem.imp - 0.7) < 1e-4 && anchorMem.source === 0 && host.status().memory.stats.total === 4, anchorMem ? `#${anchorMem.id} type=${anchorMem.type} imp=${anchorMem.imp}` : 'none')
+  const stOff = (await host.memoryInvoke('updateSettings', [{ enabled: false }])).result
+  check('停用记忆：视图 enabled=false', stOff.enabled === false)
+  check('停用后检索返回空', (await host.memoryInvoke('search', ['我是不是低血压啊', 5])).result.length === 0)
+  await host.chatSend('我低血压怎么办')
+  await new Promise((r) => setTimeout(r, 200))
+  check('停用后对话不再确认命中', host.ctx.get('memory').listAll().find((x) => x.id === id1).hitCount === afterHit.hitCount)
+  await host.memoryInvoke('updateSettings', [{ enabled: true }])
+  await host.memoryInvoke('setImportance', [id2, 0.33])
+  check('手动改权重生效', Math.abs(host.ctx.get('memory').listAll().find((x) => x.id === id2).imp - 0.33) < 1e-4)
+  const mt = await host.memoryInvoke('maintain', [])
+  check('立即维护返回 {decayed,recycled,total}', typeof mt.result?.decayed === 'number' && typeof mt.result?.recycled === 'number' && mt.result.total === 4)
+  await host.memoryInvoke('delete', [id3])
+  check('删除记忆后剩 3 条', host.status().memory.stats.total === 3)
+  await host.memoryInvoke('clearAll', [])
+  check('清空全部记忆', host.status().memory.stats.total === 0)
+
+  // 管理检索 probe：记忆页不设 0.55 阈值，短词也能看到 Top 候选；对话注入仍走严格 search
+  await host.memoryInvoke('write', [{ content: '用户是一名学生', type: 0, importance: 0.7 }])
+  check('严格检索（对话口径）：查询「职业」低于 0.55 仍返回空', (await host.memoryInvoke('search', ['职业', 5])).result.length === 0)
+  const probed = await host.memoryInvoke('probe', ['职业', 5])
+  const probedStu = probed.result.find((h) => h.content.includes('学生'))
+  check('管理检索 probe：「职业」不再空，学生进入候选且标注不可注入', probed.result.length >= 1 && !!probedStu && probedStu.injectable === false && probedStu.sim < 0.55, probed.result.map((h) => `${h.content.slice(0, 6)}:${h.sim.toFixed(2)}${h.injectable ? '✓' : ''}`).join(' | '))
+  const probedWord = await host.memoryInvoke('probe', ['学生', 5])
+  const topWord = probedWord.result[0]
+  check('管理检索 probe：「学生」字面+语义命中置顶，Sim≥0.55 且标可注入', !!topWord && topWord.content.includes('学生') && topWord.sim >= 0.55 && topWord.injectable === true && topWord.literal === true, topWord ? `${topWord.content} sim=${topWord.sim.toFixed(3)} injectable=${topWord.injectable} literal=${topWord.literal}` : 'none')
+  await host.memoryInvoke('clearAll', [])
+  check('清理 probe 测试数据后恢复 0 条', host.status().memory.stats.total === 0)
+
+} else {
+  skip('真实 embedding 的记忆集成场景：' + (modelPresent ? '模型加载失败（就绪检查已记为失败）' : '未提供本地 model.onnx / tokenizer.json'))
+  const unavailableWrite = await host.memoryInvoke('write', [{ content: '缺少模型时不应写入', type: 0 }])
+  check('模型不可用时写入明确失败，不留下空向量记忆', unavailableWrite.result?.ok === false && unavailableWrite.result?.id === -1 && host.status().memory.stats.total === 0)
+  check('模型不可用时检索与管理检索均返回空集合', (await host.memoryInvoke('search', ['低血压', 5])).result.length === 0 && (await host.memoryInvoke('probe', ['低血压', 5])).result.length === 0)
+  check('模型不可用不阻断离线对话', /离线演示/.test((await host.chatSend('你好')).content))
+}
+
 check('decayT：事实半衰期 180 天 → 0.5', Math.abs(decayT(MemoryType.FACT, 180 * 86400 * 1000) - 0.5) < 1e-6)
 check('decayT：事件半衰期 1 小时 → 0.5', Math.abs(decayT(MemoryType.EVENT, 3600 * 1000) - 0.5) < 1e-6)
 check('词面重合：Phigros 整词命中', lexicalOverlap(lexicalTokens('phigros 音游'), '用户最近在练音游 Phigros') > 0)
-await host.memoryInvoke('clearAll', [])
-check('清空全部记忆', host.status().memory.stats.total === 0)
-
-// 管理检索 probe：记忆页不设 0.55 阈值，短词也能看到 Top 候选；对话注入仍走严格 search
-await host.memoryInvoke('write', [{ content: '用户是一名学生', type: 0, importance: 0.7 }])
-check('严格检索（对话口径）：查询「职业」低于 0.55 仍返回空', (await host.memoryInvoke('search', ['职业', 5])).result.length === 0)
-const probed = await host.memoryInvoke('probe', ['职业', 5])
-const probedStu = probed.result.find((h) => h.content.includes('学生'))
-check('管理检索 probe：「职业」不再空，学生进入候选且标注不可注入', probed.result.length >= 1 && !!probedStu && probedStu.injectable === false && probedStu.sim < 0.55, probed.result.map((h) => `${h.content.slice(0, 6)}:${h.sim.toFixed(2)}${h.injectable ? '✓' : ''}`).join(' | '))
-const probedWord = await host.memoryInvoke('probe', ['学生', 5])
-const topWord = probedWord.result[0]
-check('管理检索 probe：「学生」字面+语义命中置顶，Sim≥0.55 且标可注入', !!topWord && topWord.content.includes('学生') && topWord.sim >= 0.55 && topWord.injectable === true && topWord.literal === true, topWord ? `${topWord.content} sim=${topWord.sim.toFixed(3)} injectable=${topWord.injectable} literal=${topWord.literal}` : 'none')
-await host.memoryInvoke('clearAll', [])
-check('清理 probe 测试数据后恢复 0 条', host.status().memory.stats.total === 0)
 
 // 10) 提示词中心（prompts）：内置可自定义 + 插件自带只读汇总
 let pst = host.status().prompts
@@ -282,18 +306,22 @@ check('未知提示词与未知操作被拒绝', (await rejects(() => host.promp
 const rendered = host.ctx.get('prompts').render('memory.inject', { memories: '- A', user_text: '问题Q' })
 check('render 替换模板变量', rendered.includes('- A') && rendered.includes('问题Q') && !rendered.includes('{{'))
 
-// 自定义 memory.inject 真正接到对话注入链路：置空 → 命中但不注入不确认；改回 → 确认恢复
-await host.memoryInvoke('write', [{ content: '用户有低血压，常居上海', type: 0, importance: 0.85 }])
-const idNew = host.ctx.get('memory').listAll()[0].id
-await host.promptsInvoke('set', ['memory.inject', ''])
-await host.chatSend('我低血压怎么办')
-await new Promise((r) => setTimeout(r, 220))
-check('memory.inject 置空后：命中但不注入、不确认（hitCount 仍 0）', host.ctx.get('memory').listAll().find((x) => x.id === idNew).hitCount === 0)
-await host.promptsInvoke('set', ['memory.inject', '【自定义记忆模板】{{memories}}｜{{user_text}}'])
-await host.chatSend('我低血压怎么办')
-await new Promise((r) => setTimeout(r, 220))
-check('恢复自定义模板后：命中重新确认（hitCount=1）', host.ctx.get('memory').listAll().find((x) => x.id === idNew).hitCount === 1)
-await host.promptsInvoke('reset', ['memory.inject'])
+if (warmed) {
+  // 自定义 memory.inject 真正接到对话注入链路：置空 → 命中但不注入不确认；改回 → 确认恢复
+  await host.memoryInvoke('write', [{ content: '用户有低血压，常居上海', type: 0, importance: 0.85 }])
+  const idNew = host.ctx.get('memory').listAll()[0].id
+  await host.promptsInvoke('set', ['memory.inject', ''])
+  await host.chatSend('我低血压怎么办')
+  await new Promise((r) => setTimeout(r, 220))
+  check('memory.inject 置空后：命中但不注入、不确认（hitCount 仍 0）', host.ctx.get('memory').listAll().find((x) => x.id === idNew).hitCount === 0)
+  await host.promptsInvoke('set', ['memory.inject', '【自定义记忆模板】{{memories}}｜{{user_text}}'])
+  await host.chatSend('我低血压怎么办')
+  await new Promise((r) => setTimeout(r, 220))
+  check('恢复自定义模板后：命中重新确认（hitCount=1）', host.ctx.get('memory').listAll().find((x) => x.id === idNew).hitCount === 1)
+  await host.promptsInvoke('reset', ['memory.inject'])
+} else {
+  skip('memory.inject 的真实向量命中集成场景：未就绪的嵌入模型；模板渲染与持久化仍正常校验')
+}
 await host.promptsInvoke('reset', ['agent.system'])
 check('reset 后恢复默认、已自定义归零', (await host.promptsInvoke('get', ['agent.system'])).result === shaBefore && host.status().prompts.customized === 0)
 
@@ -606,6 +634,6 @@ await host.dispose()
 check('全部卸载后无残留运行态', host.status().plugins.every((x) => x.state === 4))
 check('onUiState 曾多次推送状态给渲染层', uiStates.length > 0, String(uiStates.length))
 
-console.log(failed ? `\n${failed} 项失败` : '\n全部通过')
+console.log((failed ? '\n' + failed + ' 项失败' : '\n全部通过') + '（通过 ' + passed + ' 项；跳过 ' + skipped + ' 个真实模型场景）')
 // 不用 process.exit：本机沙箱里硬退出偶尔卡在原生资源 teardown；设置 exitCode 后让事件循环自己收尾
 process.exitCode = failed ? 1 : 0

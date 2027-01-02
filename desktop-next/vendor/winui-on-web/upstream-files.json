@@ -1,0 +1,1514 @@
+{
+  "archiveSha256": "1334710a271230bbf8cd76309d76e33ee739f7c4793f6f19e99f9e2661b3bc0b",
+  "version": "2026.1216.4-motion.1",
+  "files": {
+    "docs/copy-feedback-animation.md": {
+      "text": true,
+      "sha256": "87bd13b9d26a9fc9743368dc59ce4f9e688191e8c5a6543e510b1378155bd491"
+    },
+    "docs/icon-font.md": {
+      "text": true,
+      "sha256": "0b298ec51723f2673dedcb53f48a116b9f2e052ac7a6f82774069bf056797ea7"
+    },
+    "docs/MicaForUWP.LICENSE.txt": {
+      "text": true,
+      "sha256": "60052ec05acfcfeb02c39e72e765951b62c1279930ca2395266c4a67c6b617ff"
+    },
+    "docs/multiple-window-host-adapter.md": {
+      "text": true,
+      "sha256": "2a6acf503e189d09f8dd87aff85ecb2995976c8674ab1859d9428f93fba3b1a6"
+    },
+    "docs/public-api.md": {
+      "text": true,
+      "sha256": "8685ec4fcd2bc990968798ae3392726cfc0208f9cad49557374666bc9b27f48f"
+    },
+    "docs/system-accent-color-host-adapter.md": {
+      "text": true,
+      "sha256": "20c0d7532f8df5369ce739192e0c0e29cfe0352975a3393df4c0e0fee2e8d44d"
+    },
+    "docs/system-backdrop-host-adapter.md": {
+      "text": true,
+      "sha256": "14c7c24963afcbfd48eed87f6b28b0b2b5a71856d73d8c5767133ae9522156ec"
+    },
+    "docs/tabview-host-adapter.md": {
+      "text": true,
+      "sha256": "795f3863a10cce7a960441c7bb5135bc4e5df51273786eac0ed44639ec9ca90f"
+    },
+    "docs/title-bar-host-adapter.md": {
+      "text": true,
+      "sha256": "0ed9f64288e0efae5c0e3c5e6d86482273dce239b177e92088aac45efb1dab43"
+    },
+    "docs/typography.md": {
+      "text": true,
+      "sha256": "4a766447b553f9fc4b722e8c9974d043177c2a0e465e43dbd08b31e83a7dd916"
+    },
+    "docs/winui-theme-brushes.md": {
+      "text": true,
+      "sha256": "9324086483cbece9cacc150bcbba1588e28f69a4bc7c47bd7bf20375151c2c2e"
+    },
+    "docs/WinUI.LICENSE.txt": {
+      "text": true,
+      "sha256": "27ebda9d51f0a56b7e281ccd8230a27236dcb51c05f64b07869ecf6e965d68b0"
+    },
+    "docs/wrap-panel.md": {
+      "text": true,
+      "sha256": "8ec01a1a85da638e7379bdc26f48f04e9693e896d9afc6025bf351adbe0c9efc"
+    },
+    "LICENSE": {
+      "text": true,
+      "sha256": "0325c0cb6b5e22da42f832ea5ceef88b80af7ce25d00403612f384d316465a69"
+    },
+    "README.en.md": {
+      "text": true,
+      "sha256": "1031bcb7c9dc23c599c449ba64e134a53e359e368f74f6ee4af883c4753a2c56"
+    },
+    "README.md": {
+      "text": true,
+      "sha256": "7f6bf4aef06ed26347fca28c3eb70691518bc937da4b44ddb4cec423d893b48a"
+    },
+    "src/api.ts": {
+      "text": true,
+      "sha256": "ff9bf468d90e51c99377278ea8b9ca666440d8f8ca65faf18deff30704264252"
+    },
+    "src/assets/FluentSystem/catalog.json": {
+      "text": true,
+      "sha256": "e5f3a4c517749ddb34dfdb0d696ceaca368996f858406a01fd2f36046339902b"
+    },
+    "src/assets/FluentSystem/fluent-system.css": {
+      "text": true,
+      "sha256": "7c11b5bfde5ee1a0dc0769b24c383dfcfde22956e43b2368bd2972cd250591bf"
+    },
+    "src/assets/FluentSystem/FluentSystemIcons-Filled.woff2": {
+      "text": false,
+      "sha256": "05ed5d3be665a33f3d986a0686274f37bd4c9293779749e7b7f7ad969c6af8a6"
+    },
+    "src/assets/FluentSystem/FluentSystemIcons-Light.woff2": {
+      "text": false,
+      "sha256": "71df684f91d22308232ab08c18802851fe577f82a72da5fe08eb6b4b004e7796"
+    },
+    "src/assets/FluentSystem/FluentSystemIcons-Regular.woff2": {
+      "text": false,
+      "sha256": "cac5318c7612f4a0d77b73629579620302a8be0ad907a1cb6775e6a5c62dd972"
+    },
+    "src/assets/FluentSystem/FluentSystemIcons-Resizable.woff2": {
+      "text": false,
+      "sha256": "0a0ac9d2141d64abcca3dc69fe0b9634afeb4107b09382d2a1bada2193a82936"
+    },
+    "src/assets/FluentSystem/provenance.json": {
+      "text": true,
+      "sha256": "3a2a3554cc8de58dcb8b6e477c587752ad683c209b9cbe1945359b715cb60fe3"
+    },
+    "src/assets/FluentSystem/vectors.json": {
+      "text": true,
+      "sha256": "fe0aa2dabf491e327e79ee4b12fa35ee451cfde35a30826c01d716bfe3913d61"
+    },
+    "src/assets/Fonts/FluentSystemIcons.LICENSE.txt": {
+      "text": true,
+      "sha256": "69bc45dc42b9acb96a69823adbc6ae538374e3c0bde169b855b32c48eaaef52f"
+    },
+    "src/assets/Fonts/SEGOEICONS.TTF": {
+      "text": false,
+      "sha256": "866a2faa635dfe25ba5ee3d0bbd6c02fbfa13d0d56fc99501ce185db53d5edec"
+    },
+    "src/assets/Fonts/WinUIOnWeb-FluentIcons.woff2": {
+      "text": false,
+      "sha256": "a8b1b6634d34cc34059926adde00ae84f065c5c5ee11a41d246a56b2791d06e7"
+    },
+    "src/assets/LoadingRing/LoadingRingSprite.png": {
+      "text": false,
+      "sha256": "f7520a231711ea2e7c2dc016e268e865a5d0c7a807eed4158e1f1ab1a45ef21c"
+    },
+    "src/assets/Sounds/Focus0.wav": {
+      "text": false,
+      "sha256": "364636ccbfbec8b4b6d96f684620cc8c6b236539e29bff6fa72e26b7e4da6412"
+    },
+    "src/assets/Sounds/Focus1.wav": {
+      "text": false,
+      "sha256": "3a74484d56d14ddea5eec4711a4df6e29ebe45750fd1bbd37c58941c15ea56eb"
+    },
+    "src/assets/Sounds/Focus2.wav": {
+      "text": false,
+      "sha256": "ec3863a550af1a8ea138b9b5e56426298ff8fe7a0e85c3eb6fe26671fcdb704e"
+    },
+    "src/assets/Sounds/Focus3.wav": {
+      "text": false,
+      "sha256": "cc55af9b5186d729c817798cffacd998e3cff6fd5242eb5054466fba0d4bfe38"
+    },
+    "src/assets/Sounds/Focus4.wav": {
+      "text": false,
+      "sha256": "43e628265b6d5dbf7caa6387391d86a605fe7af2e30802b1e8928e6458166daf"
+    },
+    "src/assets/Sounds/GoBack.wav": {
+      "text": false,
+      "sha256": "fe66a5b49cf85ca74524c6ef8c5195a5667bef2bbcea7c25270e0e6a12db38a9"
+    },
+    "src/assets/Sounds/Hide.wav": {
+      "text": false,
+      "sha256": "b4d657b985b542b2894d2fb56769c5a401df8a84a83a39e6a3be750770b24d19"
+    },
+    "src/assets/Sounds/Invoke.wav": {
+      "text": false,
+      "sha256": "aad4e79f7dc037448d0acd15f6b8a885d2704cc4fda9cf5cce791a9b8163f917"
+    },
+    "src/assets/Sounds/MoveNext.wav": {
+      "text": false,
+      "sha256": "a7b539c595079ce0351aa1f3c52491f09fcfd7e3dcc79da2a8b38aa40cc99db8"
+    },
+    "src/assets/Sounds/MovePrevious.wav": {
+      "text": false,
+      "sha256": "76644ac14f42a5d0111d6584604bc53e7a518f3d27f3700987504f45628b384d"
+    },
+    "src/assets/Sounds/Show.wav": {
+      "text": false,
+      "sha256": "9d16b7faa72db761126c952ca6baa03c467136d5e3f8fe1045f3bd1e81bd05eb"
+    },
+    "src/components/AcrylicBrush.ts": {
+      "text": true,
+      "sha256": "cc1cef5ed10d5b8f176a10fb3f53a7ab6ad84e06e8d4a3c01e480ac5ed25380b"
+    },
+    "src/components/acrylicBrushVisual.ts": {
+      "text": true,
+      "sha256": "72d3f7f713d42d030b7b20ddca4d381af5566a7c803e5b9337dddb3ac1162913"
+    },
+    "src/components/acrylicEffectGraph.ts": {
+      "text": true,
+      "sha256": "98ceb514046627f3a05a45562e88db88fa1e84986906c1daf5a9ef2fe9943bf3"
+    },
+    "src/components/acrylicNoise.ts": {
+      "text": true,
+      "sha256": "a1572b47f3c050bdeab59d08e84c35d8353e56c77c7af2f2fde3aeecee93a383"
+    },
+    "src/components/acrylicResources.ts": {
+      "text": true,
+      "sha256": "01c803fbcb4e7acbba40886970433915f0503cd360e2f11f9cfcb031ebee3cd2"
+    },
+    "src/components/actualTheme.ts": {
+      "text": true,
+      "sha256": "a2e6ae97fdb260ff6b405b92a1e0d709e5646e873651c638b6f03a41d36e72f9"
+    },
+    "src/components/AnimatedIcon.vue": {
+      "text": true,
+      "sha256": "8b19c27eec241e8bf319b992d0fb83ec46a03af4018dc1dfd91aeba3d930b1a6"
+    },
+    "src/components/animatedIconInput.ts": {
+      "text": true,
+      "sha256": "429ab009ed81b63743ea7eda9a75865d9eb1147fd56654fb44106b0d7003f5c1"
+    },
+    "src/components/animatedIconRuntime.ts": {
+      "text": true,
+      "sha256": "d737d88c33df80b14a0e70c8ac78692b923411398fa719dfae6bbc84ccbb03aa"
+    },
+    "src/components/animatedIconVisualData.json": {
+      "text": true,
+      "sha256": "101b3638612c20e740013ce64b233a6a71d69ad0f9c1092a033b46f200992910"
+    },
+    "src/components/animatedIconVisuals.ts": {
+      "text": true,
+      "sha256": "994b7c31683d0a5441db4010e6d637784e259a6e19a36709f2ea870a6a0f8bf8"
+    },
+    "src/components/AnimatedVisualPlayer.vue": {
+      "text": true,
+      "sha256": "2407a7de75efad88a7eb3e60773b3d08b4e5180ce3d064cf75f26bcb4656e4d8"
+    },
+    "src/components/AnnotatedScrollBar.vue": {
+      "text": true,
+      "sha256": "0bb8038b8fc3437dd8baf525917bfcf0c099696ffc0eb19807c21b3cdc7ff102"
+    },
+    "src/components/annotatedScrollBarRuntime.ts": {
+      "text": true,
+      "sha256": "54a2a31145498a905a9a7cf32d2ab69ff61547e117ec48d1b091dfd4c7d377b3"
+    },
+    "src/components/AppBarButton.vue": {
+      "text": true,
+      "sha256": "c383c4fefc14a7e18849f8cb43ded2654b6ae423490f0584b96d5e9e68a58515"
+    },
+    "src/components/appBarResources.ts": {
+      "text": true,
+      "sha256": "8ea163b58e11227b75a25f9c06b333cbfe58758536c2b44788255b6e16df406b"
+    },
+    "src/components/appBarRuntime.ts": {
+      "text": true,
+      "sha256": "5d0c780a4cc9cf90329fab92985d3ecf15e5347a2b84072d7a825722a2786171"
+    },
+    "src/components/AppBarSeparator.vue": {
+      "text": true,
+      "sha256": "6f4748ad2e2f64092d166fa90115d97f08300e20e86aa2ecf242531cdc41bd97"
+    },
+    "src/components/appBarStyles.css": {
+      "text": true,
+      "sha256": "3e13c5d8bf71b404f3465c9a613f31f5d5a05268157c78c0137dbbb983f77e85"
+    },
+    "src/components/AppBarToggleButton.vue": {
+      "text": true,
+      "sha256": "dd3a2a80461d0ddf5e6f87d2242504688c68cf08b1bf1ce72468ab1f6b5846b6"
+    },
+    "src/components/AutoSuggestBox.vue": {
+      "text": true,
+      "sha256": "4ad19ea1a009928bc5eb5a67dd30be737b3b17370c3ab99df5064fc86473862f"
+    },
+    "src/components/BitmapIcon.vue": {
+      "text": true,
+      "sha256": "866c19b2d5d3b60e55ef82614620a8222c9f4f9e55bfe3c46a24fb560447b4ac"
+    },
+    "src/components/BitmapImage.vue": {
+      "text": true,
+      "sha256": "a02fa5a90366c7d202987a4b9c0538532f1bee7dedfb0a74b3fe017820cffe67"
+    },
+    "src/components/Border.vue": {
+      "text": true,
+      "sha256": "e910a537de8024ae5c38e7987520169c6f6b5a7748412f947632383f8cf50678"
+    },
+    "src/components/BreadcrumbBar.vue": {
+      "text": true,
+      "sha256": "9b643e89d5fb1f699d1258213bf25dda738645a2c5c2ef202177bc815ff7e837"
+    },
+    "src/components/BreadcrumbBarItem.vue": {
+      "text": true,
+      "sha256": "20f8a0ce2ba53e951b870a0c3ecbdca5acc592421d051008b8def207d1536c9d"
+    },
+    "src/components/breadcrumbBarResources.ts": {
+      "text": true,
+      "sha256": "2da5152d4e85799d200afc6f251dda88accf16c7ce1e68db8d3ebc14ded58046"
+    },
+    "src/components/breadcrumbBarTemplate.ts": {
+      "text": true,
+      "sha256": "8a0770a8a28600e6adfd3b935e2537d46b208001d1ac66a79876602b99332303"
+    },
+    "src/components/brushCore.ts": {
+      "text": true,
+      "sha256": "21562e7f926824cca196725a948cb82b0681bf620becdf614b54fd6516e0c8b3"
+    },
+    "src/components/brushProperties.ts": {
+      "text": true,
+      "sha256": "1e7dc4da7c75229a3b04155d0124f13cdffa865e9ba40725016d122874a07bef"
+    },
+    "src/components/Button.vue": {
+      "text": true,
+      "sha256": "ee2f94a9e7de2cc0ed11493a387f31c50545b2ae5a8576d54889b69cef1a24ee"
+    },
+    "src/components/buttonContentRuntime.ts": {
+      "text": true,
+      "sha256": "e105bb1d8633e2954d58a0e50522d21df791500b188aa0a78aa7808cc6fba60a"
+    },
+    "src/components/buttonResources.ts": {
+      "text": true,
+      "sha256": "3288c21ef94e1e8c6f33df6c8f72e3718d3cfcb3dcf8dd3d16a02cf170aed80d"
+    },
+    "src/components/CalendarDatePicker.vue": {
+      "text": true,
+      "sha256": "4ab04aa559fbb7b1449099490cab6b6cc522194b81e791861bf114fc715eb789"
+    },
+    "src/components/calendarEngine.ts": {
+      "text": true,
+      "sha256": "d2674f38a916293e8ad16a7d3f6ec784e5aa81431adeebe8f50fdb3fcee6d44e"
+    },
+    "src/components/CalendarView.vue": {
+      "text": true,
+      "sha256": "6e04b35d6347cbb34a02e09995f0ef12c9a6eabda51606d73187680b9f8fe83e"
+    },
+    "src/components/calendarViewTransition.ts": {
+      "text": true,
+      "sha256": "b438e5de2efe0c1157d78f3dbeff4830686a69de75a74098545c7dfbb0ec4351"
+    },
+    "src/components/candidateWindow.ts": {
+      "text": true,
+      "sha256": "9fd73c4c4059009ca660bc7988e2231a4d0aed6b542317334aa588cbc0767f9b"
+    },
+    "src/components/Canvas.vue": {
+      "text": true,
+      "sha256": "b7d894bb4537776982d9747c4b53c761e7221f3245861e38e533ee9f41125e43"
+    },
+    "src/components/CaptureElement.vue": {
+      "text": true,
+      "sha256": "c76056d8bdb428055c5d0057f500216a189ae7612926c37ecf845fbbd707b5aa"
+    },
+    "src/components/Case.vue": {
+      "text": true,
+      "sha256": "82e520a515536f270ab861d9ab3afdf4e002c0be1db756d73c5cf455363dea8e"
+    },
+    "src/components/Chart.vue": {
+      "text": true,
+      "sha256": "0ae470dda5c748ead3bb1c3d6f25d5fe0a680281c69b644c291c7dd6c7980ead"
+    },
+    "src/components/chartLayout.ts": {
+      "text": true,
+      "sha256": "87bc3b449e4ea17c765bba50eb52177a5c8ed44beeb79007dd9690f00708bdca"
+    },
+    "src/components/chartParts.ts": {
+      "text": true,
+      "sha256": "a799ad4ffc185e844788680d1a18768ec5955423e5085f8be308a20ef3e628ae"
+    },
+    "src/components/CheckBox.vue": {
+      "text": true,
+      "sha256": "0dcc6f07d6027ecd45ce3c6311bf351315c9e9a3708002fad466e0417773185a"
+    },
+    "src/components/CollectionProperties.ts": {
+      "text": true,
+      "sha256": "8cc00476284a4473782dd52ad81acd4c54de12975db9d0693ee3980428a5f6bb"
+    },
+    "src/components/CollectionViewSource.ts": {
+      "text": true,
+      "sha256": "8a5191dc0a068d4d805a92971b588e88358f2c0ff4396771ff02ada7c36b0660"
+    },
+    "src/components/ColorPicker.vue": {
+      "text": true,
+      "sha256": "8ea05242d4838e6cc979b4ba76b2385d4b41cce1598f6ea0b84294342854a87d"
+    },
+    "src/components/ColumnDefinition.vue": {
+      "text": true,
+      "sha256": "3be7dd9a30240ba0a07a0a2656f17746e989bfa764bc9012def4ea8f7ca739b3"
+    },
+    "src/components/ComboBox.vue": {
+      "text": true,
+      "sha256": "9040831c972bca44a9d3c62106ef7763772c49c8b08a31734cae9e2a1cbaa62a"
+    },
+    "src/components/ComboBoxProperties.ts": {
+      "text": true,
+      "sha256": "ccd63390c0dc9a354f2f61b98253b49c2a66c22ac0321eb8df0abf2c345059da"
+    },
+    "src/components/comboBoxResources.css": {
+      "text": true,
+      "sha256": "356f9502d4e2f43120c8804e1aeb44db6ddd684298a52fd5aec0316f2a8b08d9"
+    },
+    "src/components/CommandBar.vue": {
+      "text": true,
+      "sha256": "a9df1d7396f7fc14f6e2fafccc70ff59503976f1527bd515567f5b5129bd73d0"
+    },
+    "src/components/CommandBarFlyout.vue": {
+      "text": true,
+      "sha256": "8c76924cf25e03704ae1786501d161a2846e396ce6a6bbbeb16c33ea70d8b50f"
+    },
+    "src/components/commandBarResources.css": {
+      "text": true,
+      "sha256": "4eec893a01ed729777be9d105c006ebedd1c1998cca9ad97b8fc361df84781a1"
+    },
+    "src/components/commandBarResources.ts": {
+      "text": true,
+      "sha256": "600f3e49f40dfe3ffdfa540e7cd2e4e853d1dd6df869d03109b00cc1b38a0199"
+    },
+    "src/components/commandBarRuntime.ts": {
+      "text": true,
+      "sha256": "b058c539d2f0104464e24e19c3fcce6e18e3462e9def58c1b85a6837c45cbc84"
+    },
+    "src/components/connectedAnimation.ts": {
+      "text": true,
+      "sha256": "13d66fa9aeb19362e46b928495bab5a5c9ecd3b61da2e72dd5f0aa27c5ff43a5"
+    },
+    "src/components/ContentDialog.vue": {
+      "text": true,
+      "sha256": "29bb7f5957e3d96194734cce5c5b2dc3386b03065b7c9866c30ead23b4875275"
+    },
+    "src/components/contentDialogRuntime.ts": {
+      "text": true,
+      "sha256": "8af87efdcff19df8eab5d4c60f8ba3c862781eba506198126c4bf2dacf472b85"
+    },
+    "src/components/ContentPresenter.vue": {
+      "text": true,
+      "sha256": "955e590735c252c4046894992ee7eb58a454bc7ced9b041066625413fc08ae12"
+    },
+    "src/components/copyFeedback.lottie.json": {
+      "text": true,
+      "sha256": "ac8744be749162d3229df396336c1e534558e163dd15d61d3b1ea5f8d4eea75c"
+    },
+    "src/components/copyFeedbackAnimation.ts": {
+      "text": true,
+      "sha256": "c8a2caae18a0f24693c73d00ffd27aaac2137e41e49d564aef3f7562892f0284"
+    },
+    "src/components/CopyFeedbackIcon.vue": {
+      "text": true,
+      "sha256": "e5b851e809ed6f5e6fd2b873749d7fd51f4e477bcea453d09495bb5014e30ea2"
+    },
+    "src/components/DatePicker.vue": {
+      "text": true,
+      "sha256": "0a146824e58a89be399a968e7e03301c0f82212597e19896457c4d35257eff93"
+    },
+    "src/components/datePickerEngine.ts": {
+      "text": true,
+      "sha256": "d868133c21ae0e674bbcc1d863d55552230796cbee5c36287086b6b03940f868"
+    },
+    "src/components/DateTimePickerFlyout.vue": {
+      "text": true,
+      "sha256": "bec9e0b8e8d1068b53314a4364292d97c5cfd76099bf2fc6d8437f6a9ea64ce6"
+    },
+    "src/components/defaultContextMenu.ts": {
+      "text": true,
+      "sha256": "ba422bae5381aafa8ee186de965696e44841c8c5b40e127c8d581d709774cee6"
+    },
+    "src/components/DesignResourceTable.vue": {
+      "text": true,
+      "sha256": "3d14039d0244b0c8cec42823fababa6593ba85e722a44fa5fde0005df7eb17be"
+    },
+    "src/components/DropDownButton.vue": {
+      "text": true,
+      "sha256": "0ae4c92985a12d565b1c28329607c04aa844881cd8ae8f02ba656ba3e0e7beb0"
+    },
+    "src/components/DropDownButtonProperties.ts": {
+      "text": true,
+      "sha256": "949d1b18c7c15372b98684721a16cc9064ca3de57eba3b176893bb1306390a10"
+    },
+    "src/components/dropDownButtonResources.ts": {
+      "text": true,
+      "sha256": "bf6c8ca8a79a27927edcb096cf187cbb04207c6e9c5e00d0601d31047d810f13"
+    },
+    "src/components/dropDownButtonRuntime.ts": {
+      "text": true,
+      "sha256": "b2b5e67b2b6610fc007bffc7b702aa0aa80ce4b544c47c02704e0ad8fbe8927b"
+    },
+    "src/components/easingFunctions.ts": {
+      "text": true,
+      "sha256": "99861cb555a77abaef209889ac6e1eeefc40e9021c06f8be36444df76bad3297"
+    },
+    "src/components/ElementSoundPlayer.ts": {
+      "text": true,
+      "sha256": "d4c0e520a4fed7a975568aa8aefe1c67cf4fff9833f29ca37c2d8bbace54d775"
+    },
+    "src/components/Ellipse.vue": {
+      "text": true,
+      "sha256": "4091b1d6daf1e954c7d8e1b1605a0a11de46e9080d9247647aeeabde8d79916a"
+    },
+    "src/components/Expander.vue": {
+      "text": true,
+      "sha256": "9c96ceb71f9a6e029fd9c06baec1a1cd0b38a5b91604523e0c9380b32793b54c"
+    },
+    "src/components/ExpanderBase.vue": {
+      "text": true,
+      "sha256": "8ebd2eed93a13d231f3b98f6b35d1cdf637ea39cece8d4d5855f2ecfebc34c10"
+    },
+    "src/components/ExpanderProperties.ts": {
+      "text": true,
+      "sha256": "f9d8517a82cf46284baa3770a10948a789ebd4a6d975f774a62f434cecc21b28"
+    },
+    "src/components/FlipView.vue": {
+      "text": true,
+      "sha256": "69cf07ad0f9e17406199516985a14b39bd8d1a216263a168276d15e61aee9222"
+    },
+    "src/components/Flyout.vue": {
+      "text": true,
+      "sha256": "6977846f44108b735f2eac47f230e37c1572a57e0a9b66dfb4581f5a6726c6b7"
+    },
+    "src/components/FlyoutAnimation.vue": {
+      "text": true,
+      "sha256": "27ba70015247c4e6f13b536cc39cc5b16e0888161959626afede24396bca048e"
+    },
+    "src/components/flyoutInput.ts": {
+      "text": true,
+      "sha256": "ecbaa708f6802eed3be1e56d2fcccdb479a29b7bbae83944b8dbe0f45285b70a"
+    },
+    "src/components/FocusVisual.vue": {
+      "text": true,
+      "sha256": "6be3854234830cae8967d1336309fb8a3c3c1dc28b492daee7c0fe12aacce287"
+    },
+    "src/components/FontIcon.vue": {
+      "text": true,
+      "sha256": "6c1d3dab92e0444a8a943a66ec36d65caf42306b4e6f67debf74602c0e6aee32"
+    },
+    "src/components/Frame.vue": {
+      "text": true,
+      "sha256": "e1c4d481a045d0e1e987162d7a52ab2d5a6506ad322df1a08654866bb9ce136f"
+    },
+    "src/components/frameNavigationRuntime.ts": {
+      "text": true,
+      "sha256": "42984730b45558ab6674513a8b4bb9c768bf76adaa00f19ae3e62d1d55cf0e65"
+    },
+    "src/components/frameworkLayout.ts": {
+      "text": true,
+      "sha256": "4cf429375623992e01ec83ac8ad800f47e715ae8b34a1dee6074c9c5352cc9ee"
+    },
+    "src/components/galleryLottieLogo.ts": {
+      "text": true,
+      "sha256": "03a0cee97f18f3ecb11c6d54df606c97147a1dc687d93d485394b667c89df1eb"
+    },
+    "src/components/galleryLottieLogoData.json": {
+      "text": true,
+      "sha256": "0502acf99ae9051a69776042d81cdb98f8741fd051660795438a70192ecac02c"
+    },
+    "src/components/gifDecoder.ts": {
+      "text": true,
+      "sha256": "12813200cae22c3ab17866fb2676dce7c3f075855db2b1b37761605dcf75316d"
+    },
+    "src/components/Grid.vue": {
+      "text": true,
+      "sha256": "2c19bdd66871fbd8ae77a6563ea776442a0ce980521dbb939ee6dfb81a5e768d"
+    },
+    "src/components/GridColumnDefinitions.vue": {
+      "text": true,
+      "sha256": "193ba2ef9f9f456747fd28676b6b919c4a9967580475a5066da29c55096e2a35"
+    },
+    "src/components/GridDefinitions.vue": {
+      "text": true,
+      "sha256": "186a2575c63d5ee77bba0ab3c86d14b9d3ff9b1dad6f0e83e2f4492b4e8d6006"
+    },
+    "src/components/gridResources.ts": {
+      "text": true,
+      "sha256": "58cbfdf894bf8e8bf97ef9391aad1d6030e7a443240768bbe708613b01974969"
+    },
+    "src/components/GridRowDefinitions.vue": {
+      "text": true,
+      "sha256": "7e613e90229e1928f04ac49911e8d36a76d3759c4bfc7646f097889841d991f5"
+    },
+    "src/components/gridTracks.ts": {
+      "text": true,
+      "sha256": "9e971dcc5cbfe78558eb8450f9412b5dd57a0ff74ce917a9dd60ba1527432d1c"
+    },
+    "src/components/GridView.vue": {
+      "text": true,
+      "sha256": "cce97635e1a815005c8eb6c613306a5ad345035e06c3100c9225433abcb2fc4d"
+    },
+    "src/components/HyperlinkButton.vue": {
+      "text": true,
+      "sha256": "2636dbf7a0c442dd2d2607daa53dd54ce839840cf4d74f4981eebf60502c77fc"
+    },
+    "src/components/i18n/index.ts": {
+      "text": true,
+      "sha256": "d732a2cff2ad9530668d5acfb69ff06a7036dbfe2a31a4ee23a4e4254d95170a"
+    },
+    "src/components/iconElementRuntime.ts": {
+      "text": true,
+      "sha256": "b97f4095069e5d5ebe4a7f010f1024d3ce1e475f6532692d35bcc0592dc76e09"
+    },
+    "src/components/iconElementStyles.css": {
+      "text": true,
+      "sha256": "c3d90508fd06a048b02718b2c7cc60e6294874835a4f4a3e0a303bba71a1864b"
+    },
+    "src/components/iconFont.ts": {
+      "text": true,
+      "sha256": "4a62f7b3ad0806b4fa35dc894cef1c632d15d525d3da7bafc8bd01931675cbc8"
+    },
+    "src/components/iconGeometry.ts": {
+      "text": true,
+      "sha256": "f5e321b9c0dd00dea7145859057d4427f459e65e6f00dc1db8cf70e1e6f09597"
+    },
+    "src/components/IconSource.ts": {
+      "text": true,
+      "sha256": "836d0d73df959a63d76f4ce12af512d29ae5609b032affe93c0ba18e192d6b6f"
+    },
+    "src/components/IconSourceElement.vue": {
+      "text": true,
+      "sha256": "58dd6e69c595124b2c6a75d1e8ac1bf1742b0a703e0a90eb09027710fdb18559"
+    },
+    "src/components/Image.vue": {
+      "text": true,
+      "sha256": "44eb5448e25d3d5096b03d5535f63ee8608f0362995737e48be5089a427dd11c"
+    },
+    "src/components/ImageIcon.vue": {
+      "text": true,
+      "sha256": "e543d065935db89c1bbada10fdc2ef5efb3976852c10e9708c1da1f4c9e97df3"
+    },
+    "src/components/imageSource.ts": {
+      "text": true,
+      "sha256": "b5efb0dc5ebe400b2e6f92e41b457cf0f05f164020ba878aab8e606164e12e3b"
+    },
+    "src/components/InfoBadge.vue": {
+      "text": true,
+      "sha256": "35b97f5d1a23903b8b3a6c90aeceff4dff9b054421913ff596c62a486aa9ecca"
+    },
+    "src/components/InfoBar.vue": {
+      "text": true,
+      "sha256": "e5896106dc6020faf3e0b1b4b045b171fb76326018343e6cd4549672b476461a"
+    },
+    "src/components/InfoBarPanel.vue": {
+      "text": true,
+      "sha256": "6ce31e55ed9504a6e7fbd1d5a21608fc2e09615ffc4178f78671550ee78a3584"
+    },
+    "src/components/InfoBarProperties.ts": {
+      "text": true,
+      "sha256": "9d8554b6f1f0f7218cb463dd20c11e59ca428dd61366560a7845c009951f4ebf"
+    },
+    "src/components/informationControlResources.ts": {
+      "text": true,
+      "sha256": "2aa25827e8bcb60a032ba9d1e3c0a9f0497bb1005137c7d1c142a61d3084cc4a"
+    },
+    "src/components/InkCanvas.vue": {
+      "text": true,
+      "sha256": "1017f583ec949aa1bf342a8ac68c9cceb9317fa1ead4474781ce061dfd96649a"
+    },
+    "src/components/inkHapticsHost.ts": {
+      "text": true,
+      "sha256": "a4c133de3ac1423772d222b18fb52c08542570813a8e94294865ad6e4ce053b2"
+    },
+    "src/components/InkToolbar.vue": {
+      "text": true,
+      "sha256": "251b170ba23f3dd60738b1e72598f7b1a4849cd80ef85194cddac02653944f69"
+    },
+    "src/components/InkToolbarToolButton.vue": {
+      "text": true,
+      "sha256": "32a67b8d2f2c2eec408a79f43cd7244efc1c45ac1931311d448b2c8a2fa4d458"
+    },
+    "src/components/inkToolbarTools.ts": {
+      "text": true,
+      "sha256": "15a43e9eb68bf852711324c4a1ed25aba6243dca9930ff49aaa0b5bb86769a83"
+    },
+    "src/components/inkToolbarVisuals.ts": {
+      "text": true,
+      "sha256": "639284a8995cd0266505f4f139f5a4c312a6b9d3451c1531f35fb9130fc0ae89"
+    },
+    "src/components/inlineControlProperties.ts": {
+      "text": true,
+      "sha256": "a07fdd22dc2f7d473748a9ff1f25e2dea02524a982f29e35c0175bbbc8d0401b"
+    },
+    "src/components/ItemContainer.vue": {
+      "text": true,
+      "sha256": "1cded31a45ddd0ff736f432849525ae78a1ae60fb08eb39b5c4f4cded00b0b90"
+    },
+    "src/components/ItemsControl.vue": {
+      "text": true,
+      "sha256": "e5df757e0210989c310a5ebe6e146383861b50383a96e4932f32b7f896f73b68"
+    },
+    "src/components/ItemsRepeater.vue": {
+      "text": true,
+      "sha256": "48d6b21950ddb442a3f31366194b925b8788253c30e263dce622886f6e7a0b07"
+    },
+    "src/components/ItemsRepeaterScrollHost.vue": {
+      "text": true,
+      "sha256": "e11b2778c1ccc310d336c3ae01050bb38a5032c5044c2935627915db97b236b0"
+    },
+    "src/components/ItemsView.vue": {
+      "text": true,
+      "sha256": "d240a3ad2c5ed03b87a13405bba81ca4997e9194233c439212e78b631a5bbe44"
+    },
+    "src/components/ItemsViewState.ts": {
+      "text": true,
+      "sha256": "e68e2e3028837b1ac1c5b28626ea93b487ef6879a684c404e21047f3fff44b0a"
+    },
+    "src/components/layout.ts": {
+      "text": true,
+      "sha256": "84ced8425be27978deb6a523e073376302af0b6ef1c1a5dcd6d4a5ab59f56af2"
+    },
+    "src/components/LayoutPanel.vue": {
+      "text": true,
+      "sha256": "e2e042e2c51a57e579927c2027f8bcc2cd2400b93503147d7de53b67312bb362"
+    },
+    "src/components/layoutPanelLayouts.ts": {
+      "text": true,
+      "sha256": "72d4172e678584bd327fdec46d92ec9b89a3bbb7ca021eace96b85306501266e"
+    },
+    "src/components/layoutResources.ts": {
+      "text": true,
+      "sha256": "a8e7604da1d1ec8b85b8a0502096264df6314c3f7fe85324369cf419e4b0887a"
+    },
+    "src/components/ListBox.vue": {
+      "text": true,
+      "sha256": "61a925431d0bfaef18a720cf4cb5032b0c26b584df0416604db76f9f9f07dfcd"
+    },
+    "src/components/ListView.vue": {
+      "text": true,
+      "sha256": "ee6d7dc81c62fabcd2b2506670476162b5de84781e0118847b1866eccee2f8d5"
+    },
+    "src/components/mediaDecode.worker.ts": {
+      "text": true,
+      "sha256": "7853805a9f7158ceae8b13bd351cb0b20d89c6a4f8e3f1a32f3c643bdfc6f74e"
+    },
+    "src/components/MediaPlayerElement.vue": {
+      "text": true,
+      "sha256": "cf8e67c047f9e04a8364e102438f2e644a6deb860fd6ba8460761eff7a4f5eea"
+    },
+    "src/components/mediaSource.ts": {
+      "text": true,
+      "sha256": "9ac4dee74466902926dbcc0a1f9916d02ba18e57881385dbafa780ce0a27d43a"
+    },
+    "src/components/MediaTransportControls.vue": {
+      "text": true,
+      "sha256": "9d8ee2d6ef270a65ed076bccc54e0b3e43bf967b84573dfc467b5e210f9fe0de"
+    },
+    "src/components/MenuBar.vue": {
+      "text": true,
+      "sha256": "416011ac0f156a879a5e25d69c74d816d646db3914dc5eab859c7317757c5685"
+    },
+    "src/components/menuBarContext.ts": {
+      "text": true,
+      "sha256": "53d1618401ec2f47f4f2183321bbf73a445bb79d22d915555cb07ebae68bc959"
+    },
+    "src/components/MenuBarItem.vue": {
+      "text": true,
+      "sha256": "81edbce1f1a2c83cb381045ebcdd263d65efa2122739c5b07a348c7e30043b1a"
+    },
+    "src/components/menuBarResources.ts": {
+      "text": true,
+      "sha256": "8f9824a7af486f13f89084524834561206433af65c2c15eec724add3ad384584"
+    },
+    "src/components/MenuFlyout.vue": {
+      "text": true,
+      "sha256": "09f5069f688363b4d063ad1ff0a3a33fabee5e3c7813579bb96301c4a95f79bd"
+    },
+    "src/components/menuFlyoutCommandNodes.ts": {
+      "text": true,
+      "sha256": "b99c80ec65cb79c0cf07d88022fbf2f2e0215797e69e518a8f69faa39494fc0f"
+    },
+    "src/components/menuFlyoutContext.ts": {
+      "text": true,
+      "sha256": "bb754bab65b775481ecb0bccc45f8a7a2b3755f21ebcfa77e5a1eb0543b76984"
+    },
+    "src/components/MenuFlyoutItems.ts": {
+      "text": true,
+      "sha256": "a47cacbe0bf83bc0294e1807476048adcae85b7f8e6caa3f1886a6586ba0a98e"
+    },
+    "src/components/MenuFlyoutPresenter.ts": {
+      "text": true,
+      "sha256": "29203fdc9f6a2af755d45bcd4cc10e84d38e69410957ba7eeecca6aa1e430024"
+    },
+    "src/components/menuFlyoutResources.ts": {
+      "text": true,
+      "sha256": "6e9d311589115f246ae774d27a7a8670e2f72d424fb66bef20fe53521d604074"
+    },
+    "src/components/menuFlyoutSeparator.css": {
+      "text": true,
+      "sha256": "b364802bc4b91faccdc6352d03c521449546940f735aec65a5a65f102ff59a24"
+    },
+    "src/components/micaWallpaper.ts": {
+      "text": true,
+      "sha256": "861d2521b9ff53b3ee20dd1b152b025f97d8f9d9734de3fac240d23a40669a01"
+    },
+    "src/components/NavigationTransitionProperties.ts": {
+      "text": true,
+      "sha256": "41ee0a66613f99ea480c8043ffca6f6929be207cb70df1af473de42001edf7f3"
+    },
+    "src/components/navigationTransitionRuntime.ts": {
+      "text": true,
+      "sha256": "92bbde159824949e280a4849995a37358872a8bba4cabad099a6a8d4819603f2"
+    },
+    "src/components/navigationTransitions/common.ts": {
+      "text": true,
+      "sha256": "1c673c8eb290c289ca993149db9cab981bde96a8f4ff167f751ee4b98ed39460"
+    },
+    "src/components/navigationTransitions/continuum.ts": {
+      "text": true,
+      "sha256": "df0803e8cab40649f185be1d771f07c65ae1b52b524606079f42867b857bf476"
+    },
+    "src/components/navigationTransitions/drillIn.ts": {
+      "text": true,
+      "sha256": "89aad42eed80953a0b982f9fd6775c11a907afb89cd665c98fc669f1bfffbce8"
+    },
+    "src/components/navigationTransitions/entrance.ts": {
+      "text": true,
+      "sha256": "9c63f71ae18495e92e3fdc553405cc08ce0f022ae23787c4e3bbd4bd02c754cc"
+    },
+    "src/components/navigationTransitions/shared.ts": {
+      "text": true,
+      "sha256": "5508587580ce6a7c7b5f2aa5e5c5fe39ee9ced8ba8a1b058e04a6d39c1bdda41"
+    },
+    "src/components/navigationTransitions/slide.ts": {
+      "text": true,
+      "sha256": "95645ef4ca64694886f62bcbb020c3d0d3eb34beea0bdb86a4d7ba25a8a4baea"
+    },
+    "src/components/navigationTransitions/suppress.ts": {
+      "text": true,
+      "sha256": "6c53de07e18657b8da4d076e6290fc2b22d3d79bdb3ed879d4460c44ecdc5d0c"
+    },
+    "src/components/NavigationView.vue": {
+      "text": true,
+      "sha256": "1137bfb4ff9dfab7c62d987925fa06aeb1902418f06bd5663521c0c5ee111d89"
+    },
+    "src/components/NavigationViewProperties.ts": {
+      "text": true,
+      "sha256": "ead79cda93dac6fc1c15596962fa0b89092f79f5a6a28412943c4dfa2d0afadb"
+    },
+    "src/components/navigationViewResources.ts": {
+      "text": true,
+      "sha256": "ff057750278def43b9db922a64927bed3c3483ec35c5ade82b66c24237d5b5d1"
+    },
+    "src/components/NumberBox.vue": {
+      "text": true,
+      "sha256": "0982060b0c75fa6846e9b8ce60c500fb62c02c045e46b9837f7b7e233c5ead36"
+    },
+    "src/components/Page.vue": {
+      "text": true,
+      "sha256": "4fa753030bf27f569664afeb48b4c77e47b20d807a3882dda36411d910e97457"
+    },
+    "src/components/PagerControl.vue": {
+      "text": true,
+      "sha256": "18dff74ad4f56879a373075bcf83fcce9562eea3906394cf9f482e34191b60f6"
+    },
+    "src/components/pagerControlRuntime.ts": {
+      "text": true,
+      "sha256": "dd68938e750816cb249731f7b5c037c658ac076dafeb265832c0ea80c4876d4a"
+    },
+    "src/components/parallaxRuntime.ts": {
+      "text": true,
+      "sha256": "edb998fd7b9127aea4bbeef7dabfb4740db3e2f51ab0930b1b6659c692f9655a"
+    },
+    "src/components/ParallaxView.vue": {
+      "text": true,
+      "sha256": "31cd0cfb77e25d8f02721cf9cd364633cef8cae57f7e329003ea85dd9d11bf77"
+    },
+    "src/components/PasswordBox.vue": {
+      "text": true,
+      "sha256": "393aa62b32a0710e41fad3cfb83c878a502fa6f7f21791ebde58d1b5576eaab6"
+    },
+    "src/components/PathIcon.vue": {
+      "text": true,
+      "sha256": "d745da71b053d0fa5fdad50fcbad0177838005d8703da3adffc28f3c06ecf9a0"
+    },
+    "src/components/PersonPicture.vue": {
+      "text": true,
+      "sha256": "0f2ddb758439753bfd36ae448944604b0ca6319903010365f47ad106cf7b4b9d"
+    },
+    "src/components/personPictureInitials.ts": {
+      "text": true,
+      "sha256": "0561ee80eda32e9b784a098265e7ff77f4e68882827d158fccd5a59d9e466d01"
+    },
+    "src/components/personPictureProperties.ts": {
+      "text": true,
+      "sha256": "608ec8a33bffbc8d528599630e3ba94624e8de891fdb80338b33d9f6499dad7d"
+    },
+    "src/components/PickerColumn.vue": {
+      "text": true,
+      "sha256": "af83bf19d027d29a0f464b63bd0d05412e72c87607b2e967acbdf2a2a1c0c0a4"
+    },
+    "src/components/PipsPager.vue": {
+      "text": true,
+      "sha256": "2b0e6c9a085f9861efe45e1ea9ce573c31241390e0f87843fb9b7e0009cd07c5"
+    },
+    "src/components/Pivot.vue": {
+      "text": true,
+      "sha256": "87472056275c21077d69465680db4682a3cbb2a4a2c4720143af149486ba27a8"
+    },
+    "src/components/PivotItem.vue": {
+      "text": true,
+      "sha256": "a9cccc4ffab06baf1053a85fee966da3d2ac24a01adc09dbe1a2e99f656880bc"
+    },
+    "src/components/PivotProperties.ts": {
+      "text": true,
+      "sha256": "452f6340f257638083677faf44c86e62b7a8b98c963a7503b1fc6e4c6dc53a55"
+    },
+    "src/components/pivotResources.ts": {
+      "text": true,
+      "sha256": "a472482594df3882422a36657c144721cd0bcffa9c55fd2350502b8abdc6301d"
+    },
+    "src/components/pixelRounding.ts": {
+      "text": true,
+      "sha256": "d88397b02550fb9d0c46bcc0890ab1f25a7dc78440c8a58cb05a959399c5c7ff"
+    },
+    "src/components/pointerDragTouchScroll.ts": {
+      "text": true,
+      "sha256": "5a4aaa96d761cfdd8d9c654d95e91939a72a800db72eede49ed896c61491df2a"
+    },
+    "src/components/pointerInput.ts": {
+      "text": true,
+      "sha256": "79f15d6ac55727f14b70ef2f8e09ef107379bf34ee72b176c7b867517998e015"
+    },
+    "src/components/polygonPoints.ts": {
+      "text": true,
+      "sha256": "883fc5760e58b39535913d135652f903b48a238d5b604bcb4d332c15782303e3"
+    },
+    "src/components/Popup.vue": {
+      "text": true,
+      "sha256": "d12bf4d7d246118fbbdfd95fb3ab047c12ef738caeaa7d6317751aecd677e495"
+    },
+    "src/components/popupRuntime.ts": {
+      "text": true,
+      "sha256": "b27a800c8df9b38304888c7f76a9ae6244c19bb18efb25a1292eb51d7a6e716c"
+    },
+    "src/components/ProgressBar.vue": {
+      "text": true,
+      "sha256": "177e560b2ad599473eb1dfd98b1148bae077db132abbb45bdc493ab3aa2e5373"
+    },
+    "src/components/ProgressRing.vue": {
+      "text": true,
+      "sha256": "85077cf264ca9fcc8796d840ca02443338a841227ee97e3a0448c1649647d7fc"
+    },
+    "src/components/progressRuntime.ts": {
+      "text": true,
+      "sha256": "54811a71503100c7e95da8a7196fd155a57eff38039eced17a1b42b7299c6aad"
+    },
+    "src/components/RadialGradientBrush.vue": {
+      "text": true,
+      "sha256": "f532a215da10cdf15b6d29bf5d131adeefb4766282fbfa0ac95610cf74c8656e"
+    },
+    "src/components/radialGradientForeground.ts": {
+      "text": true,
+      "sha256": "3753b30ea86d117f5a247277f435543de86f5c1791bb3f0d665f21e8dd71ed92"
+    },
+    "src/components/RadialGradientVisual.ts": {
+      "text": true,
+      "sha256": "60044e07647e34e0ec79ff54113a03b041757e536a3b0b6c1723df5b24a65b09"
+    },
+    "src/components/RadioButton.vue": {
+      "text": true,
+      "sha256": "dcbb14b6643179e410ef3549f7a000d88f27eebb09cb35e9a87e0d105f450cdb"
+    },
+    "src/components/RadioButtons.vue": {
+      "text": true,
+      "sha256": "4e59b920aed14cdb8a2d186f8d3ac3e538a1a915da43b5cd18387db4bb034051"
+    },
+    "src/components/Rating.vue": {
+      "text": true,
+      "sha256": "f936391792afe68aa40237388d579796b749948d77d925ec048c159df907c67c"
+    },
+    "src/components/Rectangle.vue": {
+      "text": true,
+      "sha256": "32befa8c5cd0417239dbbf0faa4b2fb23ca95b703379a89126570d0e6d51f82d"
+    },
+    "src/components/RefreshContainer.vue": {
+      "text": true,
+      "sha256": "656497f0e53368b17d29b028b994dd0a130adff955bb5e9318cebedee58069ee"
+    },
+    "src/components/RefreshProperties.ts": {
+      "text": true,
+      "sha256": "5631218e4ae85247d397eb9b4b447e8abe5a0ce074732c13d31dc33ce92a0e1d"
+    },
+    "src/components/refreshRuntime.ts": {
+      "text": true,
+      "sha256": "0bae1d2ba5f94e51efb3b75e78286cba9be13163141835f0f00bcaaf12d92490"
+    },
+    "src/components/RefreshVisualizer.vue": {
+      "text": true,
+      "sha256": "71f78f8b717f4555db3645be7653bf6f8e5ee03505abdde1a5a4c667bd1535f7"
+    },
+    "src/components/register.ts": {
+      "text": true,
+      "sha256": "a8433f5a0d4231314d1b6cfdb299502e03cc24bdf4533659c8c3b2f636848979"
+    },
+    "src/components/RelativePanel.vue": {
+      "text": true,
+      "sha256": "fb1f2a5d55106a5d8af39e1f5b59da1b540e9d64d6541b6df737051506169307"
+    },
+    "src/components/relativePanelLayout.ts": {
+      "text": true,
+      "sha256": "086fed8db65d4c3236ec9066e8ce880b35ea833fd3ecce5677af38910e267976"
+    },
+    "src/components/RepeatButton.vue": {
+      "text": true,
+      "sha256": "8402e49b7089a196b4ab30aecc2ce12a9770b1f6dfaaf2f5ec37abec872e77dc"
+    },
+    "src/components/repeaterLayouts.ts": {
+      "text": true,
+      "sha256": "ddf5641389eae5afd962fc989d68700c2312dc86369f6e232cf56dab208cde2b"
+    },
+    "src/components/RichEditBox.vue": {
+      "text": true,
+      "sha256": "20451c7b74f1dee1d153e9ec4159b8b4c828ef6b1a896ba09895ce645cac41e0"
+    },
+    "src/components/richEditDocument.ts": {
+      "text": true,
+      "sha256": "3e6a29148f87c666fa3e6e391b5d1bec4fdf2604bb8a1e2a76f5d0146778af14"
+    },
+    "src/components/RichTextBlock.vue": {
+      "text": true,
+      "sha256": "05bd902dc29e6c37812b29130766028b5f35e10ddae493da60f6a8d4d8bb042d"
+    },
+    "src/components/RichTextBlockOverflow.vue": {
+      "text": true,
+      "sha256": "ec54aaa2be1081ad276165816a606872320877b03d00c77d841b9438a5e2525e"
+    },
+    "src/components/RowDefinition.vue": {
+      "text": true,
+      "sha256": "d41b48cb619a9572aa3b1f36df7d554bb60aad90828bb48526ceb12626afd9cb"
+    },
+    "src/components/ScrollBar.vue": {
+      "text": true,
+      "sha256": "ae3fd51802854bb418e370293ac9266a57681d0ae0954decff25a3163e3a2b7b"
+    },
+    "src/components/scrollBarOwner.ts": {
+      "text": true,
+      "sha256": "0b81db1ef3fb079b8b6713290f089e8b838e62c94da84bd9d9df64949e88be95"
+    },
+    "src/components/ScrollView.vue": {
+      "text": true,
+      "sha256": "1e60b1cf5fd82f145c0c5d8b88722f724e3b19f000a507068776f1eb063ae821"
+    },
+    "src/components/ScrollViewer.vue": {
+      "text": true,
+      "sha256": "71b2714b58cb7559da4128f32e3d098ef9305cad0b7fb31e4191ed83aa6da5d4"
+    },
+    "src/components/scrollViewerTemplateBindings.ts": {
+      "text": true,
+      "sha256": "7bc1f482c7144db164223819a96350c0522097c247ec3f6d2f16b4031438afcd"
+    },
+    "src/components/scrollViewerTypes.ts": {
+      "text": true,
+      "sha256": "217ecb5dc1b783f16b5aacd058df05b06f3d51e0739636bb601552a7edfdd1b1"
+    },
+    "src/components/SelectorBar.vue": {
+      "text": true,
+      "sha256": "1a2120917a8a0ee7cef592e6248c5ec77bb5a4801aadb65c4cf7bc1446de688a"
+    },
+    "src/components/SelectorBarItem.vue": {
+      "text": true,
+      "sha256": "5bddfb7fb8e2c1d4b5d87aa3c9f5d2ff4749b1637e5157006f2842bcbc367c5e"
+    },
+    "src/components/selectorBarResources.ts": {
+      "text": true,
+      "sha256": "44efee730254fa707332934a96452617b15e0254861cde73f8a5720458bee18d"
+    },
+    "src/components/selectorBarRuntime.ts": {
+      "text": true,
+      "sha256": "26e92a0921f06ee19b05873ea7d152d56a970b88255c12b5b5c83632ea133289"
+    },
+    "src/components/SemanticZoom.vue": {
+      "text": true,
+      "sha256": "990c54c99f75301ab7897b864abb891d5e3ffec81747895a8f027dd5ea61b50f"
+    },
+    "src/components/semanticZoomTypes.ts": {
+      "text": true,
+      "sha256": "1aac5360b5abdc4951ed69bca9bd7f926218fb0097729496044ccd09d259d2a3"
+    },
+    "src/components/semanticZoomView.ts": {
+      "text": true,
+      "sha256": "2e8bac51d947510b3de7e7a7eb62b537f564313e56a28a4289d16a1f701e5368"
+    },
+    "src/components/SettingsCard.vue": {
+      "text": true,
+      "sha256": "a14e0c2da0dd78268ed168ff982f7a14112222e5bafaf6ccf6f1ddcdad4edbdb"
+    },
+    "src/components/Shapes.ts": {
+      "text": true,
+      "sha256": "f9eae7d8b2808a749802c5351003158a5460f57b796f1ccb90c0abfae29bf132"
+    },
+    "src/components/Slider.vue": {
+      "text": true,
+      "sha256": "2b3a79eaa750f279e9476a81d7ce066c117890aabc5d3bac67da60eee47a066b"
+    },
+    "src/components/SplitButton.vue": {
+      "text": true,
+      "sha256": "2d280ab505c10588269fe3e6602b3420b00113ee9ec1f54ed66a09354bb5c142"
+    },
+    "src/components/SplitView.vue": {
+      "text": true,
+      "sha256": "0d4465bedc37455adddb2fa2f76ea947d457b53e95a99a9c361447dfd810ce70"
+    },
+    "src/components/StackPanel.vue": {
+      "text": true,
+      "sha256": "679a48b3536b518c9c9a8a2d28bc7f772bfffebb62705c7bd8dd82f8d1fa6c1f"
+    },
+    "src/components/StandardUICommand.ts": {
+      "text": true,
+      "sha256": "d4811736912466ddd5708ee4bc4c26ef08fb1ffc68102bc75aee8984ef9497d3"
+    },
+    "src/components/Strings/en-US/Resources.ts": {
+      "text": true,
+      "sha256": "f5c5edc94bc90dadfd86f41416fcdf439d930dc51679e0de74efe5e4da55901c"
+    },
+    "src/components/Strings/zh-CN/Resources.ts": {
+      "text": true,
+      "sha256": "782c5c433ec223b6dffb2075ee8b4f591b2016d57bb3401bc544e66cd2f3579b"
+    },
+    "src/components/SvgImageSource.vue": {
+      "text": true,
+      "sha256": "7ec6c68106532039c051e67a9a7afcaf286e55aadefe907cae30652f939ae10e"
+    },
+    "src/components/SwipeControl.types.ts": {
+      "text": true,
+      "sha256": "ad3dfa101343499886312ff2fde40aa9af964e26c4762715c3aeda603b2c71d2"
+    },
+    "src/components/SwipeControl.vue": {
+      "text": true,
+      "sha256": "d3274bac3500b96d673eb27701f975790afa719f93365d9ffa787b8370a3f0c7"
+    },
+    "src/components/SwipeControlProperties.ts": {
+      "text": true,
+      "sha256": "0c36bf7988e9db2b51d3d8d13b00218c58bfa40abf529d820c210e2a79972b6c"
+    },
+    "src/components/swipeControlResources.ts": {
+      "text": true,
+      "sha256": "45eb58072674d18055af255871517b2d36df9f311cd52e9c651469938b81ce05"
+    },
+    "src/components/swipeInteractionTracker.ts": {
+      "text": true,
+      "sha256": "c44fd618cac156506a1c7d901af60eb9ce37600351401b6a9c02755b428c61af"
+    },
+    "src/components/SwipeItemsCollection.ts": {
+      "text": true,
+      "sha256": "903ca7c8d624cddca49b436d0f4c0d60fa8740d3132afb00ac825d796587cfdd"
+    },
+    "src/components/SwitchPresenter.vue": {
+      "text": true,
+      "sha256": "5d763dc48961d32f8950dd2189f2cb58a843951f3916965e637bf7b2aa3e21c2"
+    },
+    "src/components/symbolGlyphs.ts": {
+      "text": true,
+      "sha256": "5cbde419335a246833e2c1baf5718bd627c795ed5036eb4580937e8e5420cd7e"
+    },
+    "src/components/SymbolIcon.vue": {
+      "text": true,
+      "sha256": "3844ef6aefd74fdad73a86a927d0bccc3b5d35e16d642ba25ef8722538a892c2"
+    },
+    "src/components/systemAccentColorHostAdapter.ts": {
+      "text": true,
+      "sha256": "e9cd2147e2abbd0704064dae5e81e6b486aa8eb40d43145b77c8a7ddc98c6fae"
+    },
+    "src/components/systemBackdrop.ts": {
+      "text": true,
+      "sha256": "81bfacda14dbc7741f72471e8035d57071ebe1c7b5c993a7705fccc05b592150"
+    },
+    "src/components/systemBackdropBrush.ts": {
+      "text": true,
+      "sha256": "68066834022b7478cbbab082011d8ce3f7d190e0117a8971dd4253f3d227f1fe"
+    },
+    "src/components/SystemBackdropElement.vue": {
+      "text": true,
+      "sha256": "67257fcf4bf4e126db524adf1bcde06b48b90dc98742287aa1580d608ef2090b"
+    },
+    "src/components/systemBackdropHostAdapter.ts": {
+      "text": true,
+      "sha256": "22a52de44535843011619e908cc96accc08c742222ee2bf4db659d9554007ca7"
+    },
+    "src/components/systemBackdropXaml.ts": {
+      "text": true,
+      "sha256": "5f21b26b318e54d1ca0797a442acc900c9446f90a6be7e3ce694eb930d8bbc15"
+    },
+    "src/components/TableView.vue": {
+      "text": true,
+      "sha256": "91c16e348edfa3c6d846db3c28fe544831ae6988e8ca3025eb3d355efb508819"
+    },
+    "src/components/tableViewColumns.ts": {
+      "text": true,
+      "sha256": "63baf4a72821c1358b66ed0009e82bf6cd82d25572d538202b8fa2e5d62ee1eb"
+    },
+    "src/components/TableViewSource.ts": {
+      "text": true,
+      "sha256": "0f8bbc61aa5fa0152cfdfa7efa7af6568cfc434e80129cf92df28fe2aeb283d2"
+    },
+    "src/components/TabView.vue": {
+      "text": true,
+      "sha256": "453d50df01073cbb4b48c36d18b29358bcf4e47056dc2f0ea65d4ea70c54a3ad"
+    },
+    "src/components/tabViewHostAdapter.ts": {
+      "text": true,
+      "sha256": "2923b3f375316724952617aa64b063447f8de7d7cb286fe5ac0119fd58fbff87"
+    },
+    "src/components/TabViewItem.vue": {
+      "text": true,
+      "sha256": "caf9be64fcf3d8f755748ef4b654a72c6d40701064d28172bf476d7e6ad719e8"
+    },
+    "src/components/tabViewNativeDragBridge.ts": {
+      "text": true,
+      "sha256": "b96fa2cf9d11aab70ec025469c59b0872b232ee069a45d1aaba3020962bf2277"
+    },
+    "src/components/TabViewProperties.ts": {
+      "text": true,
+      "sha256": "6fb2146888579814a2d899acd3d44480cd749fd26a4d683f38b9ebe6204793f8"
+    },
+    "src/components/tabViewResources.ts": {
+      "text": true,
+      "sha256": "874dfffc8af8f750830b3a917c5df043e5f3d79aaf9987cf1fbec01129198ff6"
+    },
+    "src/components/tabViewRuntime.ts": {
+      "text": true,
+      "sha256": "5d553c9be08c8f967eabde3bca1a75b0804b67aa65a501846de841638dc4484e"
+    },
+    "src/components/tabViewStyles.css": {
+      "text": true,
+      "sha256": "587e1a208e664fc87494b92329acaf8cc4931f40b66311c02027f7b0d75fcadf"
+    },
+    "src/components/tabViewToolTip.ts": {
+      "text": true,
+      "sha256": "a1499c2337223d13642bfbf889584ac268fd7cec68ffd942903e7838563498e7"
+    },
+    "src/components/TeachingTip.vue": {
+      "text": true,
+      "sha256": "bbe46670ea9195ccc28800edfa46ab14ec7053c8f24a20799d673a6995fcc22b"
+    },
+    "src/components/teachingTipPlacement.ts": {
+      "text": true,
+      "sha256": "080132a9b6f0124e1796bf6ee5641de51b53a3a962b20f0b3ac05dcf9e8bf65a"
+    },
+    "src/components/TeachingTipProperties.ts": {
+      "text": true,
+      "sha256": "4ec474bc70c4c77af5047a96797b6cb021330312eddbf06db4a36465abf55246"
+    },
+    "src/components/TextBlock.vue": {
+      "text": true,
+      "sha256": "7df131279e7c5b139dac2ebeb656c88c684ea892f6dd33f828e0080f3c9ee846"
+    },
+    "src/components/TextBox.vue": {
+      "text": true,
+      "sha256": "1a4b5dfa036d5ca609301216e228ea90d46a7d7a6c7f3fb16913d8201ff77710"
+    },
+    "src/components/textCommandFlyout.ts": {
+      "text": true,
+      "sha256": "0e961c32ea0771f119ded384c90c59744669213439218ecad06e802a0956943e"
+    },
+    "src/components/textControlResources.ts": {
+      "text": true,
+      "sha256": "07700cc3b9ba1909182667c04acd49b0150bfdbbcc0a37510d180d4151bd3815"
+    },
+    "src/components/TextInline.ts": {
+      "text": true,
+      "sha256": "0f3a5d2b95816eb539e406bc97bab568c50f231c2a8fa4b8a8a79052e0e340c6"
+    },
+    "src/components/textInputTemplate.ts": {
+      "text": true,
+      "sha256": "6521afcdfeed22718c16417b1d461a570379ebed99873d697bc654882edc4b44"
+    },
+    "src/components/ThemeShadow.vue": {
+      "text": true,
+      "sha256": "02fd1dedf200b1ef4a63bc7afda405b10173d6879d6bfc0954365085fd3e39ee"
+    },
+    "src/components/themeShadowRuntime.ts": {
+      "text": true,
+      "sha256": "e2c972107b020c5e8f79608d4ee856e7acde38794dda02855167868ef70b04bd"
+    },
+    "src/components/themeShadowVisual.css": {
+      "text": true,
+      "sha256": "39cb0b4b460e3f0fc544e97cb56bd01925b20c70ba0cb46fe49c8a72ed852d43"
+    },
+    "src/components/themeShadowVisual.ts": {
+      "text": true,
+      "sha256": "cd073b252f052d1a77efbe4f7172a68339632bd9318a988ef4fb994a87830d61"
+    },
+    "src/components/TimePicker.vue": {
+      "text": true,
+      "sha256": "a8a524bad20696ffda2d249e8538ef85e534355eb19d425f2abe363557bf478e"
+    },
+    "src/components/TitleBar.vue": {
+      "text": true,
+      "sha256": "c82f44ef09b8944dd9d9bb685cf1ea034ce3f9c3cf4a06ce4776b9955988442a"
+    },
+    "src/components/TitleBarDragRegion.ts": {
+      "text": true,
+      "sha256": "b624cbc4b0a0ea3bdcdd97d190095670544fe4a8ff3b5e19bd49d655cde2f219"
+    },
+    "src/components/titleBarHostAdapter.ts": {
+      "text": true,
+      "sha256": "717ffdf34221eab265e60c4b9f7b6be879e61a72e8ebeac1b279ee8cb4766930"
+    },
+    "src/components/TitleBarProperties.ts": {
+      "text": true,
+      "sha256": "1ee9d6180f995f2960539a4dde4a1913818175f98a84c06fadd727b27149e00c"
+    },
+    "src/components/titleBarResources.ts": {
+      "text": true,
+      "sha256": "b8be5c5d8ae594ef9558fdd38ee4d6640e086b8a0ac4c57bb931ba7eade76de4"
+    },
+    "src/components/ToggleButton.vue": {
+      "text": true,
+      "sha256": "3ef96010fb9c100797786fce4a107641cfbb010a41ae08cf6e53bb466ac2ab45"
+    },
+    "src/components/ToggleSplitButton.vue": {
+      "text": true,
+      "sha256": "7a94407a590eb26368de40a94b316fafb52b11d8d326b1749d737f9f0928b258"
+    },
+    "src/components/ToggleSwitch.vue": {
+      "text": true,
+      "sha256": "4593532baa09d14002f97d0a85cb552fc2ee48bebf2e5bba881a064261b78b9b"
+    },
+    "src/components/ToolTip.vue": {
+      "text": true,
+      "sha256": "0c05933d90f8f2a1556ee95c86ea91a27e9a0369b103e1696518ce2c0c9de900"
+    },
+    "src/components/toolTipRuntime.ts": {
+      "text": true,
+      "sha256": "5a0cd3d9fe189ebadae8a0b6986da44b95390d9b0c8ece543f9c04d6714188aa"
+    },
+    "src/components/ToolTipService.vue": {
+      "text": true,
+      "sha256": "5aa3912309a29a6731697fae79fdedb894581b54731f4a7b48248816efa24575"
+    },
+    "src/components/ToolTipServiceProperties.ts": {
+      "text": true,
+      "sha256": "00a8d2e4544420ef26ce2ac1509e354d25b2ffeb8ce430e03e7020ea5b5c9e39"
+    },
+    "src/components/TreeView.vue": {
+      "text": true,
+      "sha256": "746ac567860e7b2c20d289b91aecd194020adc7e770da819b1775536cf62d1b6"
+    },
+    "src/components/typography.ts": {
+      "text": true,
+      "sha256": "32b8c5c3df56106864a49481c69e1bd4606cf135a7429c5eefef59783eac129c"
+    },
+    "src/components/UICommandProperties.ts": {
+      "text": true,
+      "sha256": "4f4b83ec5a3968ffad9a0f84aa0c4f59a05d658fd61ffb88aa4d3d91908896ca"
+    },
+    "src/components/uiCommandRuntime.ts": {
+      "text": true,
+      "sha256": "f0aea793b1b1c17d2d986e2f5a08e7c97275b04c84e0264697ba26ad9ca7f34c"
+    },
+    "src/components/uiSettings.ts": {
+      "text": true,
+      "sha256": "8bfa07285e1425315565bc77803ffaf84d92adf6443d6e970ccd3c95ef187e8e"
+    },
+    "src/components/useFlyoutAnimation.ts": {
+      "text": true,
+      "sha256": "2e6e7d910eb94a09488479cbc1ee9f7460557e4f602c700bf6a142c5c03943ac"
+    },
+    "src/components/useInteractionSound.ts": {
+      "text": true,
+      "sha256": "f01f2152124c7ad85487d304341b78752e5c79c47c5fc1f3a912df7b98ea4295"
+    },
+    "src/components/UserControl.ts": {
+      "text": true,
+      "sha256": "b34aecb5a1187381b266058bbd253cf668849e5da3ec3842c06cc042ae8b67f0"
+    },
+    "src/components/VariableSizedWrapGrid.vue": {
+      "text": true,
+      "sha256": "c91293857b989a279c5f65da6438ed11d206dce567fa9bf81721877bb8fffbf2"
+    },
+    "src/components/Viewbox.vue": {
+      "text": true,
+      "sha256": "541709693d3071fd0b89970e5ae96849140aa41d1875242cd67968a50248d2a1"
+    },
+    "src/components/VirtualizingUniformGrid.vue": {
+      "text": true,
+      "sha256": "9e533d197d1913e6b8b636bf2e60155f78204b9a8fe677d7cdf2a0ce39008101"
+    },
+    "src/components/VisualStateManager.ts": {
+      "text": true,
+      "sha256": "55fb78fbcb0dcce1d8729f77b565b6e3c5d8b90ee43c0df49c297351f8157816"
+    },
+    "src/components/Window.vue": {
+      "text": true,
+      "sha256": "7b1bbd0f708cc3d0d3ae70ca4c8f29480717ebadcb3fdd92b3d5c171b9b2b7f5"
+    },
+    "src/components/WrapPanel.vue": {
+      "text": true,
+      "sha256": "447887bcd7d151a83adf4e40bd20c00e76f9c456368e371268f71ff6b55ff505"
+    },
+    "src/components/xamlBrushResources.ts": {
+      "text": true,
+      "sha256": "5740f93be9affaad0568b61f9e90ace3f576e35f38beba98b888ee5ce7b69104"
+    },
+    "src/components/xamlPrimitives.ts": {
+      "text": true,
+      "sha256": "30be93bac18b174200cd122d1f413374f15f18aa219fcd9188dc245ed3b779a1"
+    },
+    "src/components/xamlRuntime.ts": {
+      "text": true,
+      "sha256": "6bdfafb347d3556bb23bb72934fc9e83b15c540d3c98c662ea1d486e2fdbef90"
+    },
+    "src/components/XamlUICommand.ts": {
+      "text": true,
+      "sha256": "1609dc52d37b06a08d1859727b21fdc4e3500233d64825e5d07a3f7910788736"
+    },
+    "src/index.ts": {
+      "text": true,
+      "sha256": "1cd93dc538c175e2b70cbd194747441051c08a2a47769bc109abf6ea110e672d"
+    },
+    "src/runtime.ts": {
+      "text": true,
+      "sha256": "c8e5d39b4767816f5136bd7b49d700a965e8e56cc3673c52f8fa6f3c58eff10c"
+    },
+    "src/shims-vue.d.ts": {
+      "text": true,
+      "sha256": "95e4c5600157860535c4ef5ff7faa48d16fce19b9d990468f47ed926e55f9db0"
+    },
+    "src/styles/accentText.css": {
+      "text": true,
+      "sha256": "7d1a45181b42b1aefe1d7820e8c680ca765cf05549ff68e7451a8c6c6f1c50a4"
+    },
+    "src/styles/animations.css": {
+      "text": true,
+      "sha256": "3904e836b25f2ed218169ccebd285720eae16d54d056b74a0bf876a8eb34e8f1"
+    },
+    "src/styles/buttonResources.css": {
+      "text": true,
+      "sha256": "2ce1ce470d41afb3ac243cc39ef904dc36ff8b4a702a9220976ad5b81ca9881c"
+    },
+    "src/styles/dropDownButtonResources.css": {
+      "text": true,
+      "sha256": "000c346eaea3a7ff2dbdc4561229d33fddd5a63ec1179ee749865d87f0fa8755"
+    },
+    "src/styles/fluent-icons.css": {
+      "text": true,
+      "sha256": "89a4b2efdd133e0d37b02a1dea7967fb01768b5e7cfd057558a52c54b569321a"
+    },
+    "src/styles/icons.css": {
+      "text": true,
+      "sha256": "377072e42692b79897bd1a4f1d99c783d26801216786cd2fc8c03c1000fca118"
+    },
+    "src/styles/pivot.css": {
+      "text": true,
+      "sha256": "ca0f7da8db4867b36d8e01cc15502796122fdbf04f982a3d27cfdea44cbb2604"
+    },
+    "src/styles/swipe.css": {
+      "text": true,
+      "sha256": "1150f5f02203c2f7351bf925ec878c949b57959936b2b38b12bca7ef44799add"
+    },
+    "src/styles/theme.css": {
+      "text": true,
+      "sha256": "dec137c719a2b7a7a9fd7819123171125c2724c3150bd09ec3045788363dbd59"
+    },
+    "src/styles/typography.css": {
+      "text": true,
+      "sha256": "b010507907eafb0ed2941a784b450ec282cd00550c2f8d79fbd8dd9d9513d195"
+    },
+    "src/styles/winuiThemeBrushes.css": {
+      "text": true,
+      "sha256": "d329e358af7712938ed36c427da29bd1a0ee63e1fdd349ef03e7f8987626d54f"
+    },
+    "src/system/clipboard.ts": {
+      "text": true,
+      "sha256": "b586c1996fa3c2056060e5d910d2d76e14df8773c951d1f3496524fbecbd1578"
+    },
+    "src/system/imageThumbnail.ts": {
+      "text": true,
+      "sha256": "96a3f62b9d6b4467a075caeeb86c62354641626cbad86fef490ce93f3a342631"
+    },
+    "src/system/nativeShell.ts": {
+      "text": true,
+      "sha256": "667e5da9066c3a99159e662dada903e202b24a608f2dac210207aac4ab03e390"
+    },
+    "src/system/shellNotifications.ts": {
+      "text": true,
+      "sha256": "c520341b99b334cedfd8029e382acd0a77f52c41e1f2170f98d9898fd124f994"
+    },
+    "src/system/storagePickers.ts": {
+      "text": true,
+      "sha256": "a2b451e303789ca9a3afc373845df52579ca85964d966d8cbef4e345990908c6"
+    },
+    "src/system/winuiPickers.ts": {
+      "text": true,
+      "sha256": "0d071d858a700a1abd8733a51471f43dc825037acb786dfe6480eaba84454d87"
+    },
+    "src/system.ts": {
+      "text": true,
+      "sha256": "b662a97a79e9aa74b2695a0086ab7a45b4e8902d8eb59312c921af8923bbcd6b"
+    },
+    "src/systemAccentColor.ts": {
+      "text": true,
+      "sha256": "7ef28aa2d486e445e009da6dca4d10102c592f0e345704688e136d7b766e5d09"
+    },
+    "src/utils/navigationTransitionInfo.d.ts": {
+      "text": true,
+      "sha256": "cab70c322165445a9805aa6fd4324c37adb4b6a0057f9add3aec2206da59379d"
+    },
+    "src/utils/navigationTransitionInfo.js": {
+      "text": true,
+      "sha256": "e7f235ef480c5027e2970b74d69c2634ea6710299ea9b10892823b7c2877111f"
+    },
+    "src/windowing/applicationWindowBackdrop.ts": {
+      "text": true,
+      "sha256": "48e1116e05cb6c29d8d18d6f9bb8b95c674b3d903a98a77e3247f947b1ebcbe2"
+    },
+    "src/windowing/appWindow.ts": {
+      "text": true,
+      "sha256": "70d93e6c561ce2e286f4fd8092be94a2d039ed921f84012fb63cc1eb576c4e4c"
+    },
+    "src/windowing/multipleWindowHostAdapter.ts": {
+      "text": true,
+      "sha256": "452832c9ad402c94bc8cae2e14ab4d0174a58a3f3d5875249ff524d9dc701158"
+    },
+    "src/windowing/pwaWindowChrome.ts": {
+      "text": true,
+      "sha256": "e755276a7c523b3ccdb3abcc4c120649c0075d80260b235c802692ecf5d85872"
+    },
+    "src/windowing/tabViewPwaBroker.ts": {
+      "text": true,
+      "sha256": "4e275e5aa906d7c681a4b9e6a4736bbe68804a7993149cd5eda763af98cb4bf3"
+    },
+    "src/windowing/tabViewPwaDragBroker.ts": {
+      "text": true,
+      "sha256": "17a1d524fde5a724fdc9be66d2a8cb8bc6d9c06a16d966a0de502e788f6a9989"
+    },
+    "src/windowing/tabViewPwaHost.ts": {
+      "text": true,
+      "sha256": "2f461aef4c7cb0e59ec7937eddc6fd9d9e643316fabd648977cab4698872e0f1"
+    },
+    "src/windowing/tabViewPwaNativeDrag.ts": {
+      "text": true,
+      "sha256": "a12fa1ad4e5185763e3417a49ce44a2dcfeffd8749a2f2f158c86f058954c61e"
+    },
+    "src/windowing/titleBarWindowFrame.ts": {
+      "text": true,
+      "sha256": "6ff66dfe715d2628a4395b63d9c23d3b8d038a80d90fbc8b3541364caa5fba58"
+    },
+    "src/windowing.ts": {
+      "text": true,
+      "sha256": "477cf282a4408b67977f6d51cca8624e3fc815b7456e4c013eee12d1366da2f9"
+    },
+    "THIRD_PARTY_NOTICES.md": {
+      "text": true,
+      "sha256": "9c08d20c21c96c2c4e10ddbfef5a27e849ddcade2836c98b6f644060dd59e667"
+    }
+  }
+}

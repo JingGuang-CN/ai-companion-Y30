@@ -1,0 +1,2 @@
+# Preserve blank lines at EOF in the supplied upstream sources.
+src/** whitespace=-blank-at-eof

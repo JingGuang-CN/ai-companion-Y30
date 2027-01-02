@@ -107,6 +107,7 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         putIfOverride("vision_api_key", s.visionApiKey)
         putIfOverride("vision_model", s.visionModel)
         putIfOverride("vision_enabled", if (s.visionEnabled) "1" else "0")
+        putIfOverride("main_multimodal", if (s.multimodalEnabled) "1" else "0")
         runCatching { ApiConfig.apply(c) }
         api.value = ApiConfig.load(c)
     }

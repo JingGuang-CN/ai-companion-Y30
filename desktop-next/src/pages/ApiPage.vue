@@ -1,0 +1,122 @@
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { Button, InfoBar, PasswordBox, TextBox } from '../ui'
+import { useDesktop } from '../composables/desktop'
+import { t } from '../i18n'
+import ServiceUnavailable from '../components/ServiceUnavailable.vue'
+const { status, updateLlm, perform } = useDesktop()
+const llm = computed(() => status.value?.llm)
+const baseUrl = ref(''),
+  model = ref(''),
+  apiKey = ref(''),
+  saving = ref(false),
+  testing = ref(false)
+const note = ref(''),
+  result = ref(null)
+watch(
+  () => JSON.stringify([llm.value?.baseUrl, llm.value?.model]),
+  () => {
+    baseUrl.value = llm.value?.baseUrl || ''
+    model.value = llm.value?.model || ''
+  },
+  { immediate: true },
+)
+async function save() {
+  if (saving.value) return
+  saving.value = true
+  note.value = ''
+  result.value = null
+  const patch = { baseUrl: baseUrl.value.trim(), model: model.value.trim() }
+  if (apiKey.value.trim()) patch.apiKey = apiKey.value.trim()
+  const res = await updateLlm(patch)
+  saving.value = false
+  if (res?.ok) {
+    apiKey.value = ''
+    note.value = 'common.saved'
+  }
+}
+async function test() {
+  testing.value = true
+  result.value = await perform(() => window.y30.llmTest())
+  testing.value = false
+}
+async function clearKey() {
+  if ((await updateLlm({ apiKey: '' }))?.ok) {
+    apiKey.value = ''
+    note.value = 'api.cleared'
+    result.value = null
+  }
+}
+</script>
+<template>
+  <ServiceUnavailable v-if="!llm" name="llm-deepseek" />
+  <div v-else class="page-content narrow-content">
+    <form class="card form-card" @submit.prevent="save">
+      <div class="card-heading">
+        <div>
+          <h2>{{ t('api.config') }}</h2>
+          <p>{{ t('api.description') }}</p>
+        </div>
+        <span class="badge accent">{{ llm.model }}</span>
+      </div>
+      <TextBox
+        v-model:Text="baseUrl"
+        class="field"
+        data-field="api-base"
+        :Header="t('api.url')"
+        :PlaceholderText="llm.defaults?.baseUrl"
+        :IsSpellCheckEnabled="false"
+      />
+      <TextBox
+        v-model:Text="model"
+        class="field"
+        data-field="api-model"
+        :Header="t('api.model')"
+        :PlaceholderText="llm.defaults?.model"
+        :IsSpellCheckEnabled="false"
+      />
+      <PasswordBox
+        v-model:Password="apiKey"
+        class="field"
+        data-field="api-key"
+        :Header="t('api.key')"
+        :PlaceholderText="llm.hasKey ? t('api.keyHint', { hint: llm.keyHint }) : 'sk-…'"
+      />
+      <p class="field-note">{{ t('api.storage') }}</p>
+      <div class="card-foot">
+        <Button
+          type="submit"
+          data-action="api-save"
+          Style="AccentButtonStyle"
+          :IsEnabled="!saving"
+          >{{ t(saving ? 'common.saving' : 'common.save') }}</Button><Button
+          data-action="api-test"
+          @Click="test"
+          :IsEnabled="!testing"
+          >{{ t(testing ? 'api.testing' : 'api.test') }}</Button
+        ><Button
+          v-if="llm.hasKey && llm.keySource === 'saved'"
+          data-action="api-clear"
+          @Click="clearKey"
+          >{{ t('api.clear') }}</Button
+        ><span v-if="note" class="success-note">{{ t(note) }}</span>
+      </div>
+      <InfoBar
+        v-if="result"
+        class="test-result"
+        :Severity="result.ok ? 'Success' : 'Error'"
+        :IsOpen="true"
+        :IsClosable="false"
+        :Message="
+          result.ok
+            ? t('api.success', {
+                model: result.model,
+                ms: result.latencyMs,
+                reply: result.reply || '',
+              })
+            : t('api.failure', { error: result.error, ms: result.latencyMs })
+        "
+      />
+    </form>
+  </div>
+</template>

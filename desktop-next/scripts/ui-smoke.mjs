@@ -83,6 +83,7 @@ const env = {
   Y30_SMOKE_DIR: shots,
   Y30_SMOKE_BG: bgPath,
   Y30_DATA_DIR: dataDir,
+  Y30_SMOKE_PROFILE: path.join(dataDir, 'electron-profile'),
   // 语音：用假 Python worker（Node 执行）代替真实 Python，验证预热/启动/合成/试听整条链路
   Y30_TTS_PYTHON: process.execPath,
   Y30_TTS_WORKER: path.join(root, 'scripts', 'fake-genie-worker.cjs'),

@@ -34,12 +34,15 @@ data class ApiSettings(
     val visionBaseUrl: String = "",
     val visionApiKey: String = "",
     val visionModel: String = "",
-    val visionEnabled: Boolean = false
+    val visionEnabled: Boolean = false,
+    val multimodalEnabled: Boolean = false
 ) {
     fun usable(): Boolean = enabled && baseUrl.isNotBlank() && apiKey.isNotBlank() && model.isNotBlank()
 
     fun visionUsable(): Boolean =
         visionEnabled && visionBaseUrl.isNotBlank() && visionApiKey.isNotBlank() && visionModel.isNotBlank()
+
+    fun mainMultimodal(): Boolean = multimodalEnabled && usable()
 }
 
 object ApiConfig {
@@ -61,6 +64,9 @@ object ApiConfig {
             visionModel = ProfileOverrides.api(context, "vision_model", p.getString("vision_model", "") ?: ""),
             visionEnabled = ProfileOverrides.apiBool(
                 context, "vision_enabled", p.getBoolean("vision_enabled", false)
+            ),
+            multimodalEnabled = ProfileOverrides.apiBool(
+                context, "main_multimodal", p.getBoolean("main_multimodal", false)
             )
         )
     }
@@ -75,6 +81,7 @@ object ApiConfig {
             .putString("vision_api_key", s.visionApiKey.trim())
             .putString("vision_model", s.visionModel.trim())
             .putBoolean("vision_enabled", s.visionEnabled)
+            .putBoolean("main_multimodal", s.multimodalEnabled)
             .apply()
         apply(context)
     }
@@ -105,7 +112,8 @@ private data class RoundResult(
     val chunks: Int = 0,
     val aborted: Boolean = false,
     val thoughtChars: Int = 0,
-    val thought: String = ""
+    val thought: String = "",
+    val usage: LlmUsage? = null
 )
 
 class OpenAiCompatLlmClient(
@@ -140,9 +148,11 @@ class OpenAiCompatLlmClient(
 
     override suspend fun chatWithThought(
         history: List<LlmChatMessage>,
-        control: GenerationHandle?
+        control: GenerationHandle?,
+        cid: String
     ): LlmReply = withContext(Dispatchers.IO) {
         if (endpoint.isBlank()) return@withContext LlmReply("（接口地址无效：请在设置里填写完整的接口地址）")
+        //
         val msgs = mutableListOf<JsonObject>()
         val sysPrefix = StringBuilder()
         toolRunner?.let { sysPrefix.append(it.buildSystemMessage()) }
@@ -163,10 +173,24 @@ class OpenAiCompatLlmClient(
         }
         for (i in from until history.size) {
             val m = history[i]
-            msgs.add(buildJsonObject {
+            msgs.add(if (m.images.isEmpty()) buildJsonObject {
                 put("role", m.role)
                 put("content", m.content)
                 if (toolRunner != null && m.role == "assistant") put("reasoning_content", REASONING_PLACEHOLDER)
+            } else buildJsonObject {
+                put("role", m.role)
+                put("content", buildJsonArray {
+                    add(buildJsonObject {
+                        put("type", "text")
+                        put("text", m.content)
+                    })
+                    m.images.forEach { url ->
+                        add(buildJsonObject {
+                            put("type", "image_url")
+                            put("image_url", buildJsonObject { put("url", url) })
+                        })
+                    }
+                })
             })
         }
 
@@ -232,6 +256,16 @@ class OpenAiCompatLlmClient(
                     (if (r.toolCalls != null) "，AI 要求调用工具" else "，AI 直接作答")
             )
 
+            r.usage?.let { u ->
+                UsageStats.record(appContext, "MAIN", cid, u)
+                DebugLogger.log(
+                    DebugLevel.CALC, "Api",
+                    "第 ${round} 轮计量：上下文 ${u.promptTokens} tok" +
+                        "（缓存命中 ${u.cacheHitTokens} / 未命中 ${u.cacheMissTokens}）" +
+                        "，输出 ${u.completionTokens} tok"
+                )
+            }
+
             val toolCalls = r.toolCalls
             if (toolRunner != null && toolCalls != null && toolCalls.isNotEmpty()) {
                 if (control?.isCancelled == true) return@withContext LlmReply("", thoughtBuf.toString())
@@ -252,8 +286,33 @@ class OpenAiCompatLlmClient(
                     msgs.add(buildJsonObject {
                         put("role", "tool")
                         put("tool_call_id", callId)
-                        put("content", toolRunner.execute(fnName, fnArgs))
+                        put("content", toolRunner.execute(fnName, fnArgs, cid))
                     })
+                    if (fnName == com.y30.app.tools.ToolRunner.VIEW_IMAGE) {
+                        val no = runCatching {
+                            Json.parseToJsonElement(fnArgs).jsonObject["no"]
+                                ?.jsonPrimitive?.contentOrNull?.trim()?.toIntOrNull()
+                        }.getOrNull() ?: 0
+                        val path = toolRunner.imagePathByNo(no)
+                        val b64 = path?.let { com.y30.app.data.ImageStore.toJpegBase64(it) }
+                        if (b64 != null) {
+                            msgs.add(buildJsonObject {
+                                put("role", "user")
+                                put("content", buildJsonArray {
+                                    add(buildJsonObject {
+                                        put("type", "text")
+                                        put("text", "[已调取图 #$no 原图，可直接看图作答]")
+                                    })
+                                    add(buildJsonObject {
+                                        put("type", "image_url")
+                                        put("image_url", buildJsonObject {
+                                            put("url", "data:image/jpeg;base64,$b64")
+                                        })
+                                    })
+                                })
+                            })
+                        }
+                    }
                 }
             } else {
                 return@withContext LlmReply(
@@ -279,6 +338,9 @@ class OpenAiCompatLlmClient(
         val payload = if (stream) buildJsonObject {
             body.forEach { (k, v) -> put(k, v) }
             put("stream", true)
+            if (Y30Params.bool(appContext, Y30Params.STREAM_USAGE)) {
+                put("stream_options", buildJsonObject { put("include_usage", true) })
+            }
         } else body
 
         val conn: HttpURLConnection = try {
@@ -326,9 +388,10 @@ class OpenAiCompatLlmClient(
         if (control?.isCancelled == true) return RoundResult(200, aborted = true, waitedSec = secs(started))
         Log.d("Y30Api", "POST $endpoint -> 200 | resp=${raw.take(400)}")
         val (content, toolCalls, thought) = parseMessage(raw)
+        val usage = runCatching { LlmUsage.from(Json.parseToJsonElement(raw).jsonObject) }.getOrNull()
         return RoundResult(200, content = content, toolCalls = toolCalls,
             waitedSec = secs(started), chunks = 1,
-            thoughtChars = thought.length, thought = thought)
+            thoughtChars = thought.length, thought = thought, usage = usage)
     }
 
     private fun readStream(conn: HttpURLConnection, started: Long, control: GenerationHandle?): RoundResult {
@@ -341,6 +404,7 @@ class OpenAiCompatLlmClient(
         var chunks = 0
         var thoughtChars = 0
         var sawSse = false
+        var usage: LlmUsage? = null
         val backlog = java.util.ArrayDeque<String>()
 
         fun mergeToolCalls(arr: JsonArray) {
@@ -359,12 +423,13 @@ class OpenAiCompatLlmClient(
             val payload = t.removePrefix("data:").trim()
             if (payload == "[DONE]") return false
             chunks++
-            val d = try {
-                Json.parseToJsonElement(payload).jsonObject["choices"]
-                    ?.jsonArray?.firstOrNull()?.jsonObject
+            val root = try {
+                Json.parseToJsonElement(payload).jsonObject
             } catch (_: Exception) {
                 null
             } ?: return true
+            runCatching { LlmUsage.from(root)?.let { usage = it } }
+            val d = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: return true
             val piece = d["delta"]?.jsonObject ?: d["message"]?.jsonObject
             piece?.let { p ->
                 p["content"]?.jsonPrimitive?.contentOrNull?.let { content.append(it) }
@@ -407,9 +472,10 @@ class OpenAiCompatLlmClient(
 
         if (!sawSse && oneShot.isNotBlank()) {
             val (c2, tc2, th2) = parseMessage(oneShot.toString())
+            val u2 = runCatching { LlmUsage.from(Json.parseToJsonElement(oneShot.toString()).jsonObject) }.getOrNull()
             return RoundResult(200, content = c2, toolCalls = tc2,
                 waitedSec = secs(started), chunks = chunks,
-                thoughtChars = th2.length, thought = th2)
+                thoughtChars = th2.length, thought = th2, usage = u2)
         }
 
         val toolCalls: JsonArray? = if (ids.isEmpty() && names.isEmpty() && args.isEmpty()) null else buildJsonArray {
@@ -426,7 +492,7 @@ class OpenAiCompatLlmClient(
         }
         return RoundResult(200, content = content.toString(), toolCalls = toolCalls,
             waitedSec = secs(started), chunks = chunks, thoughtChars = thoughtChars,
-            thought = thought.toString())
+            thought = thought.toString(), usage = usage)
     }
 
     private fun parseMessage(raw: String): Triple<String, JsonArray?, String> {
@@ -532,6 +598,8 @@ object VisionClient {
                     )
                 }
                 val raw = conn.inputStream.bufferedReader().use { it.readText() }
+                runCatching { LlmUsage.from(Json.parseToJsonElement(raw).jsonObject) }
+                    .getOrNull()?.let { UsageStats.record(context, "VISION", "", it) }
                 val text = extractText(raw)
                 if (text.isBlank()) Result.failure(IllegalStateException("图片识别返回空内容"))
                 else Result.success(text)

@@ -2,7 +2,13 @@ package com.y30.app.net
 
 data class LlmChatMessage(
     val role: String,
-    val content: String
+    val content: String,
+    /**
+     * 内联图片（data URL，形如 data:image/jpeg;base64,...）。
+     * 仅主模型多模态（图片直通）模式下、用户消息使用；为空时按纯文本序列化，
+     * 序列化成 content 数组由 ApiClient 负责，调用方只管带上原图。
+     */
+    val images: List<String> = emptyList()
 )
 
 data class LlmReply(
@@ -17,7 +23,9 @@ interface LlmClient {
 
     suspend fun chatWithThought(
         history: List<LlmChatMessage>,
-        control: GenerationHandle? = null
+        control: GenerationHandle? = null,
+        /** 归属对话 id：Token 仪表盘按对话分账用；空 = 只记进全局与用途账，不进对话账。 */
+        cid: String = ""
     ): LlmReply = LlmReply(chat(history))
 }
 
