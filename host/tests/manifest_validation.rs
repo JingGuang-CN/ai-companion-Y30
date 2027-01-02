@@ -1,5 +1,5 @@
-use y30_host::json::parse;
-use y30_host::plugin_runtime::{allowed_slots, validate_manifest, PluginManifest};
+use yoruprism_host::json::parse;
+use yoruprism_host::plugin_runtime::{allowed_slots, validate_manifest, PluginManifest};
 
 fn manifest(json: &str) -> PluginManifest {
     let v = parse(json).expect("JSON 应可解析");
@@ -224,13 +224,13 @@ fn known_kinds_all_parse() {
 #[test]
 fn enabled_flag_matches_dirname_when_id_differs() {
     use std::path::PathBuf;
-    use y30_host::plugins::PluginRegistry;
+    use yoruprism_host::plugins::PluginRegistry;
 
-    let area = std::env::temp_dir().join(format!("y30_enabled_{}", std::process::id()));
+    let area = std::env::temp_dir().join(format!("yoruprism_enabled_{}", std::process::id()));
     let _ = std::fs::create_dir_all(area.join("plugins").join("config-demo"));
     std::fs::write(
         area.join("plugins").join("config-demo").join("manifest.json"),
-        r#"{"id":"com.y30.demo.config","name":"C","version":"1.0.0","kind":"python","runtime":{"command":"x"}}"#,
+        r#"{"id":"com.yoruprism.demo.config","name":"C","version":"1.0.0","kind":"python","runtime":{"command":"x"}}"#,
     ).unwrap();
     std::fs::write(area.join("plugins").join("config-demo.enabled"), "").unwrap();
 
@@ -238,18 +238,18 @@ fn enabled_flag_matches_dirname_when_id_differs() {
     let descs = reg.list_descriptors();
     let d = descs
         .iter()
-        .find(|d| d.manifest.id == "com.y30.demo.config")
+        .find(|d| d.manifest.id == "com.yoruprism.demo.config")
         .expect("应能扫到 config-demo");
     assert!(
         d.enabled,
         "id≠目录名时，目录名标志也应视为启用（否则被静默禁用）"
     );
 
-    reg.set_enabled("com.y30.demo.config", false).unwrap();
+    reg.set_enabled("com.yoruprism.demo.config", false).unwrap();
     let descs2 = reg.list_descriptors();
     let d2 = descs2
         .iter()
-        .find(|d| d.manifest.id == "com.y30.demo.config")
+        .find(|d| d.manifest.id == "com.yoruprism.demo.config")
         .unwrap();
     assert!(!d2.enabled, "停用后不应残留启用标志");
 

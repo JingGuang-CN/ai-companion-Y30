@@ -1,1 +1,1 @@
-rootProject.name = "y30-api-protocol-tests"
+rootProject.name = "yoruprism-api-protocol-tests"

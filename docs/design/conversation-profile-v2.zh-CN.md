@@ -9,7 +9,7 @@ flowchart LR
   Settings["设置界面与新建对话"] --> ProfileV2["ProfileV2 配置接口"]
   ProfileV2 --> Profile["ConversationProfile"]
   Profile --> Preferences[("SharedPreferences / p:cid")]
-  ProfileV2 --> Parameters["Y30Params"]
+  ProfileV2 --> Parameters["YoruPrismParams"]
   ProfileV2 --> Character["角色状态与提示词注入"]
   ProfileV2 --> Memory["记忆配置"]
   ProfileV2 --> Heartbeat["心跳与主动消息"]
@@ -18,7 +18,7 @@ flowchart LR
 
 ## 2. 存储结构
 
-偏好文件为 `y30_conversation_profiles`，记录键为 `p:<cid>`。以下 JSON 展示主要字段；数值配置以字符串形式存储。
+偏好文件为 `yoruprism_conversation_profiles`，记录键为 `p:<cid>`。以下 JSON 展示主要字段；数值配置以字符串形式存储。
 
 ```json
 {
@@ -112,7 +112,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-  Service["Y30ForegroundService"] --> Runner["HeartbeatRunner 基准循环"]
+  Service["YoruPrismForegroundService"] --> Runner["HeartbeatRunner 基准循环"]
   Runner --> IDs["读取全部对话 ID"]
   IDs --> Enabled{"该对话心跳与主动消息已启用？"}
   Enabled -->|否| Next["检查下一对话"]

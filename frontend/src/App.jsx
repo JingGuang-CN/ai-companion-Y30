@@ -16,7 +16,7 @@ const icons = ICONS;
 
 function getInitialTheme() {
   try {
-    const saved = localStorage.getItem("y30-theme");
+    const saved = localStorage.getItem("yoruprism-theme");
     if (saved === "dark" || saved === "light") return saved;
   } catch {}
   return "light";
@@ -55,7 +55,7 @@ export default function App() {
 
   React.useEffect(() => {
     applyTheme(theme);
-    try { localStorage.setItem("y30-theme", theme); } catch {}
+    try { localStorage.setItem("yoruprism-theme", theme); } catch {}
   }, [theme]);
 
   React.useEffect(() => {
@@ -69,8 +69,8 @@ export default function App() {
         pluginId ? _HOOK_UNLOAD(pluginId) : Promise.resolve(),
       ]);
     };
-    window.addEventListener("y30:plugins-changed", onPluginsChanged);
-    return () => window.removeEventListener("y30:plugins-changed", onPluginsChanged);
+    window.addEventListener("yoruprism:plugins-changed", onPluginsChanged);
+    return () => window.removeEventListener("yoruprism:plugins-changed", onPluginsChanged);
   }, []);
 
   const toggleTheme = useCallback(() => {
@@ -103,8 +103,8 @@ export default function App() {
     };
     loadMenu();
     const onPluginsChanged = () => { loadMenu(); rendererCache.current.clear(); setPluginStateKey(k => k + 1); };
-    window.addEventListener("y30:plugins-changed", onPluginsChanged);
-    return () => window.removeEventListener("y30:plugins-changed", onPluginsChanged);
+    window.addEventListener("yoruprism:plugins-changed", onPluginsChanged);
+    return () => window.removeEventListener("yoruprism:plugins-changed", onPluginsChanged);
   }, []);
 
   const rendererCache = useRef(new Map());

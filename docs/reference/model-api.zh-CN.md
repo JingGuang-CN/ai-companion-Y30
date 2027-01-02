@@ -9,9 +9,9 @@
 | 范围 | 持久化字段 | 取值与默认值 |
 | ---- | ---------- | ------------ |
 | 桌面端 `llm.json` | `apiFormat` | `chat-completions`（默认）、`responses` |
-| Android `y30_api` 偏好设置及 API 档案覆盖 | `api_format` | 同上；缺失或未知值回落到 Chat Completions |
+| Android `yoruprism_api` 偏好设置及 API 档案覆盖 | `api_format` | 同上；缺失或未知值回落到 Chat Completions |
 | Android 独立视觉偏好设置及 API 档案覆盖 | `vision_api_format` | 同上，与主 API 独立 |
-| Android `y30_params` 偏好设置及参数档案覆盖 | `aux_responses_max_tokens` | 默认 4096，范围 16–32000 token；仅用于 Responses 格式的 F3 与 `PlainLlm` 调用 |
+| Android `yoruprism_params` 偏好设置及参数档案覆盖 | `aux_responses_max_tokens` | 默认 4096，范围 16–32000 token；仅用于 Responses 格式的 F3 与 `PlainLlm` 调用 |
 
 桌面端 `llm.view()` 暴露 `apiFormat`、`defaults.apiFormat`，`llm.configure(patch)` 接受 `apiFormat` 并拒绝不支持的值。插件标识与 IPC 方法不变。
 

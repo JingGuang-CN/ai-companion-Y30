@@ -9,7 +9,7 @@ function OverlayFrame({ content, interactive }) {
   const sandbox = interactive ? "allow-scripts allow-forms allow-modals" : "allow-scripts";
   return (
     <iframe
-      className="y30-overlay-frame"
+      className="yoruprism-overlay-frame"
       title="插件覆盖层（iframe 舱）"
       srcDoc={content}
       sandbox={sandbox}
@@ -20,8 +20,8 @@ function OverlayFrame({ content, interactive }) {
 
 function FloatCard({ overlay }) {
   return (
-    <div className="y30-overlay-card" title={overlay.title}>
-      <div className="y30-overlay-card-body">
+    <div className="yoruprism-overlay-card" title={overlay.title}>
+      <div className="yoruprism-overlay-card-body">
         <OverlayFrame content={overlay.content} interactive />
       </div>
     </div>
@@ -93,10 +93,10 @@ export default function OverlayHost() {
   useEffect(() => {
     mounted.current = true;
     refresh();
-    window.addEventListener("y30:plugins-changed", refresh);
+    window.addEventListener("yoruprism:plugins-changed", refresh);
     return () => {
       mounted.current = false;
-      window.removeEventListener("y30:plugins-changed", refresh);
+      window.removeEventListener("yoruprism:plugins-changed", refresh);
     };
   }, [refresh]);
 
@@ -115,9 +115,9 @@ export default function OverlayHost() {
   return (
     <>
       {bg.length > 0 && (
-        <div className="y30-overlay-bg">
+        <div className="yoruprism-overlay-bg">
           {bg.map((o) => (
-            <div key={o.id} className="y30-overlay-bg-item">
+            <div key={o.id} className="yoruprism-overlay-bg-item">
               <OverlayFrame content={o.content} interactive={false} />
             </div>
           ))}
@@ -127,7 +127,7 @@ export default function OverlayHost() {
         <FloatCard key={o.id} overlay={o} />
       ))}
       {effects.length > 0 && (
-        <div className="y30-overlay-effects">
+        <div className="yoruprism-overlay-effects">
           {effects.map((o) => (
             <PersistentEffect key={o.id} overlay={o} />
           ))}
@@ -135,9 +135,9 @@ export default function OverlayHost() {
       )}
       { }
       {Array.from(unknownSlots.entries()).map(([slot, items]) => (
-        <div key={slot} className="y30-overlay-slot" data-overlay-slot={slot}>
+        <div key={slot} className="yoruprism-overlay-slot" data-overlay-slot={slot}>
           {items.map((o) => (
-            <div key={o.id} className="y30-overlay-unknown-item">
+            <div key={o.id} className="yoruprism-overlay-unknown-item">
               <OverlayFrame content={o.content} interactive={o.slot === "float"} />
             </div>
           ))}

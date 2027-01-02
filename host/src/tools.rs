@@ -455,7 +455,7 @@ mod tests {
 
     #[test]
     fn invoke_reads_real_file() {
-        let path = std::env::temp_dir().join("y30_tool_read_test.txt");
+        let path = std::env::temp_dir().join("yoruprism_tool_read_test.txt");
         std::fs::write(&path, "hello from tool").unwrap();
         let mut sb = ToolSandbox::new();
         let args = Value::Obj(vec![(

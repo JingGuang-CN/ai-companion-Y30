@@ -9,9 +9,9 @@ This reference covers the Electron/Cordis desktop and Android application. The l
 | Scope | Persisted field | Values and default |
 | ----- | --------------- | ------------------ |
 | Desktop `llm.json` | `apiFormat` | `chat-completions` (default), `responses` |
-| Android `y30_api` preferences / API profile overrides | `api_format` | Same values; missing or unknown values fall back to Chat Completions |
+| Android `yoruprism_api` preferences / API profile overrides | `api_format` | Same values; missing or unknown values fall back to Chat Completions |
 | Android independent vision preferences / API profile overrides | `vision_api_format` | Same values and fallback, independent of the main API |
-| Android `y30_params` preferences / parameter profile overrides | `aux_responses_max_tokens` | 4096 by default; 16–32000 tokens; applies only to F3 and `PlainLlm` callers using Responses |
+| Android `yoruprism_params` preferences / parameter profile overrides | `aux_responses_max_tokens` | 4096 by default; 16–32000 tokens; applies only to F3 and `PlainLlm` callers using Responses |
 
 Desktop `llm.view()` exposes `apiFormat` and `defaults.apiFormat`, and `llm.configure(patch)` accepts `apiFormat`. Unsupported values are rejected. The plugin identifier and IPC methods remain unchanged.
 

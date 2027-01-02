@@ -1,5 +1,5 @@
 {
-  "name": "@y30/agent-loop",
+  "name": "@yoruprism/agent-loop",
   "version": "0.1.0",
   "description": "对话主循环：注入 llm / session / tools，负责工具调用循环与落库"
 }

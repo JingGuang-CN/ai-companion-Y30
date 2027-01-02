@@ -1,5 +1,5 @@
 {
-  "name": "@y30/tools-shell",
+  "name": "@yoruprism/tools-shell",
   "version": "0.1.0",
   "description": "工具注册表：带一个 shell_exec 工具，供 agent-loop 调用"
 }

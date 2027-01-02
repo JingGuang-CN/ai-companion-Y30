@@ -1,9 +1,9 @@
 [package]
-name = "y30-core"
+name = "yoruprism-core"
 version = "0.0.1"
 edition = "2021"
-description = "Dependency-free ownership and lifecycle primitives for Y30 plugins"
+description = "Dependency-free ownership and lifecycle primitives for YoruPrism plugins"
 
 [lib]
-name = "y30_core"
+name = "yoruprism_core"
 path = "src/lib.rs"

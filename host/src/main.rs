@@ -9,12 +9,12 @@ fn main() -> ExitCode {
     let area = if args.len() >= 2 {
         args[1].clone()
     } else {
-        std::env::var("Y30_AREA").unwrap_or_default()
+        std::env::var("YORUPRISM_AREA").unwrap_or_default()
     };
-    match y30_host::run_stdio(&area) {
+    match yoruprism_host::run_stdio(&area) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("y30-host: {e}");
+            eprintln!("yoruprism-host: {e}");
             ExitCode::FAILURE
         }
     }

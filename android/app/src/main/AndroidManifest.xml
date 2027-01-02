@@ -58,23 +58,23 @@
 
 
     <queries>
-        <package android:name="com.y30.vmem" />
+        <package android:name="com.yoruprism.vmem" />
         <intent>
-            <action android:name="com.y30.vmem.IMemoryService" />
+            <action android:name="com.yoruprism.vmem.IMemoryService" />
         </intent>
 
         <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
     <application
-        android:name=".Y30App"
-        android:label="Y30"
+        android:name=".YoruPrismApp"
+        android:label="YoruPrism"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:allowBackup="true"
         android:usesCleartextTraffic="true"
-        android:theme="@style/Theme.Y30">
+        android:theme="@style/Theme.YoruPrism">
 
 
         <provider
@@ -90,7 +90,7 @@
             android:name=".test.SeedMemoryReceiver"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.y30.app.SEED_MEMORY" />
+                <action android:name="com.yoruprism.app.SEED_MEMORY" />
             </intent-filter>
         </receiver>
 
@@ -98,7 +98,7 @@
             android:name=".test.ImportMessagesReceiver"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.y30.app.IMPORT_MESSAGES" />
+                <action android:name="com.yoruprism.app.IMPORT_MESSAGES" />
             </intent-filter>
         </receiver>
 
@@ -106,7 +106,7 @@
             android:name=".test.RecallProbeReceiver"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.y30.app.RECALL_PROBE" />
+                <action android:name="com.yoruprism.app.RECALL_PROBE" />
             </intent-filter>
         </receiver>
 
@@ -114,7 +114,7 @@
             android:name=".test.SttProbeReceiver"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.y30.app.STT_PROBE" />
+                <action android:name="com.yoruprism.app.STT_PROBE" />
             </intent-filter>
         </receiver>
 
@@ -132,7 +132,7 @@
 
 
         <service
-            android:name=".service.Y30ForegroundService"
+            android:name=".service.YoruPrismForegroundService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
@@ -142,7 +142,7 @@
 
 
         <receiver
-            android:name=".service.Y30BootReceiver"
+            android:name=".service.YoruPrismBootReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -154,9 +154,9 @@
 
 
         <service
-            android:name=".service.Y30AccessibilityService"
+            android:name=".service.YoruPrismAccessibilityService"
             android:exported="false"
-            android:label="Y30 无障碍操作"
+            android:label="YoruPrism 无障碍操作"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -168,9 +168,9 @@
 
 
         <service
-            android:name=".service.Y30NotifListener"
+            android:name=".service.YoruPrismNotifListener"
             android:exported="false"
-            android:label="Y30 消息助手"
+            android:label="YoruPrism 消息助手"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

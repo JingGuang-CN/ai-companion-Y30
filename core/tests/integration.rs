@@ -1,11 +1,11 @@
 use std::collections::HashSet;
-use y30_core::seams::coordinator::{Capability, PluginSpec};
-use y30_core::seams::extend::{
+use yoruprism_core::seams::coordinator::{Capability, PluginSpec};
+use yoruprism_core::seams::extend::{
     ContentAction, ContentNode, ExtensionLifetime, LayoutPriority, LayoutRequest, Operation, Phase,
     Region,
 };
-use y30_core::seams::host::HostAssembly;
-use y30_core::seams::ui::UiEntry;
+use yoruprism_core::seams::host::HostAssembly;
+use yoruprism_core::seams::ui::UiEntry;
 
 #[test]
 fn integration_full_plugin_lifecycle() {

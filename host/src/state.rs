@@ -267,7 +267,7 @@ mod tests {
 
     fn tmp_area(tag: &str) -> String {
         let dir = std::env::temp_dir()
-            .join(format!("y30_store_test_{tag}_{}", now_u64()))
+            .join(format!("yoruprism_store_test_{tag}_{}", now_u64()))
             .to_string_lossy()
             .into_owned();
         let _ = std::fs::create_dir_all(&dir);

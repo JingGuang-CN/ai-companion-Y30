@@ -1,8 +1,8 @@
-use y30_core::seams::activation::PluginActivation;
-use y30_core::seams::identity::ActivationId;
-use y30_core::seams::registry::Registry;
-use y30_core::seams::resource::ResourceRegistry;
-use y30_core::seams::ui::{Overlay, UiEntry, UiSlotRegistry};
+use yoruprism_core::seams::activation::PluginActivation;
+use yoruprism_core::seams::identity::ActivationId;
+use yoruprism_core::seams::registry::Registry;
+use yoruprism_core::seams::resource::ResourceRegistry;
+use yoruprism_core::seams::ui::{Overlay, UiEntry, UiSlotRegistry};
 
 #[test]
 fn ui_claim_entry_and_query() {

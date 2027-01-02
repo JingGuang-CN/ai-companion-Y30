@@ -7,15 +7,15 @@ import { spawn, spawnSync } from "node:child_process";
 const isTauriDev = process.env.TAURI_ENV_DEBUG === "true" ||
   process.argv.some(a => a.includes("tauri"));
 
-function y30Bridge() {
+function yoruprismBridge() {
   const resolveBin = () => {
-    const envBin = process.env.Y30_HOST_BIN;
+    const envBin = process.env.YORUPRISM_HOST_BIN;
     if (envBin) return envBin;
     const root = path.resolve(fileURLToPath(new URL(".", import.meta.url)));
-    return path.join(root, "..", "host", "target", "debug", "y30-host.exe");
+    return path.join(root, "..", "host", "target", "debug", "yoruprism-host.exe");
   };
 
-  const area = path.join(fileURLToPath(new URL(".", import.meta.url)), "..", ".y30-data");
+  const area = path.join(fileURLToPath(new URL(".", import.meta.url)), "..", ".yoruprism-data");
 
   let host = null; // { child, inflight:Map<reqId, {resolve,reject}>, buf }
   let nextReq = 1;
@@ -83,17 +83,17 @@ function y30Bridge() {
   };
 
   return {
-    name: "y30-bridge",
+    name: "yoruprism-bridge",
     configureServer(server) {
       if (!isTauriDev) {
         const r0 = startHost();
         if (!r0.ok) {
-          server.config.logger.error(`[y30-bridge] ${r0.reason}`);
+          server.config.logger.error(`[yoruprism-bridge] ${r0.reason}`);
         } else {
-          server.config.logger.info(`[y30-bridge] backend 就绪：${host.bin}`);
+          server.config.logger.info(`[yoruprism-bridge] backend 就绪：${host.bin}`);
         }
       } else {
-        server.config.logger.info(`[y30-bridge] Tauri dev 模式，backend 由 shell 管理`);
+        server.config.logger.info(`[yoruprism-bridge] Tauri dev 模式，backend 由 shell 管理`);
       }
       server.middlewares.use("/rpc", (req, res) => {
         if (req.method !== "POST") {
@@ -129,7 +129,7 @@ function y30Bridge() {
 }
 
 export default defineConfig({
-  plugins: [react(), y30Bridge()],
+  plugins: [react(), yoruprismBridge()],
   base: "./",
   server: { port: 5173, strictPort: true },
   define: {

@@ -99,11 +99,14 @@ impl Session {
             reload_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         };
         if let Ok(lm) = s.log_mgr.lock() {
-            lm.append("INFO", "system", "Y30 backend starting");
+            lm.append("INFO", "system", "YoruPrism backend starting");
             lm.append(
                 "INFO",
                 "system",
-                &format!("y30-host version: {} (probe)", env!("CARGO_PKG_VERSION")),
+                &format!(
+                    "yoruprism-host version: {} (probe)",
+                    env!("CARGO_PKG_VERSION")
+                ),
             );
             lm.append("INFO", "system", &format!("area: {}", area));
             lm.append("INFO", "system", &format!("log file: {}", lm.log_path()));
@@ -129,7 +132,11 @@ impl Session {
 
     pub fn log_shutdown(&self, reason: &str) {
         if let Ok(lm) = self.log_mgr.lock() {
-            lm.append("INFO", "system", &format!("Y30 backend stopping: {reason}"));
+            lm.append(
+                "INFO",
+                "system",
+                &format!("YoruPrism backend stopping: {reason}"),
+            );
         }
     }
 
@@ -250,7 +257,7 @@ impl Session {
         let area = self.store.area().to_string();
         let flag = self.reload_flag.clone();
         std::thread::Builder::new()
-            .name("y30-hot-watcher".into())
+            .name("yoruprism-hot-watcher".into())
             .spawn(move || {
                 let interval = std::time::Duration::from_millis(2500);
                 let mut last: Option<String> = None;
@@ -1085,7 +1092,7 @@ impl Session {
             };
         }
         match method {
-            "initialize" => ok(rid, &params, "interface", "y30-rpc"),
+            "initialize" => ok(rid, &params, "interface", "yoruprism-rpc"),
             "ping" => ok(rid, &params, "pong", true),
             "core.log.probe" => {
                 let tag = params
@@ -3451,7 +3458,7 @@ mod tests {
         s.config
             .lock()
             .unwrap()
-            .set_ns("plug-a", &parse(r#"{"appName":"Y30"}"#).unwrap())
+            .set_ns("plug-a", &parse(r#"{"appName":"YoruPrism"}"#).unwrap())
             .unwrap();
 
         let (_tx, rx): (
@@ -3496,7 +3503,7 @@ mod tests {
         assert!(r1.contains("\"pong\":true"), "ping 响应: {r1}");
         let r2 = stdin_rx.try_recv().expect("响应2");
         assert!(r2.contains("\"appName\""), "config.get 响应含值: {r2}");
-        assert!(r2.contains("Y30"), "config.get 值: {r2}");
+        assert!(r2.contains("YoruPrism"), "config.get 值: {r2}");
         let r3 = stdin_rx.try_recv().expect("响应3");
         assert!(r3.contains("\"error\""), "未知宿主命令回 error: {r3}");
         assert!(stdin_rx.try_recv().is_err(), "不应有多余响应");
@@ -3601,7 +3608,7 @@ mod tests {
     #[test]
     fn snapshot_save_get_restore_delete() {
         let dir = std::env::temp_dir()
-            .join("y30_session_snap")
+            .join("yoruprism_session_snap")
             .to_string_lossy()
             .into_owned();
         let _ = std::fs::create_dir_all(&dir);
@@ -3631,7 +3638,7 @@ mod tests {
     #[test]
     fn restore_by_id_not_latest() {
         let dir = std::env::temp_dir()
-            .join("y30_session_restore")
+            .join("yoruprism_session_restore")
             .to_string_lossy()
             .into_owned();
         let _ = std::fs::create_dir_all(&dir);
@@ -3667,7 +3674,7 @@ mod tests {
     #[test]
     fn reset_rebuilds_runtime_keeps_store() {
         let dir = std::env::temp_dir()
-            .join("y30_session_reset")
+            .join("yoruprism_session_reset")
             .to_string_lossy()
             .into_owned();
         let _ = std::fs::create_dir_all(&dir);

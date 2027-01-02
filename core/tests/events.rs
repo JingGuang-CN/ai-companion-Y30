@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
-use y30_core::seams::coordinator::Capability;
-use y30_core::seams::events::{CapabilityBus, CapabilityChange, ChangeKind};
+use yoruprism_core::seams::coordinator::Capability;
+use yoruprism_core::seams::events::{CapabilityBus, CapabilityChange, ChangeKind};
 
 #[test]
 fn bus_watch_and_publish() {
@@ -157,7 +157,7 @@ fn bus_unwatch_nonexistent_token() {
     let mut bus = CapabilityBus::new();
     let cap = Capability("core.store".into());
 
-    bus.unwatch(&cap, y30_core::seams::events::WatchToken(999));
+    bus.unwatch(&cap, yoruprism_core::seams::events::WatchToken(999));
 }
 
 #[test]

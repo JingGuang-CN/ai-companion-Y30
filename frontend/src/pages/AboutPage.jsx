@@ -19,7 +19,7 @@ export default function AboutPage() {
           <div className="info-grid">
             <div className="info-item">
               <span className="info-label">应用名称</span>
-              <span className="info-value">Y30 Companion</span>
+              <span className="info-value">YoruPrism Companion</span>
             </div>
             <div className="info-item">
               <span className="info-label">版本</span>
@@ -76,7 +76,7 @@ export default function AboutPage() {
         <div className="section">
           <h3>关于本应用</h3>
           <p style={{ fontSize: "14px", color: "var(--text-secondary)", lineHeight: 1.8 }}>
-            Y30 Companion 是一个薄核心桌面 AI 伴侣应用：内置基础设置与关于。
+            YoruPrism Companion 是一个薄核心桌面 AI 伴侣应用：内置基础设置与关于。
             其余能力（聊天、立绘渲染、对话记忆、TTS 语音、日记、Agent 等）均按照「一切皆插件」的
             设计待由后续插件提供。插件通过 registerRenderer 注册页面形态，位置/特性由配置驱动，不写死。
           </p>

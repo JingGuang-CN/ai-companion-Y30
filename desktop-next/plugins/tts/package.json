@@ -1,5 +1,5 @@
 {
-  "name": "@y30/tts",
+  "name": "@yoruprism/tts",
   "version": "0.1.0",
   "description": "语音合成：Genie-TTS 服务端（默认）+ 可扩展多引擎配置；<tts> 标记语音气泡、概率闸门、朗读按钮；自动适配裸 PCM / WAV / MP3 / OGG / FLAC"
 }

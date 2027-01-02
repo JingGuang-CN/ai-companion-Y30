@@ -92,7 +92,7 @@ const pages = {
       <div class="workspace" :data-page="page">
         <div class="page-header">
           <div>
-            <div class="eyebrow">Y30 / {{ page.toUpperCase() }}</div>
+            <div class="eyebrow">YoruPrism / {{ page.toUpperCase() }}</div>
             <h1>{{ selected?.Content }}</h1>
             <p>{{ t('sub.' + page) }}</p>
           </div>

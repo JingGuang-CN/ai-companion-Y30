@@ -103,7 +103,7 @@ export async function createHost({ pluginsDir, dataDir, onUiState, onEvent, plug
       }
       entry.error = null
       entry.fiber = ctx.use(entry.component, configFor(id))
-      log(`挂载 ${id}（@y30/${id} v${entry.version}）`)
+      log(`挂载 ${id}（@yoruprism/${id} v${entry.version}）`)
     } catch (err) {
       entry.error = err
       entry.fiber = null

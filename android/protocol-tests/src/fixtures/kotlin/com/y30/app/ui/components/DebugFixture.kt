@@ -1,7 +1,0 @@
-package com.y30.app.ui.components
-
-enum class DebugLevel { INFO, WARN, ERROR }
-
-object DebugLogger {
-    fun log(level: DebugLevel, tag: String, message: String) = Unit
-}

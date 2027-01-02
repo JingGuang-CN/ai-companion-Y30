@@ -2,7 +2,7 @@
 
 **English** | [简体中文](architecture.zh-CN.md)
 
-Y30 provides an Android companion application, an Electron desktop application, and a legacy Rust/Tauri desktop implementation. Character, emotion, relationship, and proactive interaction are product concepts. Runtime components represent these concepts as explicit state, configuration, and model inputs.
+YoruPrism provides an Android companion application, an Electron desktop application, and a legacy Rust/Tauri desktop implementation. Character, emotion, relationship, and proactive interaction are product concepts. Runtime components represent these concepts as explicit state, configuration, and model inputs.
 
 ## Application boundaries
 
@@ -32,7 +32,7 @@ flowchart TB
 
 | Stack          | Application entry                          | Composition                                    | Persistence                                      |
 | -------------- | ------------------------------------------ | ---------------------------------------------- | ------------------------------------------------ |
-| Android        | `MainActivity` and `Y30App`                | Compose, ViewModel, domain and device services | Room and SharedPreferences                       |
+| Android        | `MainActivity` and `YoruPrismApp`                | Compose, ViewModel, domain and device services | Room and SharedPreferences                       |
 | Electron       | `desktop-next/electron/main.cjs`           | Electron IPC and a Cordis context              | JSON configuration, sessions, vectors, and audio |
 | Legacy desktop | `shell/src/main.rs` and `host/src/main.rs` | Tauri commands and NDJSON-RPC over stdio       | Host-managed files and snapshots                 |
 
@@ -107,7 +107,7 @@ flowchart TB
   Character --> State["Emotion and relationship variables"]
   State --> Chat
   Profiles --> Chat
-  Service["Y30ForegroundService"] --> Runner["HeartbeatRunner"]
+  Service["YoruPrismForegroundService"] --> Runner["HeartbeatRunner"]
   Profiles --> Runner
   State --> Runner
   Runner --> Gate["Probability sampling and model decision"]

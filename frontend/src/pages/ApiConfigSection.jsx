@@ -62,7 +62,7 @@ export default function ApiConfigSection() {
 
   if (loadingError) {
     return (
-      <div className="card y30-api-config" style={{ padding: 14 }}>
+      <div className="card yoruprism-api-config" style={{ padding: 14 }}>
         <div style={{ color: "var(--danger, #d33)", textAlign: "center", padding: "12px" }}>
           <p>{loadingError}</p>
           <button className="btn" onClick={() => { setLoadingError(null); loadConfig(); }}>重试</button>
@@ -72,7 +72,7 @@ export default function ApiConfigSection() {
   }
   if (!config) {
     return (
-      <div className="card y30-api-config" style={{ padding: 14 }}>
+      <div className="card yoruprism-api-config" style={{ padding: 14 }}>
         <div className="muted" style={{ fontSize: 13 }}>API 配置加载中...</div>
       </div>
     );
@@ -159,7 +159,7 @@ export default function ApiConfigSection() {
   };
 
   return (
-    <div className="y30-api-config" style={{ padding: 0, boxSizing: "border-box" }}>
+    <div className="yoruprism-api-config" style={{ padding: 0, boxSizing: "border-box" }}>
       <style>{API_CSS}</style>
       {toast && <div className="api-toast">{toast}</div>}
 
@@ -273,34 +273,34 @@ export default function ApiConfigSection() {
 }
 
 const API_CSS = `
-.y30-api-config { --radius-sm: 8px; }
-.y30-api-config, .y30-api-config * { box-sizing: border-box; }
-.y30-api-config .api-toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: var(--bg-card, #fff); border: 1px solid var(--border, rgba(0,0,0,0.12)); border-radius: 8px; padding: 8px 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.12); z-index: 1000; }
-.y30-api-config .api-section { background: var(--bg-card, #fff); border: 1px solid var(--border, rgba(0,0,0,0.08)); border-radius: var(--radius-sm); padding: 14px; }
-.y30-api-config .api-section-title { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--text-secondary, #616161); }
-.y30-api-config .preset-grid { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
-.y30-api-config .preset-label { font-size: 12px; color: var(--text-secondary, #616161); }
-.y30-api-config .form-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.y30-api-config .form-group { flex: 1; min-width: 120px; display: flex; flex-direction: column; gap: 4px; }
-.y30-api-config .form-group label { font-size: 12px; color: var(--text-secondary, #616161); }
-.y30-api-config .input { width: 100%; padding: 8px 10px; background: var(--bg-input, var(--bg-card, #fff)); border: 1px solid var(--border, rgba(0,0,0,0.12)); border-radius: 6px; color: var(--text, #1a1a1a); font-size: 13px; outline: none; font-family: inherit; }
-.y30-api-config .input:focus { border-color: var(--accent, #009faa); }
-.y30-api-config .upstream-card { border: 1px solid var(--border, rgba(0,0,0,0.12)); border-radius: var(--radius-sm); padding: 14px; margin-bottom: 14px; background: var(--bg, #fff); }
-.y30-api-config .upstream-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.y30-api-config .upstream-actions { display: flex; gap: 6px; }
-.y30-api-config .fallback-keys-section { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
-.y30-api-config .fallback-keys-section > label { font-size: 12px; color: var(--text-secondary, #616161); }
-.y30-api-config .fallback-key-row { display: flex; gap: 6px; align-items: center; }
-.y30-api-config .channel-save-bar { display: flex; gap: 10px; align-items: center; }
-.y30-api-config .btn { padding: 7px 14px; border: 1px solid var(--border-strong, rgba(0,0,0,0.18)); border-radius: 6px; font-size: 13px; cursor: pointer; background: var(--bg-input, var(--bg-card, #fff)); color: var(--text, #1a1a1a); font-family: inherit; }
-.y30-api-config .btn:disabled { opacity: .5; cursor: not-allowed; }
-.y30-api-config .btn-sm { padding: 5px 10px; font-size: 12px; }
-.y30-api-config .btn-primary { background: var(--accent, #009faa); color: var(--text-on-accent, #fff); border: 1px solid var(--accent, #009faa); font-weight: 500; }
-.y30-api-config .btn-danger { color: var(--danger, #d33); border-color: var(--danger, #d33); background: transparent; }
-.y30-api-config .toggle-switch { position: relative; display: inline-block; width: 40px; height: 22px; }
-.y30-api-config .toggle-switch input { opacity: 0; width: 0; height: 0; }
-.y30-api-config .toggle-slider { position: absolute; cursor: pointer; inset: 0; background: var(--bg2, rgba(0,0,0,0.16)); border-radius: 22px; transition: .2s; }
-.y30-api-config .toggle-slider:before { content: ''; position: absolute; height: 16px; width: 16px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: .2s; }
-.y30-api-config .toggle-switch input:checked + .toggle-slider { background: var(--accent, #009faa); }
-.y30-api-config .toggle-switch input:checked + .toggle-slider:before { transform: translateX(18px); }
+.yoruprism-api-config { --radius-sm: 8px; }
+.yoruprism-api-config, .yoruprism-api-config * { box-sizing: border-box; }
+.yoruprism-api-config .api-toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: var(--bg-card, #fff); border: 1px solid var(--border, rgba(0,0,0,0.12)); border-radius: 8px; padding: 8px 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.12); z-index: 1000; }
+.yoruprism-api-config .api-section { background: var(--bg-card, #fff); border: 1px solid var(--border, rgba(0,0,0,0.08)); border-radius: var(--radius-sm); padding: 14px; }
+.yoruprism-api-config .api-section-title { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--text-secondary, #616161); }
+.yoruprism-api-config .preset-grid { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.yoruprism-api-config .preset-label { font-size: 12px; color: var(--text-secondary, #616161); }
+.yoruprism-api-config .form-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.yoruprism-api-config .form-group { flex: 1; min-width: 120px; display: flex; flex-direction: column; gap: 4px; }
+.yoruprism-api-config .form-group label { font-size: 12px; color: var(--text-secondary, #616161); }
+.yoruprism-api-config .input { width: 100%; padding: 8px 10px; background: var(--bg-input, var(--bg-card, #fff)); border: 1px solid var(--border, rgba(0,0,0,0.12)); border-radius: 6px; color: var(--text, #1a1a1a); font-size: 13px; outline: none; font-family: inherit; }
+.yoruprism-api-config .input:focus { border-color: var(--accent, #009faa); }
+.yoruprism-api-config .upstream-card { border: 1px solid var(--border, rgba(0,0,0,0.12)); border-radius: var(--radius-sm); padding: 14px; margin-bottom: 14px; background: var(--bg, #fff); }
+.yoruprism-api-config .upstream-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.yoruprism-api-config .upstream-actions { display: flex; gap: 6px; }
+.yoruprism-api-config .fallback-keys-section { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.yoruprism-api-config .fallback-keys-section > label { font-size: 12px; color: var(--text-secondary, #616161); }
+.yoruprism-api-config .fallback-key-row { display: flex; gap: 6px; align-items: center; }
+.yoruprism-api-config .channel-save-bar { display: flex; gap: 10px; align-items: center; }
+.yoruprism-api-config .btn { padding: 7px 14px; border: 1px solid var(--border-strong, rgba(0,0,0,0.18)); border-radius: 6px; font-size: 13px; cursor: pointer; background: var(--bg-input, var(--bg-card, #fff)); color: var(--text, #1a1a1a); font-family: inherit; }
+.yoruprism-api-config .btn:disabled { opacity: .5; cursor: not-allowed; }
+.yoruprism-api-config .btn-sm { padding: 5px 10px; font-size: 12px; }
+.yoruprism-api-config .btn-primary { background: var(--accent, #009faa); color: var(--text-on-accent, #fff); border: 1px solid var(--accent, #009faa); font-weight: 500; }
+.yoruprism-api-config .btn-danger { color: var(--danger, #d33); border-color: var(--danger, #d33); background: transparent; }
+.yoruprism-api-config .toggle-switch { position: relative; display: inline-block; width: 40px; height: 22px; }
+.yoruprism-api-config .toggle-switch input { opacity: 0; width: 0; height: 0; }
+.yoruprism-api-config .toggle-slider { position: absolute; cursor: pointer; inset: 0; background: var(--bg2, rgba(0,0,0,0.16)); border-radius: 22px; transition: .2s; }
+.yoruprism-api-config .toggle-slider:before { content: ''; position: absolute; height: 16px; width: 16px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+.yoruprism-api-config .toggle-switch input:checked + .toggle-slider { background: var(--accent, #009faa); }
+.yoruprism-api-config .toggle-switch input:checked + .toggle-slider:before { transform: translateX(18px); }
 `;

@@ -67,7 +67,7 @@ for (const file of files) {
 for (const module of ['app', 'vmem']) {
   const gradle = fs.readFileSync('android/' + module + '/build.gradle.kts', 'utf8')
   assert.ok(gradle.includes('java.srcDir("../shared/vmem/src/main/kotlin")'), module + ' must include shared memory sources')
-  assert.ok(!fs.existsSync('android/' + module + '/src/main/java/com/y30/vmem/service/MemoryEngine.kt'), 'Do not reintroduce a copied memory engine')
+  assert.ok(!fs.existsSync('android/' + module + '/src/main/java/com/yoruprism/vmem/service/MemoryEngine.kt'), 'Do not reintroduce a copied memory engine')
 }
 
 if (errors.length) {

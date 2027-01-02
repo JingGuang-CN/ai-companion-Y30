@@ -1,6 +1,6 @@
-use y30_core::seams::activation::PluginActivation;
-use y30_core::seams::identity::{ActivationId, RegistrationKind};
-use y30_core::seams::registry::{RegisterError, Registry};
+use yoruprism_core::seams::activation::PluginActivation;
+use yoruprism_core::seams::identity::{ActivationId, RegistrationKind};
+use yoruprism_core::seams::registry::{RegisterError, Registry};
 
 #[test]
 fn registry_register_and_unregister() {
@@ -234,7 +234,7 @@ fn activation_dispose_detailed_classification() {
 
 #[test]
 fn handle_owns_validation() {
-    let handle = y30_core::seams::handle::RegistrationHandle {
+    let handle = yoruprism_core::seams::handle::RegistrationHandle {
         owner: ActivationId(1),
         kind: RegistrationKind::Service,
         target: "core.store".into(),

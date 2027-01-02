@@ -13,7 +13,7 @@ const details = [
     <section class="about-hero">
       <span class="brand-mark large">Y</span>
       <div>
-        <span class="eyebrow">Y30 COMPANION · 0.0.1</span>
+        <span class="eyebrow">YoruPrism COMPANION · 0.0.1</span>
         <h2>{{ t('about.heading') }}</h2>
         <p>{{ t('about.description') }}</p>
       </div>

@@ -1,6 +1,6 @@
-# Y30 插件开发指南（第三方作者版）
+# YoruPrism 插件开发指南（第三方作者版）
 
-> 定位：**只看本文档，不读宿主源码，即可写出能被 Y30 装配并完成端到端集成的插件。**
+> 定位：**只看本文档，不读宿主源码，即可写出能被 YoruPrism 装配并完成端到端集成的插件。**
 > 版本：对应 M1/M2/M3 里程碑完成后的宿主契约（2026-08-25）。
 > 若你的插件被装配引擎拒绝，请以本文"manifest 字段参考"与"常见校验错误"为准定位原因。
 
@@ -8,7 +8,7 @@
 
 ## 1. 插件是什么
 
-插件 = 一个目录 + 一份 `manifest.json`。放在插件目录 `.y30-data/plugins/<插件id>/` 下，
+插件 = 一个目录 + 一份 `manifest.json`。放在插件目录 `.yoruprism-data/plugins/<插件id>/` 下，
 启动时宿主会：
 
 1. **校验 manifest**（结构化检查，不通过则不装配、不启动，并给出可定位原因）；
@@ -225,7 +225,7 @@
 ## 8. 一个最小可跑样例（python）
 
 ```jsonc
-// .y30-data/plugins/hello-world/manifest.json
+// .yoruprism-data/plugins/hello-world/manifest.json
 {
   "id": "hello-world",
   "name": "Hello World",
@@ -239,7 +239,7 @@
 ```
 
 ```python
-# .y30-data/plugins/hello-world/plugin.py
+# .yoruprism-data/plugins/hello-world/plugin.py
 import sys
 
 def on_start(_params):

@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const readline = require('node:readline')
 
-const dir = process.env.Y30_FAKE_WORKER_DIR || ''
+const dir = process.env.YORUPRISM_FAKE_WORKER_DIR || ''
 const control = () => {
   if (!dir) return {}
   try {

@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Y30 外壳默认能力：主窗口 + 打开外部链接 + 系统对话框","local":true,"windows":["main"],"permissions":["core:default","opener:default","dialog:default"]}}
+{"default":{"identifier":"default","description":"YoruPrism 外壳默认能力：主窗口 + 打开外部链接 + 系统对话框","local":true,"windows":["main"],"permissions":["core:default","opener:default","dialog:default"]}}

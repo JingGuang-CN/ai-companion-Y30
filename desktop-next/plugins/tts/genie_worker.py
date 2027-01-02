@@ -20,7 +20,7 @@ def _dist_version(name):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--genie-data", default=os.environ.get("GENIE_DATA_DIR") or os.environ.get("Y30_GENIE_DATA_DIR") or "")
+    ap.add_argument("--genie-data", default=os.environ.get("GENIE_DATA_DIR") or os.environ.get("YORUPRISM_GENIE_DATA_DIR") or "")
     args = ap.parse_args()
 
     proto_out = sys.stdout

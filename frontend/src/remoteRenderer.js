@@ -222,7 +222,7 @@ async function compileRenderer(renderer, source) {
 
   let code = null;
   const fp = sourceFingerprint(source);
-  const cacheKey = `y30:renderer:${renderer}:${fp}`;
+  const cacheKey = `yoruprism:renderer:${renderer}:${fp}`;
   let fromDisk = false;
   try { code = localStorage.getItem(cacheKey); } catch { code = null; }
 
@@ -280,7 +280,7 @@ async function compileRenderer(renderer, source) {
   }
 
   code = code
-    .replace(/window\.Y30\.React/g, "React")
+    .replace(/window\.YoruPrism\.React/g, "React")
     .replace(/window\.React/g, "React");
 
   let factory;
