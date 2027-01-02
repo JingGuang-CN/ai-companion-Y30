@@ -1,0 +1,43 @@
+# Model API protocols
+
+**English** | [简体中文](model-api.zh-CN.md)
+
+This reference covers the Electron/Cordis desktop and Android application. The legacy Rust/Tauri desktop retains its existing API contract. Setup instructions are in the [model API guide](../guides/model-api.md).
+
+## Configuration
+
+| Scope | Persisted field | Values and default |
+| ----- | --------------- | ------------------ |
+| Desktop `llm.json` | `apiFormat` | `chat-completions` (default), `responses` |
+| Android `y30_api` preferences / API profile overrides | `api_format` | Same values; missing or unknown values fall back to Chat Completions |
+| Android independent vision preferences / API profile overrides | `vision_api_format` | Same values and fallback, independent of the main API |
+
+Desktop `llm.view()` exposes `apiFormat` and `defaults.apiFormat`, and `llm.configure(patch)` accepts `apiFormat`. Unsupported values are rejected. The plugin identifier and IPC methods remain unchanged.
+
+## Request and response mapping
+
+| Behavior | Chat Completions | Responses |
+| -------- | ---------------- | --------- |
+| History | `messages` | `input` |
+| User image | `image_url: { url, detail? }` | `input_image` with string `image_url` and optional `detail` |
+| Text parts | `text` | `input_text` / assistant `output_text` |
+| Tool schema | Nested `function` | Flat `function` tool, `strict: false` to preserve optional arguments |
+| Tool request | `tool_calls` | `function_call` output items |
+| Tool result | `role: tool` and `tool_call_id` | `function_call_output` and matching `call_id` |
+| Output limit | `max_tokens` | `max_output_tokens` |
+| Sampling / thinking | Existing request fields | Service defaults; no `temperature` or DeepSeek `thinking` field |
+| Text result | `choices[0].message.content` | All message `output_text` and `refusal` parts |
+| Usage | `prompt_tokens` / `completion_tokens` | `input_tokens` / `output_tokens` |
+| OpenAI cache details | `prompt_tokens_details.cached_tokens` | `input_tokens_details.cached_tokens` |
+
+Responses requests use `store: false` and request `reasoning.encrypted_content`. Original output items, including opaque reasoning, are replayed within the current tool loop with the matching results. They are not stored in conversation history, and requests do not depend on `previous_response_id`. Returned reasoning summaries can be displayed on Android; encrypted reasoning is never interpreted as display text.
+
+## Transport and failures
+
+The desktop keeps its existing non-streaming JSON transport. Android main chat and phone calls accept Responses SSE events, including text/refusal deltas, reasoning text, and the final response. Main chat also accepts a JSON response when a gateway ignores the stream request. Vision and lightweight callers use JSON. Android's existing connection cancellation and idle-read timeout remain in effect.
+
+Function calls become available only after `response.completed` supplies complete output. Failed, incomplete, malformed, or prematurely disconnected responses fail the request. Android reads Responses usage from the final response and records it through the existing usage pipeline. Responses does not send Chat Completions' `stream_options`; the stream usage preference remains specific to Chat Completions.
+
+Support covers text, image input, and existing custom function tools. Hosted tools, background/polling responses, audio input/output, and server-managed conversation state are outside this adapter. There is no automatic retry under a different protocol.
+
+The wire format follows OpenAI's [migration guide](https://platform.openai.com/docs/guides/migrate-to-responses), [function calling guide](https://platform.openai.com/docs/guides/function-calling), and [streaming guide](https://platform.openai.com/docs/guides/streaming-responses). A compatible service may support a subset; its endpoint and model must support the selected format.

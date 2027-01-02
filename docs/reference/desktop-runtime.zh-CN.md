@@ -41,7 +41,7 @@ flowchart LR
 
 ## 3. 模型接口
 
-`llm-deepseek` 调用兼容的 `POST /chat/completions` 接口。默认模型配置为 DeepSeek，支持标准工具调用。未配置 API Key 时使用离线演示。
+`llm-deepseek` 根据保存的 `apiFormat` 调用 `POST /chat/completions` 或 `POST /responses`。默认格式为 Chat Completions，默认模型配置为 DeepSeek；Responses 需填写支持该格式的模型与地址。两种格式均支持既有函数工具调用，未配置 API Key 时使用离线演示。配置步骤见[模型 API 配置](../guides/model-api.zh-CN.md)，字段映射见[协议参考](model-api.zh-CN.md)。
 
 | 项目       | 规则                                     |
 | ---------- | ---------------------------------------- |
