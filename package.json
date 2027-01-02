@@ -1,0 +1,10 @@
+{
+  "name": "y30-repository",
+  "private": true,
+  "scripts": {
+    "check": "node scripts/check-repository.mjs",
+    "test": "npm run test --prefix desktop-next",
+    "build": "npm run build --prefix desktop-next && npm run build --prefix frontend",
+    "test:rust": "cargo test --manifest-path core/Cargo.toml --locked && cargo test --manifest-path host/Cargo.toml --locked"
+  }
+}
