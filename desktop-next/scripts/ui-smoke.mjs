@@ -74,19 +74,19 @@ const fakeWorkerDir = fs.mkdtempSync(path.join(tmp, 'ui-smoke-fakeworker-'))
 
 const env = {
   ...process.env,
-  Y30_SMOKE_DIR: shots,
-  Y30_SMOKE_BG: bgPath,
-  Y30_DATA_DIR: dataDir,
-  Y30_SMOKE_PROFILE: path.join(dataDir, 'electron-profile'),
-   Y30_TTS_PYTHON: process.execPath,
-  Y30_TTS_WORKER: path.join(root, 'scripts', 'fake-genie-worker.cjs'),
-  Y30_FAKE_WORKER_DIR: fakeWorkerDir,
+  YORUPRISM_SMOKE_DIR: shots,
+  YORUPRISM_SMOKE_BG: bgPath,
+  YORUPRISM_DATA_DIR: dataDir,
+  YORUPRISM_SMOKE_PROFILE: path.join(dataDir, 'electron-profile'),
+   YORUPRISM_TTS_PYTHON: process.execPath,
+  YORUPRISM_TTS_WORKER: path.join(root, 'scripts', 'fake-genie-worker.cjs'),
+  YORUPRISM_FAKE_WORKER_DIR: fakeWorkerDir,
   TMP: tmp,
   TEMP: tmp,
   TMPDIR: tmp,
 }
 delete env.ELECTRON_RUN_AS_NODE
-delete env.Y30_SMOKE_PNG
+delete env.YORUPRISM_SMOKE_PNG
 
  const code = await new Promise((resolve) => {
   const child = spawn(electronPath, ['.', '--disable-gpu', '--disable-gpu-compositing', '--no-sandbox', '--in-process-gpu'], {

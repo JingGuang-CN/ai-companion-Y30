@@ -1,4 +1,4 @@
-# Y30 AI Chat 插件实现方案
+# YoruPrism AI Chat 插件实现方案
 
 > 版本：v1.0.0
 > 日期：2025-01
@@ -8,7 +8,7 @@
 
 ## 一、插件定位
 
-Chat 插件是 Y30 的**核心功能插件**，提供多模型 AI 对话能力。它采用「主插件 + 副生态」架构：
+Chat 插件是 YoruPrism 的**核心功能插件**，提供多模型 AI 对话能力。它采用「主插件 + 副生态」架构：
 
 - **主插件**：`ai-chat` —— 基础对话、API 路由、对话历史
 - **副生态插件**：记忆、日记、TTS、立绘、文件操作等（后续扩展）
@@ -17,7 +17,7 @@ Chat 插件是 Y30 的**核心功能插件**，提供多模型 AI 对话能力�
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
-│                    Y30 宿主门面                               │
+│                    YoruPrism 宿主门面                               │
 │  ┌───────────┐  ┌───────────┐  ┌───────────┐              │
 │  │ Sidebar   │  │ Workspace │  │ Overlay   │              │
 │  └─────┬─────┘  └─────┬─────┘  └───────────┘              │
@@ -52,7 +52,7 @@ Chat 插件是 Y30 的**核心功能插件**，提供多模型 AI 对话能力�
 ## 二、目录结构
 
 ```text
-.y30-data/plugins/ai-chat/
+.yoruprism-data/plugins/ai-chat/
 ├── manifest.json              # 插件清单
 ├── plugin.py                  # Python Sidecar（NDJSON-RPC）
 ├── renderer.jsx               # 前端聊天界面
@@ -73,7 +73,7 @@ Chat 插件是 Y30 的**核心功能插件**，提供多模型 AI 对话能力�
   "name": "AI 对话",
   "version": "1.0.0",
   "description": "多模型 AI 对话插件，支持 DeepSeek/OpenAI/Claude 等主流提供商",
-  "author": "Y30",
+  "author": "YoruPrism",
   "kind": "python",
   "depends": ["python"],
   "provides": [
@@ -134,7 +134,7 @@ Chat 插件是 Y30 的**核心功能插件**，提供多模型 AI 对话能力�
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-AI Chat Plugin - Y30 核心对话插件
+AI Chat Plugin - YoruPrism 核心对话插件
 
 提供方法：
 - chat.send: 同步发送消息
@@ -947,15 +947,15 @@ class AuditLogger:
 
 ```jsx
 // AI Chat Plugin - Frontend Renderer
-// 从 window.Y30 取 React 和 rpc
+// 从 window.YoruPrism 取 React 和 rpc
 
-const { useState, useEffect, useRef, useCallback } = (window.Y30 && window.Y30.React) ? window.Y30.React : React;
+const { useState, useEffect, useRef, useCallback } = (window.YoruPrism && window.YoruPrism.React) ? window.YoruPrism.React : React;
 
 function rpc(method, params = {}) {
-  const rpcFn = (window.Y30 && window.Y30.rpc) ? window.Y30.rpc : null;
-  if (!rpcFn) return Promise.reject(new Error("宿主 Y30.rpc 不可用"));
+  const rpcFn = (window.YoruPrism && window.YoruPrism.rpc) ? window.YoruPrism.rpc : null;
+  if (!rpcFn) return Promise.reject(new Error("宿主 YoruPrism.rpc 不可用"));
   return rpcFn("core.plugin.rpc", {
-    plugin_id: window.Y30?.pluginId || "ai-chat",
+    plugin_id: window.YoruPrism?.pluginId || "ai-chat",
     method,
     params,
   }).then(res => res.response || res);
@@ -1357,27 +1357,27 @@ ANTHROPIC_MODEL=claude-3-5-sonnet-20241022
 ### 11.1 安装步骤
 
 ```bash
-# 1. 在 Y30 插件目录创建插件文件夹
-mkdir -p .y30-data/plugins/ai-chat
+# 1. 在 YoruPrism 插件目录创建插件文件夹
+mkdir -p .yoruprism-data/plugins/ai-chat
 
 # 2. 将以下文件复制到插件目录
-cp manifest.json .y30-data/plugins/ai-chat/
-cp plugin.py .y30-data/plugins/ai-chat/
-cp router.py .y30-data/plugins/ai-chat/
-cp conversation.py .y30-data/plugins/ai-chat/
-cp config.py .y30-data/plugins/ai-chat/
-cp audit.py .y30-data/plugins/ai-chat/
-cp renderer.jsx .y30-data/plugins/ai-chat/
+cp manifest.json .yoruprism-data/plugins/ai-chat/
+cp plugin.py .yoruprism-data/plugins/ai-chat/
+cp router.py .yoruprism-data/plugins/ai-chat/
+cp conversation.py .yoruprism-data/plugins/ai-chat/
+cp config.py .yoruprism-data/plugins/ai-chat/
+cp audit.py .yoruprism-data/plugins/ai-chat/
+cp renderer.jsx .yoruprism-data/plugins/ai-chat/
 
 # 3. 创建启用标志
-touch .y30-data/plugins/ai-chat.enabled
+touch .yoruprism-data/plugins/ai-chat.enabled
 
-# 4. 重启 Y30 宿主
+# 4. 重启 YoruPrism 宿主
 ```
 
 ### 11.2 配置 API Key
 
-在 Y30 界面中：
+在 YoruPrism 界面中：
 
 1. 点击侧边栏「🤖 AI 对话」
 2. 点击右上角 ⚙️ 按钮
@@ -1388,7 +1388,7 @@ touch .y30-data/plugins/ai-chat.enabled
 
 ```bash
 # 编辑插件目录下的 .env 文件
-cd .y30-data/plugins/ai-chat
+cd .yoruprism-data/plugins/ai-chat
 cp .env.example .env
 # 编辑 .env 填入真实 API Key
 ```
@@ -1410,7 +1410,7 @@ cp .env.example .env
 
 ## 十三、参考文档
 
-- [Y30 插件开发指南](legacy-plugin-development.zh-CN.md)
+- [YoruPrism 插件开发指南](legacy-plugin-development.zh-CN.md)
 - K70 API Router：外部历史仓库中的 `src-tauri/src/core/router.rs`（本仓库未包含）。
 - K70 ChatPage：外部历史仓库中的 `src/pages/ChatPage.jsx`（本仓库未包含）。
 - [OpenAI API 文档](https://platform.openai.com/docs/api-reference/chat)

@@ -1,12 +1,12 @@
 use std::collections::HashSet;
-use y30_core::seams::coordinator::{Capability, PluginSpec};
-use y30_core::seams::extend::{
+use yoruprism_core::seams::coordinator::{Capability, PluginSpec};
+use yoruprism_core::seams::extend::{
     ContentAction, ContentNode, ExtensionLifetime, LayoutRequest, Operation, Phase,
 };
-use y30_core::seams::host::{HostAssembly, DEFAULT_ANCHOR_PREFIXES};
-use y30_core::seams::identity::ActivationId;
-use y30_core::seams::registry::RegisterError;
-use y30_core::seams::ui::UiEntry;
+use yoruprism_core::seams::host::{HostAssembly, DEFAULT_ANCHOR_PREFIXES};
+use yoruprism_core::seams::identity::ActivationId;
+use yoruprism_core::seams::registry::RegisterError;
+use yoruprism_core::seams::ui::UiEntry;
 
 fn specs() -> Vec<PluginSpec> {
     vec![
@@ -62,7 +62,7 @@ fn host_mount_duplicate_id_rejected() {
 
     host.mount(&mut act1).unwrap();
 
-    let mut act2 = y30_core::seams::activation::PluginActivation::new(id1, "plugin-2");
+    let mut act2 = yoruprism_core::seams::activation::PluginActivation::new(id1, "plugin-2");
     let result = host.mount(&mut act2);
 
     match result {
@@ -116,7 +116,7 @@ fn host_dispose_returns_id() {
     let report = host.dispose(&mut act);
     assert_eq!(report.resource_released, 0);
 
-    let mut act2 = y30_core::seams::activation::PluginActivation::new(id, "plugin-2");
+    let mut act2 = yoruprism_core::seams::activation::PluginActivation::new(id, "plugin-2");
     host.mount(&mut act2).unwrap();
 }
 
@@ -240,13 +240,13 @@ fn host_claim_layout() {
 
     let req = LayoutRequest {
         target: "workspace.root".into(),
-        region: y30_core::seams::extend::Region::Left,
+        region: yoruprism_core::seams::extend::Region::Left,
         preferred_size: 200,
         min_size: 100,
         max_size: 400,
         owner: ActivationId(0),
         sequence: 0,
-        priority: y30_core::seams::extend::LayoutPriority::Plugin,
+        priority: yoruprism_core::seams::extend::LayoutPriority::Plugin,
     };
 
     host.claim_layout(&mut act, req);
@@ -350,14 +350,17 @@ fn host_capability_events() {
         .unwrap();
 
     assert_eq!(seen.borrow().len(), 1);
-    assert_eq!(seen.borrow()[0], y30_core::seams::events::ChangeKind::Added);
+    assert_eq!(
+        seen.borrow()[0],
+        yoruprism_core::seams::events::ChangeKind::Added
+    );
 
     host.unmount(&mut act);
 
     assert_eq!(seen.borrow().len(), 2);
     assert_eq!(
         seen.borrow()[1],
-        y30_core::seams::events::ChangeKind::Removed
+        yoruprism_core::seams::events::ChangeKind::Removed
     );
 
     host.unwatch_capability(&Capability("cap_a".into()), token);

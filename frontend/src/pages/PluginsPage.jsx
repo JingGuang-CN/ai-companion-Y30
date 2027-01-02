@@ -56,7 +56,7 @@ export default function PluginsPage() {
   }, []);
 
   const notifyPluginsChanged = (pluginId) => {
-    window.dispatchEvent(new CustomEvent("y30:plugins-changed", { detail: { plugin_id: pluginId || null } }));
+    window.dispatchEvent(new CustomEvent("yoruprism:plugins-changed", { detail: { plugin_id: pluginId || null } }));
   };
 
   const applyAppearance = async (id) => {
@@ -190,7 +190,7 @@ export default function PluginsPage() {
 
       <div className="page-content">
         <div className="section-desc">
-          Y30 采用「一切皆插件」架构：核心仅内置系统 / 设置 / 插件 / 关于，其余能力由插件扩展。
+          YoruPrism 采用「一切皆插件」架构：核心仅内置系统 / 设置 / 插件 / 关于，其余能力由插件扩展。
           这里管理插件的启用、停用与安装；插件具体运行逻辑由宿主运行时（Sidecar）加载。
           甚至「外观主题」本身也是插件——在下方装上某个主题插件，即可切换到该 UI 风格。
           支持「多层膜」混搭：不同 UI 层次（色彩/按钮/对话框等）可独立选择不同主题。

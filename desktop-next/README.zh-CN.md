@@ -1,4 +1,4 @@
-# Y30 桌面端
+# YoruPrism 桌面端
 
 [English](README.md) | **简体中文**
 
@@ -34,11 +34,11 @@ npm start
 
 ## 界面与配置
 
-八个页面均支持简体中文与英文。在设置页切换语言与外观，语言选择保存于 `localStorage['y30-locale']`。用户消息、模型响应、提示词正文、自定义引擎名称与插件原始诊断保留原语言。界面语言切换不改写存储内容或模型指令。
+八个页面均支持简体中文与英文。在设置页切换语言与外观，语言选择保存于 `localStorage['yoruprism-locale']`。用户消息、模型响应、提示词正文、自定义引擎名称与插件原始诊断保留原语言。界面语言切换不改写存储内容或模型指令。
 
 Markdown 渲染通过 unified 与 remark-gfm 构造 Vue 元素。原始 HTML 不执行；链接与图片仅接受 HTTP(S) 地址，外链经 preload 的 IPC 白名单打开。主题状态由宿主持久化，并映射到 WinUI 控件资源。
 
-模型密钥与本地配置位于 `.data/` 或 `Y30_DATA_DIR`。向量检索需要本地 ONNX 权重，语音合成需要配置 Python、角色模型与参考音频。需要软件渲染时设置 `Y30_DISABLE_GPU=1`。
+模型密钥与本地配置位于 `.data/` 或 `YORUPRISM_DATA_DIR`。向量检索需要本地 ONNX 权重，语音合成需要配置 Python、角色模型与参考音频。需要软件渲染时设置 `YORUPRISM_DISABLE_GPU=1`。
 
 模型接入支持 Chat Completions 与 Responses，并保存所选 API 格式。地址规则见[模型 API 配置](../docs/guides/model-api.zh-CN.md)，工具循环约定见[协议参考](../docs/reference/model-api.zh-CN.md)。
 
@@ -48,4 +48,4 @@ Markdown 渲染通过 unified 与 remark-gfm 构造 Vue 元素。原始 HTML 不
 
 记忆引擎契约使用显式测试向量。运行时契约在缺少权重时明确跳过真实模型场景，并验证模型不可用的行为。实际语义质量与模型延迟需要使用对应资源验证。
 
-组件来源与集成见[集成说明](vendor/winui-on-web/README.y30.md)、[第三方声明](../THIRD_PARTY_NOTICES.md)与[许可文件](../LICENSE)。保留第三方源码及其许可声明的完整性。
+组件来源与集成见[集成说明](vendor/winui-on-web/README.yoruprism.md)、[第三方声明](../THIRD_PARTY_NOTICES.md)与[许可文件](../LICENSE)。保留第三方源码及其许可声明的完整性。

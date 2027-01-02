@@ -5,7 +5,7 @@
 import json
 import sys
 
-PLUGIN_ID = "com.y30.health.audit"
+PLUGIN_ID = "com.yoruprism.health.audit"
 _next_host_id = [1000]
 
 

@@ -1,6 +1,6 @@
 # Needle AI 执行中枢 - 使用文档
 
-> 为云端 AI 提供本地执行能力的 Y30 插件
+> 为云端 AI 提供本地执行能力的 YoruPrism 插件
 
 ## 📋 目录
 
@@ -15,7 +15,7 @@
 
 ## 概述
 
-Needle AI 执行中枢是 Y30 的**本地执行代理**，为云端 AI 提供：
+Needle AI 执行中枢是 YoruPrism 的**本地执行代理**，为云端 AI 提供：
 
 | 能力        | 说明                       |
 | ----------- | -------------------------- |
@@ -35,8 +35,8 @@ Needle AI 执行中枢是 Y30 的**本地执行代理**，为云端 AI 提供：
 ### 1. 安装依赖
 
 ```powershell
-# 进入 Y30 插件目录
-cd .y30-data\plugins
+# 进入 YoruPrism 插件目录
+cd .yoruprism-data\plugins
 
 # 创建插件目录
 mkdir needle-ai
@@ -63,12 +63,12 @@ needle-ai/
 # 创建启用标志
 echo. > needle-ai.enabled
 
-# 重启 Y30
+# 重启 YoruPrism
 ```
 
 ### 4. 验证安装
 
-在 Y30 中执行：
+在 YoruPrism 中执行：
 
 ```json
 {
@@ -578,7 +578,7 @@ def analyze_report(file_path: str):
 | `NEEDLE_CONFIDENCE_THRESHOLD` | `0.7`                 | 置信度阈值        |
 | `NEEDLE_MAX_CONTEXT`          | `256`                 | 最大上下文长度    |
 | `NEEDLE_MEMORY_DIR`           | `{DATA_DIR}/memories` | 记忆存储目录      |
-| `Y30_DATA_DIR`                | 插件目录              | Y30 数据目录      |
+| `YORUPRISM_DATA_DIR`                | 插件目录              | YoruPrism 数据目录      |
 
 ---
 
@@ -592,7 +592,7 @@ def analyze_report(file_path: str):
 
 1. 检查 `needle-ai.enabled` 文件是否存在
 2. 检查 `manifest.json` 格式是否正确
-3. 查看 Y30 日志中的错误信息
+3. 查看 YoruPrism 日志中的错误信息
 
 ### 问题 2: 钩子调用失败
 
@@ -671,4 +671,4 @@ def analyze_report(file_path: str):
 
 ## 许可证
 
-Apache-2.0 (Needle) + MIT (Y30 集成部分)
+Apache-2.0 (Needle) + MIT (YoruPrism 集成部分)

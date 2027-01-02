@@ -33,7 +33,7 @@ impl DeviceSandbox {
     pub fn list_audio_inputs(&self) -> Result<Vec<Value>, String> {
         let script = r#"
 try {
-  $sw = [System.IO.StreamWriter]::new('{{Y30_HW_PATH}}', $false, [System.Text.UTF8Encoding]::new($false))
+  $sw = [System.IO.StreamWriter]::new('{{YORUPRISM_HW_PATH}}', $false, [System.Text.UTF8Encoding]::new($false))
   Get-PnpDevice -PresentOnly -Class MEDIA | Where-Object { $_.Status -eq 'OK' } | ForEach-Object { $sw.WriteLine($_.FriendlyName) }
   $sw.Close()
 } catch {}
@@ -55,7 +55,7 @@ try {
     pub fn list_cameras(&self) -> Result<Vec<Value>, String> {
         let script = r#"
 try {
-  $sw = [System.IO.StreamWriter]::new('{{Y30_HW_PATH}}', $false, [System.Text.UTF8Encoding]::new($false))
+  $sw = [System.IO.StreamWriter]::new('{{YORUPRISM_HW_PATH}}', $false, [System.Text.UTF8Encoding]::new($false))
   Get-PnpDevice -PresentOnly -Class Camera | Where-Object { $_.Status -eq 'OK' } | ForEach-Object { $sw.WriteLine($_.FriendlyName) }
   $sw.Close()
 } catch {}

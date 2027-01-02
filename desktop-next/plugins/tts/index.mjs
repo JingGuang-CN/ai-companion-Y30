@@ -202,11 +202,11 @@ export default {
         runtime.python = { ...runtime.python, state: 'starting', error: null, genieDataDir: settings.genieDataDir }
         notify()
         try {
-          const overrideWorker = process.env.Y30_TTS_WORKER
+          const overrideWorker = process.env.YORUPRISM_TTS_WORKER
           let exe = ''
           let scriptPath = ''
           if (overrideWorker) {
-            exe = process.env.Y30_TTS_PYTHON || process.execPath
+            exe = process.env.YORUPRISM_TTS_PYTHON || process.execPath
             scriptPath = overrideWorker
           } else {
             scriptPath = fileURLToPath(new URL('./genie_worker.py', import.meta.url))
@@ -215,7 +215,7 @@ export default {
             }
             const found = await discoverPython({ saved: settings.pythonExe, genieDataDir: settings.genieDataDir, log })
             if (!found) {
-              throw new Error('找不到装了 genie_tts + onnxruntime 的 Python 解释器（可设环境变量 Y30_GENIE_PYTHON，或在 .data/tts/settings.json 填 pythonExe）')
+              throw new Error('找不到装了 genie_tts + onnxruntime 的 Python 解释器（可设环境变量 YORUPRISM_GENIE_PYTHON，或在 .data/tts/settings.json 填 pythonExe）')
             }
             exe = found.exe
             if (exe !== settings.pythonExe) {
@@ -300,7 +300,7 @@ export default {
           busy: runtime.model.state === 'starting' || runtime.model.state === 'stopping',
         },
         defaults: {
-          preview: '你好，我是 Y30 的语音助手。',
+          preview: '你好，我是 YoruPrism 的语音助手。',
           loadedMatches: loaded ? loaded.engineId === active.id && loaded.fp === engineFingerprint(active) : false,
         },
         languages: [...ENGINE_LANGUAGES],

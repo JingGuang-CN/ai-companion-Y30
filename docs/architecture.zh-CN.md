@@ -2,7 +2,7 @@
 
 [English](architecture.md) | **简体中文**
 
-Y30 包含 Android 伴侣应用、Electron 桌面应用，以及旧版 Rust/Tauri 桌面实现。角色、情绪、关系状态与主动互动属于产品概念，运行时组件通过明确的状态、配置与模型输入表达这些概念。
+YoruPrism 包含 Android 伴侣应用、Electron 桌面应用，以及旧版 Rust/Tauri 桌面实现。角色、情绪、关系状态与主动互动属于产品概念，运行时组件通过明确的状态、配置与模型输入表达这些概念。
 
 ## 应用边界
 
@@ -32,7 +32,7 @@ flowchart TB
 
 | 应用栈     | 应用入口                                  | 组件组织                             | 持久化                      |
 | ---------- | ----------------------------------------- | ------------------------------------ | --------------------------- |
-| Android    | `MainActivity` 与 `Y30App`                | Compose、ViewModel、领域与设备服务   | Room 与 SharedPreferences   |
+| Android    | `MainActivity` 与 `YoruPrismApp`                | Compose、ViewModel、领域与设备服务   | Room 与 SharedPreferences   |
 | Electron   | `desktop-next/electron/main.cjs`          | Electron IPC 与 Cordis 上下文        | JSON 配置、会话、向量与音频 |
 | 旧版桌面端 | `shell/src/main.rs` 与 `host/src/main.rs` | Tauri 命令与基于 stdio 的 NDJSON-RPC | 宿主管理的文件与快照        |
 
@@ -107,7 +107,7 @@ flowchart TB
   Character --> State["情绪与关系变量"]
   State --> Chat
   Profiles --> Chat
-  Service["Y30ForegroundService"] --> Runner["HeartbeatRunner"]
+  Service["YoruPrismForegroundService"] --> Runner["HeartbeatRunner"]
   Profiles --> Runner
   State --> Runner
   Runner --> Gate["概率采样与模型决策"]

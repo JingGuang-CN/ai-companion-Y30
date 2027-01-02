@@ -9,13 +9,13 @@ struct Client {
 
 impl Client {
     fn start(area: &str) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_y30-host"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_yoruprism-host"))
             .arg(area)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("spawn y30-host");
+            .expect("spawn yoruprism-host");
         let stdin = child.stdin.take().expect("stdin");
         let reader = BufReader::new(child.stdout.take().expect("stdout"));
         Self {
@@ -32,7 +32,7 @@ impl Client {
             let mut out = String::new();
             let n = self.reader.read_line(&mut out).expect("read response");
             if n == 0 {
-                panic!("y30-host 提前退出，未收到 req {expect_req}");
+                panic!("yoruprism-host 提前退出，未收到 req {expect_req}");
             }
             if out.trim().is_empty() {
                 continue;
@@ -77,7 +77,7 @@ fn resp_num(line: &str, key: &str) -> Option<u64> {
 
 #[test]
 fn real_sidecar_spawn_list_terminate() {
-    let bin = env!("CARGO_BIN_EXE_y30-host");
+    let bin = env!("CARGO_BIN_EXE_yoruprism-host");
     let mut c = Client::start("");
     let spawn = format!(
         r#"{{"request_id":1,"method":"spawn_sidecar","params":{{"name":"echo-sd","exec":"{}","args":["--echo"]}}}}"#,
@@ -119,7 +119,7 @@ fn real_sidecar_spawn_list_terminate() {
 
 #[test]
 fn real_sidecar_killed_on_shutdown_no_residual() {
-    let bin = env!("CARGO_BIN_EXE_y30-host");
+    let bin = env!("CARGO_BIN_EXE_yoruprism-host");
     let mut c = Client::start("");
     let spawn = format!(
         r#"{{"request_id":1,"method":"spawn_sidecar","params":{{"name":"linger","exec":"{}","args":["--echo"]}}}}"#,
@@ -135,13 +135,13 @@ fn real_sidecar_killed_on_shutdown_no_residual() {
 }
 
 fn drive_all_bare(inputs: &[String], area: &str) -> (Vec<String>, i32) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_y30-host"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_yoruprism-host"))
         .arg(area)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("spawn y30-host");
+        .expect("spawn yoruprism-host");
     {
         let mut w = child.stdin.take().expect("stdin");
         for l in inputs {
@@ -178,7 +178,7 @@ fn oversized_line_rejected_session_alive() {
 
 #[test]
 fn reset_rebuilds_runtime_state_snapshot_kept() {
-    let bin = env!("CARGO_BIN_EXE_y30-host");
+    let bin = env!("CARGO_BIN_EXE_yoruprism-host");
     let mut c = Client::start("");
 
     let a1 = c.send(r#"{"request_id":1,"method":"activate","params":{}}"#, 1);

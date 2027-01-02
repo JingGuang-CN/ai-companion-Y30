@@ -6,13 +6,13 @@ Android 对话档案以对话 ID 为作用域，保存参数、角色状态、�
 
 | 层级     | 存储位置                          | 用途                                                 |
 | -------- | --------------------------------- | ---------------------------------------------------- |
-| 参数定义 | `data/Y30Params.kt`               | 类型、默认值、范围和显示信息                         |
-| 全局配置 | `y30_params.xml` 及各功能偏好文件 | 全局默认及未独立配置的功能                           |
+| 参数定义 | `data/YoruPrismParams.kt`               | 类型、默认值、范围和显示信息                         |
+| 全局配置 | `yoruprism_params.xml` 及各功能偏好文件 | 全局默认及未独立配置的功能                           |
 | 旧版覆盖 | `p:<cid>.overrides`               | `param`、`api`、`tts`、`script`、`perm` 域的兼容数据 |
 | 对话配置 | `p:<cid>.cfg`                     | v2 扁平点分键配置                                    |
 | 角色变量 | `p:<cid>.values`                  | 本对话的角色状态快照                                 |
 
-对话档案保存在 `y30_conversation_profiles` SharedPreferences 文件中，每个 `p:<cid>` 对应一份 JSON。全局配置与对话覆盖同时存在时，应检查实际读取优先级。
+对话档案保存在 `yoruprism_conversation_profiles` SharedPreferences 文件中，每个 `p:<cid>` 对应一份 JSON。全局配置与对话覆盖同时存在时，应检查实际读取优先级。
 
 ## 2. 参数读取优先级
 
@@ -31,7 +31,7 @@ flowchart TD
 
 1. `cfg["params.<key>"]`。
 2. `overrides["param:<key>"]`。
-3. `y30_params` 中的全局值。
+3. `yoruprism_params` 中的全局值。
 4. `ParamSpec.def` 默认值。
 
 解析后的数值受 `ParamSpec.min` 和 `ParamSpec.max` 限制。若输入超出范围，读取结果可能与原始存储值不同。例如 `hb_k_strength` 的有效下限为 $0.2$，存储为零时读取结果仍为 $0.2$。

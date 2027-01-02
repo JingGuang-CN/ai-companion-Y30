@@ -1,7 +1,7 @@
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { locale, t } from '../i18n'
 
-const desktopKey = Symbol('y30-desktop')
+const desktopKey = Symbol('yoruprism-desktop')
 export const errorText = (err) =>
   String(err?.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -21,7 +21,7 @@ export function createDesktop() {
   let stopped = false
   let modeRequest = 0
   try {
-    mode.value = localStorage.getItem('y30-theme') === 'dark' ? 'dark' : 'light'
+    mode.value = localStorage.getItem('yoruprism-theme') === 'dark' ? 'dark' : 'light'
   } catch {}
 
   const plugins = computed(() => status.value?.plugins || [])
@@ -41,21 +41,21 @@ export function createDesktop() {
   }
   async function refresh() {
     return perform(async () => {
-      const next = await window.y30.list()
+      const next = await window.yoruprism.list()
       accept(next)
       return next
     }, false)
   }
   function call(service, method, args = []) {
     return perform(async () => {
-      const result = await window.y30[service](method, args)
+      const result = await window.yoruprism[service](method, args)
       if (result?.status) accept(result.status)
       return result
     })
   }
   function updateLlm(patch) {
     return perform(async () => {
-      const result = await window.y30.llmUpdate(patch)
+      const result = await window.yoruprism.llmUpdate(patch)
       accept(result?.status)
       return result
     })
@@ -64,13 +64,13 @@ export function createDesktop() {
     const request = ++modeRequest
     mode.value = next
     await perform(async () => {
-      const result = await window.y30.setMode(next)
+      const result = await window.yoruprism.setMode(next)
       if (request === modeRequest) accept(result)
     })
   }
   function toggle(id, enabled) {
     return perform(async () => {
-      const next = await window.y30.toggle(id, enabled)
+      const next = await window.yoruprism.toggle(id, enabled)
       accept(next)
       return next
     })
@@ -132,14 +132,14 @@ export function createDesktop() {
     messages.value.push({ role: 'user', content, at: Date.now() })
     let success = false
     try {
-      const reply = await window.y30.send(content)
+      const reply = await window.yoruprism.send(content)
       messages.value.push(reply)
       success = true
       if (reply?.voice?.audio && status.value?.tts?.autoPlay) await playAudio(reply.voice.audio)
     } catch (err) {
       error.value = errorText(err)
       try {
-        messages.value = await window.y30.history()
+        messages.value = await window.yoruprism.history()
       } catch {}
     } finally {
       sending.value = false
@@ -149,7 +149,7 @@ export function createDesktop() {
   }
   async function pickBackground() {
     await perform(async () => {
-      const result = await window.y30.pickBackground(locale.value)
+      const result = await window.yoruprism.pickBackground(locale.value)
       if (result?.path) await call('appearance', 'setBackground', [result.path])
     })
   }
@@ -161,7 +161,7 @@ export function createDesktop() {
       document.documentElement.classList.toggle('theme-dark', next === 'dark')
       document.documentElement.classList.toggle('theme-light', next === 'light')
       try {
-        localStorage.setItem('y30-theme', next)
+        localStorage.setItem('yoruprism-theme', next)
       } catch {}
     },
     { immediate: true },
@@ -178,18 +178,18 @@ export function createDesktop() {
       : ''
   })
   onMounted(async () => {
-    if (!window.y30) {
+    if (!window.yoruprism) {
       error.value = t('app.browser')
       loading.value = false
       return
     }
-    stopUi = window.y30.onUiState((state) => accept({ ...status.value, ...state }))
-    stopEvents = window.y30.onEvent((event) => {
+    stopUi = window.yoruprism.onUiState((state) => accept({ ...status.value, ...state }))
+    stopEvents = window.yoruprism.onEvent((event) => {
       if (event?.type === 'plugins.changed') refresh()
     })
     await refresh()
     await perform(async () => {
-      messages.value = await window.y30.history()
+      messages.value = await window.yoruprism.history()
     })
     loading.value = false
   })

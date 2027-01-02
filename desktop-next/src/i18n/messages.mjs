@@ -332,7 +332,10 @@ export const messages = {
   ],
   'voice.preview': ['试听', 'Try the voice'],
   'voice.previewPlaceholder': ['输入要合成的文字…', 'Enter something to say…'],
-  'voice.defaultPreview': ['你好，我是 Y30 的语音助手。', 'Hello, I am your Y30 voice companion.'],
+  'voice.defaultPreview': [
+    '你好，我是 YoruPrism 的语音助手。',
+    'Hello, I am your YoruPrism voice companion.',
+  ],
   'voice.speak': ['合成并播放', 'Generate and play'],
   'voice.speaking': ['合成中…', 'Generating…'],
   'voice.generated': [

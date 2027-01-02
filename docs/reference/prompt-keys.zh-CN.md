@@ -1,4 +1,4 @@
-# Y30 提示词 Key 全表（安卓端，168 条）
+# YoruPrism 提示词 Key 全表（安卓端，168 条）
 
 整理时间：2026-11-07 · 事实来源：`BuiltinPromptCatalog.kt` + `BuiltinBehaviorPrompts.kt`（目录）与各注入点源码（条件）
 
@@ -33,7 +33,7 @@
 | N6  | **记忆条目行前缀**「- 」                                       | `ChatViewModel.kt:344`、`PhoneEngine.kt:439`                            | 硬编码，拼在 `{{memories}}` 里                                                                                                   |
 | N7  | **`[图片]` 占位符**                                            | `ChatViewModel.kt:286`、`PhoneEngine.kt:430`、`ProactiveGate.kt:89/169` | 硬编码                                                                                                                           |
 | N8  | **工具执行结果文本**（role=tool）                              | `tools/ToolRunner.kt` 各分支                                            | 如「（当前对话未授权调用工具：X）」。会回填给模型，但性质是"输出"不是"提示词"                                                    |
-| N9  | **工具定义里的 description 副本**                              | `tools/ToolRunner.kt` 每个 `Y30Tool(...)`                               | 目录优先，副本只在目录没登记该工具时回退。**现在是重复的两份正文**，改错地方不生效                                               |
+| N9  | **工具定义里的 description 副本**                              | `tools/ToolRunner.kt` 每个 `YoruPrismTool(...)`                               | 目录优先，副本只在目录没登记该工具时回退。**现在是重复的两份正文**，改错地方不生效                                               |
 | N10 | **视觉请求里的图片 base64 载荷**                               | `net/ApiClient.kt`                                                      | 非文本                                                                                                                           |
 
 ### 1.3 两处需要纠正的旧说法
@@ -100,7 +100,7 @@
 
 | key                    | 作用                                                       | 发送条件                                                                |
 | ---------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `tool.system_prefix`   | 「你现在是 Y30 的 AI 助手。今天是 `{{now}}`。」            | API 可用时，每轮请求第 1 条 system 的开头                               |
+| `tool.system_prefix`   | 「你现在是 YoruPrism 的 AI 助手。今天是 `{{now}}`。」            | API 可用时，每轮请求第 1 条 system 的开头                               |
 | `tool.system_hint`     | 工具总说明：身处安卓、哪个工具干什么、别猜包名、别谎报成功 | 紧接上一条，同一字符串拼接                                              |
 | `script.api_reference` | 自写脚本的可用 API 白名单 + 三条硬约束                     | 同一拼接串第三段，**无条件**（就算用户从不用脚本，约 1 千字每轮都在发） |
 

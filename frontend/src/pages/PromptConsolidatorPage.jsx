@@ -12,8 +12,8 @@ function unwrap(res, field) {
   return res[field] !== undefined ? res[field] : res;
 }
 
-const LS_TAB = "y30:pc:active_tab";
-const LS_RO = "y30:pc:show_readonly";
+const LS_TAB = "yoruprism:pc:active_tab";
+const LS_RO = "yoruprism:pc:show_readonly";
 function readView() {
   let vt = "all", vr = true;
   try { if (localStorage.getItem(LS_TAB)) vt = localStorage.getItem(LS_TAB); } catch {}

@@ -688,7 +688,7 @@ mod tests {
     fn write_and_read_text() {
         let sb = sandbox();
         let tmp = tmp_prefix();
-        let p = tmp.join("y30_test.txt");
+        let p = tmp.join("yoruprism_test.txt");
         write_text(&sb, p.to_string_lossy().as_ref(), "hello").unwrap();
         assert_eq!(
             read_text(&sb, p.to_string_lossy().as_ref()).unwrap(),
@@ -701,7 +701,7 @@ mod tests {
     fn write_and_read_bytes() {
         let sb = sandbox();
         let tmp = tmp_prefix();
-        let p = tmp.join("y30_bin.bin");
+        let p = tmp.join("yoruprism_bin.bin");
         write_bytes(&sb, p.to_string_lossy().as_ref(), &[1, 2, 3]).unwrap();
         assert_eq!(
             read_bytes(&sb, p.to_string_lossy().as_ref()).unwrap(),
@@ -714,7 +714,7 @@ mod tests {
     fn delete_file() {
         let sb = sandbox();
         let tmp = tmp_prefix();
-        let p = tmp.join("y30_del.txt");
+        let p = tmp.join("yoruprism_del.txt");
         write_text(&sb, p.to_string_lossy().as_ref(), "x").unwrap();
         assert!(delete(&sb, p.to_string_lossy().as_ref()).is_ok());
         assert!(!p.exists());
@@ -724,7 +724,7 @@ mod tests {
     fn list_dir_entries() {
         let sb = sandbox();
         let tmp = tmp_prefix();
-        let dir = tmp.join("y30_list_test");
+        let dir = tmp.join("yoruprism_list_test");
         let _ = std::fs::create_dir_all(&dir);
         let _ = std::fs::write(dir.join("a.txt"), "a");
         let _ = std::fs::write(dir.join("b.txt"), "b");
@@ -737,7 +737,7 @@ mod tests {
     fn compress_and_decompress_zip() {
         let sb = sandbox();
         let tmp = std::env::temp_dir();
-        let dir = tmp.join("y30_zip_test");
+        let dir = tmp.join("yoruprism_zip_test");
         let _ = std::fs::create_dir_all(&dir);
         let _ = std::fs::write(dir.join("a.txt"), "content_a");
         let _ = std::fs::write(dir.join("b.txt"), "content_b");
@@ -768,7 +768,7 @@ mod tests {
     fn compress_and_decompress_tar_gz() {
         let sb = sandbox();
         let tmp = std::env::temp_dir();
-        let dir = tmp.join("y30_tar_test");
+        let dir = tmp.join("yoruprism_tar_test");
         let _ = std::fs::create_dir_all(&dir);
         let _ = std::fs::write(dir.join("x.txt"), "xx");
 

@@ -25,12 +25,12 @@ The API settings page accepts a base URL, model name, API key, and Chat Completi
 
 | Variable                                                  | Purpose                                                                |
 | --------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `Y30_DATA_DIR`                                            | Override the desktop data directory; defaults to `desktop-next/.data`  |
+| `YORUPRISM_DATA_DIR`                                            | Override the desktop data directory; defaults to `desktop-next/.data`  |
 | `VITE_DEV_SERVER_URL`                                     | Load the Vite renderer instead of built files                          |
 | `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL`, `DEEPSEEK_BASE_URL` | Model defaults when no saved setting overrides them                    |
-| `Y30_DISABLE_GPU=1`                                       | Opt into software rendering for machines with incompatible GPU drivers |
-| `Y30_TTS_PYTHON`, `Y30_TTS_WORKER`                        | Override the voice worker executable and script                        |
-| `Y30_GENIE_DATA_DIR`                                      | Override local Genie-TTS data                                          |
+| `YORUPRISM_DISABLE_GPU=1`                                       | Opt into software rendering for machines with incompatible GPU drivers |
+| `YORUPRISM_TTS_PYTHON`, `YORUPRISM_TTS_WORKER`                        | Override the voice worker executable and script                        |
+| `YORUPRISM_GENIE_DATA_DIR`                                      | Override local Genie-TTS data                                          |
 
 Vector memory requires local bge-small-zh model weights and a tokenizer. Place `model.onnx` and `tokenizer.json` under `desktop-next/models/vmem`. The embedder also checks Android assets and supports an `onnx/model.onnx` subpath. Missing weights appear as an unavailable memory engine. Voice requires a local Python environment with `genie_tts`, ONNX Runtime, and user-configured character/reference audio files. Default paths are relative to `desktop-next/models/genie-tts/`: `genie-data/`, `yuki/`, and `reference/yuki_high.wav`. Saved configuration takes precedence over defaults. See the [runtime reference](../reference/desktop-runtime.zh-CN.md).
 
@@ -79,7 +79,7 @@ npm run build --prefix frontend
 cargo run --manifest-path shell/Cargo.toml --locked
 ```
 
-`启动Y30.bat` builds the legacy host and embedded frontend, then runs the Tauri shell. Close an existing instance before rebuilding its executable. Use the separate Electron quick start for the rewrite.
+`启动YoruPrism.bat` builds the legacy host and embedded frontend, then runs the Tauri shell. Close an existing instance before rebuilding its executable. Use the separate Electron quick start for the rewrite.
 
 ## Validation
 

@@ -3002,25 +3002,29 @@ impl AssemblyEngine {
                 ),
             );
             use std::thread::Builder;
-            let _ = Builder::new().name("y30-preheat".into()).spawn(move || {
-                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-                for ready in &warmers {
-                    loop {
-                        if std::time::Instant::now() >= deadline {
-                            break;
-                        }
-                        if let Ok(g) = ready.lock() {
-                            if *g {
+            let _ = Builder::new()
+                .name("yoruprism-preheat".into())
+                .spawn(move || {
+                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                    for ready in &warmers {
+                        loop {
+                            if std::time::Instant::now() >= deadline {
                                 break;
                             }
-                        } else {
-                            eprintln!("[plugin_runtime] preheat ready lock poisoned, giving up");
-                            break;
+                            if let Ok(g) = ready.lock() {
+                                if *g {
+                                    break;
+                                }
+                            } else {
+                                eprintln!(
+                                    "[plugin_runtime] preheat ready lock poisoned, giving up"
+                                );
+                                break;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(100));
                         }
-                        std::thread::sleep(std::time::Duration::from_millis(100));
                     }
-                }
-            });
+                });
         }
 
         AssemblyResult {
@@ -3224,10 +3228,10 @@ impl LuaEngine {
                 }
                 Ok(())
             })
-            .map_err(|e| format!("Lua 注册 y30_probe 失败: {e}"))?;
+            .map_err(|e| format!("Lua 注册 yoruprism_probe 失败: {e}"))?;
         lua.globals()
-            .set("y30_probe", probe_fn)
-            .map_err(|e| format!("Lua set y30_probe 失败: {e}"))?;
+            .set("yoruprism_probe", probe_fn)
+            .map_err(|e| format!("Lua set yoruprism_probe 失败: {e}"))?;
 
         lua.load(&src)
             .set_name(script_path.to_string_lossy().into_owned())
@@ -3235,10 +3239,10 @@ impl LuaEngine {
             .map_err(|e| format!("Lua 脚本执行失败: {e}"))?;
 
         lua.globals()
-            .get::<mlua::Function>("y30_dispatch")
+            .get::<mlua::Function>("yoruprism_dispatch")
             .map_err(|e| {
                 format!(
-                    "Lua 插件 {} 缺少 y30_dispatch 导出: {e}",
+                    "Lua 插件 {} 缺少 yoruprism_dispatch 导出: {e}",
                     script_path.display()
                 )
             })?;
@@ -3264,8 +3268,8 @@ impl LuaEngine {
             .map_err(|_| format!("Lua 插件 {plugin_id} VM 锁获取失败"))?;
         let dispatch_fn: mlua::Function = lua
             .globals()
-            .get("y30_dispatch")
-            .map_err(|e| format!("Lua 插件 {plugin_id} 缺少 y30_dispatch: {e}"))?;
+            .get("yoruprism_dispatch")
+            .map_err(|e| format!("Lua 插件 {plugin_id} 缺少 yoruprism_dispatch: {e}"))?;
         let params_l =
             value_to_lua(&lua, params).map_err(|e| format!("Lua 转换 params 失败: {e}"))?;
         let cfg_l = value_to_lua(&lua, cfg).map_err(|e| format!("Lua 转换 cfg 失败: {e}"))?;

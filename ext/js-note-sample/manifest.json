@@ -3,7 +3,7 @@
   "name": "JS 笔记示例",
   "version": "1.0.0",
   "description": "JS sidecar 示例（与 image-renderer 对照）：纯 Node 脚本，经 stdio NDJSON-RPC 提供 note 日记摘录与 store 文件读写。逻辑移植自 Y10 的 store + diary-core。",
-  "author": "Y30",
+  "author": "YoruPrism",
   "kind": "js",
   "icon": "note",
   "depends": [],

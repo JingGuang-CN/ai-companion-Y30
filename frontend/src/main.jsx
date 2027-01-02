@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
 import { rpc } from "./core.js";
 
-window.Y30 = {
+window.YoruPrism = {
   React,
   rpc: (method, params) => rpc(method, params),
 };

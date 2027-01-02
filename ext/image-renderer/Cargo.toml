@@ -1,8 +1,8 @@
 [package]
-name = "y30-image-renderer"
+name = "yoruprism-image-renderer"
 version = "2.1.0"
 edition = "2021"
-description = "Y30 image-rendering sidecar with NDJSON-RPC render, conversion, and thumbnail operations"
+description = "YoruPrism image-rendering sidecar with NDJSON-RPC render, conversion, and thumbnail operations"
 
 [dependencies]
 serde_json = "1"

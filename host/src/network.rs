@@ -16,7 +16,7 @@ impl NetworkSandbox {
         Self {
             max_body_bytes: 50 * 1024 * 1024, // 50MB
             timeout_secs: 30,
-            user_agent: "y30-host/0.0.1".to_string(),
+            user_agent: "yoruprism-host/0.0.1".to_string(),
             ..Default::default()
         }
     }

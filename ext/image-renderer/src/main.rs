@@ -7,7 +7,7 @@ fn main() {
     let (port, data_dir) = parse_args(std::env::args().skip(1).collect());
     let _ = std::fs::create_dir_all(&data_dir);
     eprintln!(
-        "y30-image-renderer: stdio NDJSON-RPC ready (port={}, data-dir={})",
+        "yoruprism-image-renderer: stdio NDJSON-RPC ready (port={}, data-dir={})",
         port,
         data_dir.display()
     );
@@ -37,7 +37,7 @@ fn main() {
 
 fn parse_args(args: Vec<String>) -> (u16, PathBuf) {
     let mut port = 8081u16;
-    let mut data_dir = std::env::temp_dir().join("y30-images");
+    let mut data_dir = std::env::temp_dir().join("yoruprism-images");
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -104,7 +104,7 @@ fn image_render(id: &Value, params: &Value, data_dir: &Path) -> Value {
     let text = params
         .get("text")
         .and_then(|v| v.as_str())
-        .unwrap_or("y30-image-renderer");
+        .unwrap_or("yoruprism-image-renderer");
     let fmt = params
         .get("format")
         .and_then(|v| v.as_str())

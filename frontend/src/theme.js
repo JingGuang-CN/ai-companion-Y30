@@ -4,13 +4,13 @@
 
 import { rpcSoft, probe } from "./core.js";
 
-export const Y30_NAMESPACE = "y30:";
+export const YORUPRISM_NAMESPACE = "yoruprism:";
 
-export const BUILTIN_PLUGIN_NS = Y30_NAMESPACE + "builtin";
+export const BUILTIN_PLUGIN_NS = YORUPRISM_NAMESPACE + "builtin";
 
 export const DEFAULT_LAYER = "default";
 
-export const HOST_THEME_PLUGIN_ID = "y30:host-theme";
+export const HOST_THEME_PLUGIN_ID = "yoruprism:host-theme";
 
 const BUILTIN = {
   id: "default",
@@ -142,8 +142,8 @@ async function renderPlugins() {
     .filter((t) => activePlugins.has(t.plugin_id) && !t.builtin)
     .sort((a, b) => a.order - b.order || a.plugin_id.localeCompare(b.plugin_id));
 
-  for (const style of document.querySelectorAll("[id^='y30-theme-plugin-']")) {
-    const pid = style.id.replace("y30-theme-plugin-", "");
+  for (const style of document.querySelectorAll("[id^='yoruprism-theme-plugin-']")) {
+    const pid = style.id.replace("yoruprism-theme-plugin-", "");
     if (pid === HOST_THEME_PLUGIN_ID) continue;
     if (style.textContent && style.textContent.trim().length > 10) {
       continue;
@@ -153,7 +153,7 @@ async function renderPlugins() {
 
   for (const t of activeThemes) {
     let cached = null;
-    try { cached = JSON.parse(localStorage.getItem(`y30:${t.plugin_id}:css-tokens`) || "null"); } catch { cached = null; }
+    try { cached = JSON.parse(localStorage.getItem(`yoruprism:${t.plugin_id}:css-tokens`) || "null"); } catch { cached = null; }
     const cl = (cached && cached.light && Object.keys(cached.light).length) ? cached.light : null;
     const cd = (cached && cached.dark) ? cached.dark : {};
     if (cl) {
@@ -179,7 +179,7 @@ async function renderPlugins() {
 }
 
 function setPluginCSS(pluginId, rootVars, darkVars, customCss = "") {
-  const elId = `y30-theme-plugin-${pluginId}`;
+  const elId = `yoruprism-theme-plugin-${pluginId}`;
   const css = `\n:root{${rootVars}}\nhtml[data-theme="dark"]{${darkVars}}\n${customCss}\n`;
   let el = document.getElementById(elId);
   if (css.trim() || rootVars || darkVars) {
@@ -223,10 +223,10 @@ async function readResourceImage(rel, mime) {
 
 async function restoreBackground() {
   try {
-    const raw = localStorage.getItem("y30:theme-color-changer:bg-snapshot");
+    const raw = localStorage.getItem("yoruprism:theme-color-changer:bg-snapshot");
     if (!raw) { probe("theme.bg", "no-snapshot", {}); return; }
     const snap = JSON.parse(raw);
-    const old = document.getElementById("y30-bg-overlay");
+    const old = document.getElementById("yoruprism-bg-overlay");
     const t = Math.max(0, Math.min(100, Number(snap && snap.opacity) || 0));
     const op = String((100 - t) / 100);
     if (snap && snap.kind === "image-file" && snap.rel) {
@@ -234,7 +234,7 @@ async function restoreBackground() {
       if (dataUrl) {
         if (old) old.remove();
         const el = document.createElement("div");
-        el.id = "y30-bg-overlay";
+        el.id = "yoruprism-bg-overlay";
         el.style.cssText = "position:fixed;left:0;top:0;right:0;bottom:0;z-index:0;pointer-events:none;background:#000;background-image:url('" + dataUrl + "');background-position:center;background-size:cover;background-repeat:no-repeat";
         el.style.opacity = op;
         document.body.appendChild(el);
@@ -247,7 +247,7 @@ async function restoreBackground() {
     if (snap && snap.kind === "image" && snap.content && snap.content.indexOf("data:image/") === 0) {
       if (old) old.remove();
       const el = document.createElement("div");
-      el.id = "y30-bg-overlay";
+      el.id = "yoruprism-bg-overlay";
       el.style.cssText = "position:fixed;left:0;top:0;right:0;bottom:0;z-index:0;pointer-events:none;background:#000;background-image:url('" + snap.content + "');background-position:center;background-size:cover;background-repeat:no-repeat";
       el.style.opacity = op;
       document.body.appendChild(el);
@@ -257,7 +257,7 @@ async function restoreBackground() {
     if (!snap || snap.kind !== "css" || !snap.content) { probe("theme.bg", "skip", { kind: snap && snap.kind, hasContent: !!snap && !!snap.content }); return; }
     if (old) old.remove();
     const el = document.createElement("div");
-    el.id = "y30-bg-overlay";
+    el.id = "yoruprism-bg-overlay";
     el.style.cssText = "position:fixed;left:0;top:0;right:0;bottom:0;z-index:0;pointer-events:none";
     el.style.opacity = op;
     el.innerHTML = snap.content;
@@ -279,7 +279,7 @@ export async function setPluginActive(pluginId, active) {
   }
   await renderPlugins();
   rpcSoft("core.config.set", { activePlugins: [...activePlugins] }, null);
-  localStorage.setItem("y30-active-plugins", JSON.stringify([...activePlugins]));
+  localStorage.setItem("yoruprism-active-plugins", JSON.stringify([...activePlugins]));
   emit();
   return true;
 }
@@ -293,10 +293,10 @@ export async function applyTheme(id) {
   try {
     await renderPlugins();
   } catch (e) {
-    console.warn("[y30/theme] 应用主题失败，回退内置", e);
+    console.warn("[yoruprism/theme] 应用主题失败，回退内置", e);
   }
   rpcSoft("core.config.set", { uiTheme: id }, null);
-  localStorage.setItem("y30-ui-theme", id);
+  localStorage.setItem("yoruprism-ui-theme", id);
   emit();
   return true;
 }
@@ -319,7 +319,7 @@ export async function getHostThemeColors() {
   return { light: { ...hostColors.light }, dark: { ...hostColors.dark } };
 }
 
-const BUNDLE_STAMP = "y30-bundle@" + __BUILD_TIMESTAMP__;
+const BUNDLE_STAMP = "yoruprism-bundle@" + __BUILD_TIMESTAMP__;
 
 function describeLayerEl(el) {
   if (!el) return null;
@@ -402,7 +402,7 @@ export async function initThemes() {
     .filter((t) => t && t.id);
   themes = [BUILTIN, ...list];
 
-  const localPlugins = localStorage.getItem("y30-active-plugins");
+  const localPlugins = localStorage.getItem("yoruprism-active-plugins");
   const storedPlugins = cfgRes && cfgRes.config && cfgRes.config.activePlugins;
   if (storedPlugins !== undefined && storedPlugins !== null && Array.isArray(storedPlugins)) {
     activePlugins = new Set(storedPlugins);
@@ -411,7 +411,7 @@ export async function initThemes() {
   }
   probe("theme.init", "config", { themes: list.map((t) => t.id), active: [...activePlugins] });
 
-  const local = localStorage.getItem("y30-ui-theme");
+  const local = localStorage.getItem("yoruprism-ui-theme");
   const storedGlobal = (cfgRes && cfgRes.config && cfgRes.config.uiTheme) || local;
   if (storedGlobal && themes.some((t) => t.id === storedGlobal)) {
     activeGlobalId = storedGlobal;
@@ -422,7 +422,7 @@ export async function initThemes() {
   for (const t of themes) {
     if (t.id && t.id !== BUILTIN_PLUGIN_NS && !activePlugins.has(t.id)) {
       try {
-        const cached = localStorage.getItem(`y30:${t.id}:css-tokens`);
+        const cached = localStorage.getItem(`yoruprism:${t.id}:css-tokens`);
         if (cached && JSON.parse(cached).light) activePlugins.add(t.id);
       } catch {}
     }
@@ -438,8 +438,8 @@ export async function initThemes() {
   await restoreBackground();
   probe("theme.init", "bg-done", {});
   dumpLayers("after");
-  window.removeEventListener("y30:plugins-changed", onPluginsChangedLayer);
-  window.addEventListener("y30:plugins-changed", onPluginsChangedLayer);
+  window.removeEventListener("yoruprism:plugins-changed", onPluginsChangedLayer);
+  window.addEventListener("yoruprism:plugins-changed", onPluginsChangedLayer);
   probe("theme.init", "end", { active: [...activePlugins] });
   emit();
   return getThemeState();
@@ -469,7 +469,7 @@ export async function reloadThemes() {
     await renderPlugins();
     emit();
   } catch (e) {
-    console.warn("[y30/theme] 刷新主题清单失败", e);
+    console.warn("[yoruprism/theme] 刷新主题清单失败", e);
   }
 }
 
@@ -559,7 +559,7 @@ export async function syncHooks() {
       }
     }
   } catch (e) {
-    console.warn("[y30/hook] syncHooks 失败", e);
+    console.warn("[yoruprism/hook] syncHooks 失败", e);
   }
 }
 
@@ -569,7 +569,7 @@ function _renderHook(token, pluginId, elementType, parentSelector, content) {
     if (el) { el.remove(); }
     const parent = document.querySelector(parentSelector);
     if (!parent) {
-      console.warn(`[y30/hook] 父节点未找到: ${parentSelector}`);
+      console.warn(`[yoruprism/hook] 父节点未找到: ${parentSelector}`);
       return;
     }
     const wrapper = document.createElement("span");
@@ -580,7 +580,7 @@ function _renderHook(token, pluginId, elementType, parentSelector, content) {
     parent.appendChild(wrapper);
     _hookElements.set(token, wrapper);
   } catch (e) {
-    console.warn(`[y30/hook] 渲染失败 token=${token}`, e);
+    console.warn(`[yoruprism/hook] 渲染失败 token=${token}`, e);
   }
 }
 

@@ -32,7 +32,7 @@ impl HardwareSandbox {
 fn run_powershell_to_file(script: &str) -> Result<std::path::PathBuf, String> {
     let mut path = std::env::temp_dir();
     let file_name = format!(
-        "y30_hw_{}_{}.txt",
+        "yoruprism_hw_{}_{}.txt",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -42,7 +42,7 @@ fn run_powershell_to_file(script: &str) -> Result<std::path::PathBuf, String> {
     path.push(file_name);
 
     let escaped = path.to_string_lossy().replace('\\', "/");
-    let script = script.replace("{{Y30_HW_PATH}}", &escaped);
+    let script = script.replace("{{YORUPRISM_HW_PATH}}", &escaped);
 
     let status = std::process::Command::new("powershell")
         .arg("-NoProfile")
@@ -61,7 +61,7 @@ fn run_powershell_to_file(script: &str) -> Result<std::path::PathBuf, String> {
 
 fn enumerate_hardware_lines() -> Result<Vec<String>, String> {
     let script = r#"
-$sw = [System.IO.StreamWriter]::new('{{Y30_HW_PATH}}', $false, [System.Text.UTF8Encoding]::new($false))
+$sw = [System.IO.StreamWriter]::new('{{YORUPRISM_HW_PATH}}', $false, [System.Text.UTF8Encoding]::new($false))
 function WriteL($cat, $name, $status) { $sw.WriteLine("$cat`t$name`t$status") }
 try { Get-CimInstance Win32_Processor | ForEach-Object { WriteL 'cpu' $_.Name 'OK' } } catch {}
 try { Get-CimInstance Win32_BaseBoard | ForEach-Object { WriteL 'motherboard' ($_.Manufacturer + ' ' + $_.Product) 'OK' } } catch {}

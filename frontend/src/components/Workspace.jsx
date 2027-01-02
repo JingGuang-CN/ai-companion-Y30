@@ -35,7 +35,7 @@ class PluginErrorBoundary extends Component {
     return { error };
   }
   componentDidCatch(error) {
-    console.error("[Y30] 插件渲染器崩溃：", error && (error.message || error));
+    console.error("[YoruPrism] 插件渲染器崩溃：", error && (error.message || error));
   }
   render() {
     if (this.state.error) {

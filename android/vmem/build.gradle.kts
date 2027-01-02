@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.y30.vmem"
+    namespace = "com.yoruprism.vmem"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.y30.vmem"
+        applicationId = "com.yoruprism.vmem"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

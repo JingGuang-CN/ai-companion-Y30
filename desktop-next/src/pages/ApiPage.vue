@@ -44,7 +44,7 @@ async function save() {
 }
 async function test() {
   testing.value = true
-  result.value = await perform(() => window.y30.llmTest())
+  result.value = await perform(() => window.yoruprism.llmTest())
   testing.value = false
 }
 async function clearKey() {

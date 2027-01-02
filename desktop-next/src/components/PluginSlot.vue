@@ -6,7 +6,9 @@ const props = defineProps({ target: { type: String, required: true } })
 const { status, perform } = useDesktop()
 const nodes = computed(() => status.value?.slots?.[props.target] || [])
 const act = (node) =>
-  perform(() => window.y30.uiAction({ action: node.action, id: node.id, target: props.target }))
+  perform(() =>
+    window.yoruprism.uiAction({ action: node.action, id: node.id, target: props.target }),
+  )
 </script>
 
 <template>

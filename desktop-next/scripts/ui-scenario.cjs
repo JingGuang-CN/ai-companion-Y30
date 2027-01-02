@@ -51,7 +51,7 @@ exports.run = async function run(win, issues) {
     await sleep(160)
     const image = await win.webContents.capturePage()
     assert.ok(!image.isEmpty(), 'Screenshot must contain pixels')
-    fs.writeFileSync(path.join(process.env.Y30_SMOKE_DIR, name + '.png'), image.toPNG())
+    fs.writeFileSync(path.join(process.env.YORUPRISM_SMOKE_DIR, name + '.png'), image.toPNG())
   }
   const labels = {
     'zh-CN': {
@@ -152,7 +152,9 @@ exports.run = async function run(win, issues) {
 
   await go('theme')
   await js(
-    'window.y30.appearance("setBackground", [' + JSON.stringify(process.env.Y30_SMOKE_BG) + '])',
+    'window.yoruprism.appearance("setBackground", [' +
+      JSON.stringify(process.env.YORUPRISM_SMOKE_BG) +
+      '])',
   )
   await fill('[data-color="accent"]', '#7160d0')
   await js(
@@ -180,7 +182,7 @@ exports.run = async function run(win, issues) {
   await fill('[data-prompt="agent.system"] textarea', 'You are a UI smoke test companion.')
   await click('[data-prompt="agent.system"] [data-action="prompt-save"]')
   await waitFor(
-    '(async () => (await window.y30.list()).prompts.customized === 1)()',
+    '(async () => (await window.yoruprism.list()).prompts.customized === 1)()',
     'save prompt from UI',
   )
   await check(
@@ -196,18 +198,18 @@ exports.run = async function run(win, issues) {
   )
   await click('.content-dialog-primary')
   await waitFor(
-    '(async () => (await window.y30.list()).prompts.customized === 0)()',
+    '(async () => (await window.yoruprism.list()).prompts.customized === 0)()',
     'reset prompts',
   )
 
   await go('voice')
   await waitFor(
-    '(async () => (await window.y30.list()).tts.python.state === "ready")()',
+    '(async () => (await window.yoruprism.list()).tts.python.state === "ready")()',
     'fake worker warmup',
   )
   await click('[data-tts="start-tts"]')
   await waitFor(
-    '(async () => (await window.y30.list()).tts.model.state === "loaded")()',
+    '(async () => (await window.yoruprism.list()).tts.model.state === "loaded")()',
     'start TTS from UI',
   )
   await fill('[data-tts="preview-input"] input', '你好，WinUI。')
@@ -219,7 +221,10 @@ exports.run = async function run(win, issues) {
   )
   await snap('06-voice-zh')
   await click('[data-tts="add-engine"]')
-  await waitFor('(async () => (await window.y30.list()).tts.engines.length > 1)()', 'add engine')
+  await waitFor(
+    '(async () => (await window.yoruprism.list()).tts.engines.length > 1)()',
+    'add engine',
+  )
   await check(
     'Engine editor is populated',
     '!!document.querySelector("[data-tts=name] input").value',
@@ -233,7 +238,7 @@ exports.run = async function run(win, issues) {
   await fill('[data-field="api-key"] input', 'sk-ui-test-1234567890')
   await click('[data-action="api-save"]')
   await waitFor(
-    '(async () => (await window.y30.list()).llm.model === "smoke-model")()',
+    '(async () => (await window.yoruprism.list()).llm.model === "smoke-model")()',
     'save model settings',
   )
   await check(
@@ -242,7 +247,7 @@ exports.run = async function run(win, issues) {
   )
   await check(
     'Responses API selection is saved',
-    '(async () => (await window.y30.list()).llm.apiFormat === "responses")()',
+    '(async () => (await window.yoruprism.list()).llm.apiFormat === "responses")()',
   )
   await go('chat')
   await go('api')
@@ -258,19 +263,19 @@ exports.run = async function run(win, issues) {
   await go('plugins')
   await click('[data-plugin="tools-shell"] [role="switch"]')
   await waitFor(
-    '(async () => (await window.y30.list()).plugins.find(p => p.id === "tools-shell").wanted === false)()',
+    '(async () => (await window.yoruprism.list()).plugins.find(p => p.id === "tools-shell").wanted === false)()',
     'disable tools plugin',
   )
   await check(
     'Dependent chat plugin waits for dependency',
-    '(async () => (await window.y30.list()).plugins.find(p => p.id === "agent-loop").state === 0)()',
+    '(async () => (await window.yoruprism.list()).plugins.find(p => p.id === "agent-loop").state === 0)()',
   )
   await snap('08-plugins-zh')
 
   await click('[data-plugin="tools-shell"] [role="switch"]')
 
   await waitFor(
-    '(async () => (await window.y30.list()).plugins.find(p => p.id === "agent-loop").state === 2)()',
+    '(async () => (await window.yoruprism.list()).plugins.find(p => p.id === "agent-loop").state === 2)()',
     'restore chat dependency',
   )
 
@@ -334,5 +339,7 @@ exports.run = async function run(win, issues) {
   await checkCollapsedPane('Narrow sidebar after closing')
   await snap('12-chat-compact')
   assert.deepEqual(issues, [], 'Renderer must not report errors')
-  console.log('[ui-smoke] ' + passed + ' checks passed; screenshots: ' + process.env.Y30_SMOKE_DIR)
+  console.log(
+    '[ui-smoke] ' + passed + ' checks passed; screenshots: ' + process.env.YORUPRISM_SMOKE_DIR,
+  )
 }

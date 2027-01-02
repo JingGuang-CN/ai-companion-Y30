@@ -39,7 +39,7 @@ export function probe(tag, phase, detail) {
   } catch {
     line = String(detail);
   }
-  const msg = `Y30PROBE:${tag}:${phase}:${line}`;
+  const msg = `YORUPRISM_PROBE:${tag}:${phase}:${line}`;
   try { console.warn(msg); } catch {}
   rpc("core.log.probe", { tag, stat: phase, data: line }).catch(() => {});
 }

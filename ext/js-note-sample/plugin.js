@@ -173,7 +173,7 @@ function serve(dataDir) {
     }
   })
   rl.on('close', () => process.exit(0))
-  process.stderr.write(`y30-js-note-sample: stdio NDJSON-RPC ready (data-dir=${dataDir}, pid=${process.pid})\n`)
+  process.stderr.write(`yoruprism-js-note-sample: stdio NDJSON-RPC ready (data-dir=${dataDir}, pid=${process.pid})\n`)
 }
 
 function selfTest() {
@@ -187,7 +187,7 @@ function selfTest() {
   check('note.extract 标题', blocks[0].title === '第一条')
   check('note.extract 无标题', blocks[1].title === '')
 
-  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'y30-js-'))
+  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'yoruprism-js-'))
   storeWrite(tmp, 'a/b.txt', 'hello')
   check('store.write/read', storeRead(tmp, 'a/b.txt') === 'hello')
   check('store.list', storeList(tmp, '.').includes('a'))

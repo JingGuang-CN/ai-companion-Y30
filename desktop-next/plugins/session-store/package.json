@@ -1,5 +1,5 @@
 {
-  "name": "@y30/session-store",
+  "name": "@yoruprism/session-store",
   "version": "0.1.0",
   "description": "会话存储：把每轮对话落到本地 JSON 文件"
 }

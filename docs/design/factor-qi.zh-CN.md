@@ -141,7 +141,7 @@ flowchart LR
 
 ## 8. Android 实现范围
 
-`android/app/src/main/java/com/y30/app/domain/heartbeat/FactorQI.kt` 当前使用余弦昼夜函数及按时间指数衰减的会话因子：
+`android/app/src/main/java/com/yoruprism/app/domain/heartbeat/FactorQI.kt` 当前使用余弦昼夜函数及按时间指数衰减的会话因子：
 
 $$
 \Omega_{\mathrm{android}}(t)

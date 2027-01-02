@@ -19,7 +19,7 @@ kotlin {
         main {
             // Compile production adapters directly so these tests cannot drift to a copied implementation.
             kotlin.srcDir("../app/src/main/java")
-            kotlin.include("com/y30/app/net/ApiProtocol.kt", "com/y30/app/net/LlmUsage.kt")
+            kotlin.include("com/yoruprism/app/net/ApiProtocol.kt", "com/yoruprism/app/net/LlmUsage.kt")
         }
         test {
             kotlin.srcDir("../app/src/test/java")
@@ -27,7 +27,7 @@ kotlin {
             kotlin.srcDir("src/fixtures/kotlin")
             kotlin.srcDir("../app/src/main/java")
             kotlin.include(
-                "**/PlainLlm.kt", "**/AuxModelConfig.kt", "**/Y30Params.kt",
+                "**/PlainLlm.kt", "**/AuxModelConfig.kt", "**/YoruPrismParams.kt",
                 "**/F3.kt", "**/F3Prefs.kt", "**/ProactiveGate.kt",
                 "**/*Test.kt", "**/*Fixture.kt"
             )

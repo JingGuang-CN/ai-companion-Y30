@@ -1,8 +1,8 @@
-use y30_core::seams::extend::{
+use yoruprism_core::seams::extend::{
     ContentAction, ContentNode, ExtensionLifetime, ExtensionPipeline, Operation, Phase,
 };
-use y30_core::seams::identity::ActivationId;
-use y30_core::seams::runtime::{BuiltinDriver, RunCoordinator, ViewDriver};
+use yoruprism_core::seams::identity::ActivationId;
+use yoruprism_core::seams::runtime::{BuiltinDriver, RunCoordinator, ViewDriver};
 
 #[test]
 fn builtin_driver_text() {
@@ -13,7 +13,7 @@ fn builtin_driver_text() {
     assert!(result.is_ok());
 
     match result.unwrap() {
-        y30_core::seams::runtime::RenderKey::Text(s) => {
+        yoruprism_core::seams::runtime::RenderKey::Text(s) => {
             assert_eq!(s, "hello");
         }
         _ => panic!("Expected Text render key"),
@@ -29,7 +29,7 @@ fn builtin_driver_markdown() {
     assert!(result.is_ok());
 
     match result.unwrap() {
-        y30_core::seams::runtime::RenderKey::Markdown(s) => {
+        yoruprism_core::seams::runtime::RenderKey::Markdown(s) => {
             assert_eq!(s, "# Title");
         }
         _ => panic!("Expected Markdown render key"),
@@ -45,7 +45,7 @@ fn builtin_driver_html_fragment() {
     assert!(result.is_ok());
 
     match result.unwrap() {
-        y30_core::seams::runtime::RenderKey::Panel { document } => {
+        yoruprism_core::seams::runtime::RenderKey::Panel { document } => {
             assert!(document.contains("<div>test</div>"));
         }
         _ => panic!("Expected Panel render key"),
@@ -61,7 +61,7 @@ fn builtin_driver_iframe_panel() {
     assert!(result.is_ok());
 
     match result.unwrap() {
-        y30_core::seams::runtime::RenderKey::Panel { document } => {
+        yoruprism_core::seams::runtime::RenderKey::Panel { document } => {
             assert_eq!(document, "<!doctype html><html></html>");
         }
         _ => panic!("Expected Panel render key"),
@@ -77,7 +77,7 @@ fn builtin_driver_image() {
     assert!(result.is_ok());
 
     match result.unwrap() {
-        y30_core::seams::runtime::RenderKey::Media { mime, src } => {
+        yoruprism_core::seams::runtime::RenderKey::Media { mime, src } => {
             assert_eq!(mime, "image/*");
             assert_eq!(src, "https://example.com/image.png");
         }
@@ -94,7 +94,7 @@ fn builtin_driver_video() {
     assert!(result.is_ok());
 
     match result.unwrap() {
-        y30_core::seams::runtime::RenderKey::Media { mime, src } => {
+        yoruprism_core::seams::runtime::RenderKey::Media { mime, src } => {
             assert_eq!(mime, "video/*");
             assert_eq!(src, "https://example.com/video.mp4");
         }
@@ -111,7 +111,7 @@ fn builtin_driver_audio() {
     assert!(result.is_ok());
 
     match result.unwrap() {
-        y30_core::seams::runtime::RenderKey::Media { mime, src } => {
+        yoruprism_core::seams::runtime::RenderKey::Media { mime, src } => {
             assert_eq!(mime, "audio/*");
             assert_eq!(src, "https://example.com/audio.mp3");
         }
@@ -131,7 +131,7 @@ fn builtin_driver_button() {
     assert!(result.is_ok());
 
     match result.unwrap() {
-        y30_core::seams::runtime::RenderKey::Control { kind, payload } => {
+        yoruprism_core::seams::runtime::RenderKey::Control { kind, payload } => {
             assert_eq!(kind, "button");
             assert!(payload.contains("Click me"));
             assert!(payload.contains("do_something"));
@@ -149,7 +149,7 @@ fn builtin_driver_dataview() {
     assert!(result.is_ok());
 
     match result.unwrap() {
-        y30_core::seams::runtime::RenderKey::Control { kind, payload } => {
+        yoruprism_core::seams::runtime::RenderKey::Control { kind, payload } => {
             assert_eq!(kind, "dataview");
             assert_eq!(payload, "data_payload");
         }
@@ -298,10 +298,10 @@ fn custom_driver_can_render_custom_nodes() {
         fn render(
             &self,
             node: &ContentNode,
-        ) -> Result<y30_core::seams::runtime::RenderKey, String> {
+        ) -> Result<yoruprism_core::seams::runtime::RenderKey, String> {
             match node {
                 ContentNode::Custom { name, payload } if name == "live2d" => {
-                    Ok(y30_core::seams::runtime::RenderKey::Panel {
+                    Ok(yoruprism_core::seams::runtime::RenderKey::Panel {
                         document: format!("<live2d>{}</live2d>", payload),
                     })
                 }

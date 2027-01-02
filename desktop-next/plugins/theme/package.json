@@ -1,5 +1,5 @@
 {
-  "name": "@y30/theme",
+  "name": "@yoruprism/theme",
   "version": "0.1.0",
   "description": "主题插件：修改并持久化主题颜色与背景图片（先只支持图片）"
 }

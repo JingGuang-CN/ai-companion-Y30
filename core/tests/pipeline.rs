@@ -1,7 +1,7 @@
-use y30_core::seams::extend::{
+use yoruprism_core::seams::extend::{
     ContentAction, ContentNode, ExtensionLifetime, ExtensionPipeline, Operation, Phase,
 };
-use y30_core::seams::identity::ActivationId;
+use yoruprism_core::seams::identity::ActivationId;
 
 fn action(target: &str, op: Operation, plugin: &str, priority: i32) -> ContentAction {
     ContentAction {
