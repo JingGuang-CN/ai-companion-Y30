@@ -27,6 +27,11 @@ local.properties
 .DS_Store
 Thumbs.db
 
+# ---- 本地组件源码输入 / 界面验证产物 ----
+/WinUIonWeb-master.zip
+/.local/
+/desktop-next/screenshots/
+
 # ---- 二进制与模型（体积原因不入库，见 README「需要自备的文件」）----
 *.apk
 *.aab
