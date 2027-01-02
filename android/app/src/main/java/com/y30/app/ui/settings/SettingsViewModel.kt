@@ -120,6 +120,7 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         putIfOverride("vision_api_key", s.visionApiKey)
         putIfOverride("vision_model", s.visionModel)
         putIfOverride("vision_enabled", if (s.visionEnabled) "1" else "0")
+        putIfOverride("main_multimodal", if (s.multimodalEnabled) "1" else "0")
         // 覆盖层可能刚被改写，重建客户端后回读真实生效值，避免 UI 与运行时再次分叉。
         runCatching { ApiConfig.apply(c) }
         api.value = ApiConfig.load(c)

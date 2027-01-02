@@ -59,13 +59,15 @@ internal fun ApiDetail(onBack: () -> Unit, vm: SettingsViewModel) {
     var vKey by remember { mutableStateOf(saved.visionApiKey) }
     var vModel by remember { mutableStateOf(saved.visionModel) }
     var vEnabled by rememberSaveable { mutableStateOf(saved.visionEnabled) }
+    // 主模型多模态（图片直通）
+    var mEnabled by rememberSaveable { mutableStateOf(saved.multimodalEnabled) }
     var showVKey by rememberSaveable { mutableStateOf(false) }
 
     val configured = Llm.current().isConfigured
 
     // 两处按钮都保存「整份配置」，不会互相覆盖掉对方刚填的内容
     fun persist() = vm.saveApi(
-        ApiSettings(base, key, model, enabled, vBase, vKey, vModel, vEnabled)
+        ApiSettings(base, key, model, enabled, vBase, vKey, vModel, vEnabled, mEnabled)
     )
 
     Column(detailContainer(Modifier)) {
@@ -151,6 +153,21 @@ internal fun ApiDetail(onBack: () -> Unit, vm: SettingsViewModel) {
         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // 主模型多模态（图片直通）：开启后图片不再经视觉模型转述，
+                // 直接内联进主请求，模型当场看图当场答（详见 ImageWindow / 图片活跃窗口设计）。
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("主模型支持多模态（图片直通）", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "主模型本身看得见图（如 Qwen-VL、GPT-4o、Gemini）时开启：图片直接随消息发给主模型，" +
+                                "省去视觉模型转述的往返。图片在上下文里只活跃 3 轮，之后撤出、可由模型调用" +
+                                " view_image 按编号调取重看。开启后「图片识别模型」不再参与主聊，两者二选一。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = mEnabled, onCheckedChange = { mEnabled = it })
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("启用图片识别", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Switch(checked = vEnabled, onCheckedChange = { vEnabled = it })
