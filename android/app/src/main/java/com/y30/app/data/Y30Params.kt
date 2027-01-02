@@ -31,6 +31,13 @@ object Y30Params {
         title = "单轮最多输出", def = 0f, min = 0f, max = 32000f, unit = "token",
         hint = "限制 AI 单条回复的长度上限，单位是服务端计量的 token（不同模型折算成汉字的数量不一样），0 = 不限制、交给服务端决定。调大：单条回复能写更长；调小：回复写一半就会被截断。"
     )
+    val AUX_RESPONSES_MAX_TOKENS = ParamSpec(
+        key = "aux_responses_max_tokens", group = "辅助调用", kind = Kind.INT,
+        title = "Responses 辅助调用输出上限", def = 4096f, min = 16f, max = 32000f, unit = "token",
+        hint = "仅用于 Responses 格式的 F3 日型判断、模型门、记忆、角色裁决和脚本等轻量调用，与主聊天输出上限独立。" +
+            "推理 token 与最终正文共用这份预算。调大：推理模型更容易完整返回结果，但可能更慢、更贵；" +
+            "调小：更省，但可能在给出结论前耗尽预算并返回 incomplete，此时 F3 跳过、模型门保守判否。"
+    )
     val TEMPERATURE = ParamSpec(
         key = "temperature", group = "模型对话", kind = Kind.FLOAT,
         title = "回复随机度（temperature）", def = 0.7f, min = 0f, max = 2f,
@@ -281,6 +288,7 @@ object Y30Params {
 
     val all: List<ParamSpec> = listOf(
         TOOL_ROUNDS, MODEL_MAX_TOKENS, TEMPERATURE, HISTORY_MESSAGES, CONTEXT_BUDGET_TOKENS, STREAM_MODE, STREAM_USAGE, THINKING_LEVEL,
+        AUX_RESPONSES_MAX_TOKENS,
         HTTP_CONNECT_TIMEOUT_SEC, HTTP_READ_TIMEOUT_SEC,
         TOOL_OUTPUT_CHARS, CMD_TIMEOUT_SEC,
         DATA_LIMIT, DATA_ITEM_CHARS, SCREEN_MAX_NODES, SCREEN_MAX_DEPTH,
