@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  javascript:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            desktop-next/package-lock.json
+            frontend/package-lock.json
+      - run: npm ci --prefix desktop-next --no-audit --no-fund
+      - run: npm ci --prefix frontend --no-audit --no-fund
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+
+  rust:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        package: [core, host]
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo fmt --manifest-path ${{ matrix.package }}/Cargo.toml -- --check
+      - run: cargo test --manifest-path ${{ matrix.package }}/Cargo.toml --locked

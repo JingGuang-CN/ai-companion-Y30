@@ -1,4 +1,4 @@
-# ---- 依赖 / 构建产物 ----
+# Dependencies and build outputs
 node_modules/
 dist/
 target/
@@ -9,7 +9,7 @@ build/
 __pycache__/
 *.pyc
 
-# ---- 运行时数据 / 日志 ----
+# Runtime data and logs
 .y30-data/
 .data/
 logs/
@@ -20,19 +20,18 @@ logs/
 *.db-shm
 *.rs.bk
 
-# ---- 本地环境 ----
+# Local environment
 .env
 .env.*
 local.properties
 .DS_Store
 Thumbs.db
 
-# ---- 本地组件源码输入 / 界面验证产物 ----
+# Local component archives and scratch files
 /WinUIonWeb-master.zip
 /.local/
-/desktop-next/screenshots/
 
-# ---- 二进制与模型（体积原因不入库，见 README「需要自备的文件」）----
+# Local binaries and model weights; see docs/guides/development.md
 *.apk
 *.aab
 *.exe
@@ -45,3 +44,8 @@ android/app/src/main/assets/sherpa-tts-zh_en/
 android/app/src/main/assets/vmem/onnx/
 android/app/libs/
 android/vmem/src/main/assets/vmem/onnx/
+
+# Development reports
+desktop-next/screenshots/
+coverage/
+*.tsbuildinfo
