@@ -4,6 +4,52 @@ object TokenScheduler {
 
     private const val ANCHOR_CHUNK_MAX = 16
 
+    // ==================== 实测调度（账单口径） ====================
+    // API 每轮回传 prompt_tokens（UsageStats 按对话记 lastPrompt），对照「模型上下文上限」：
+    // 占用 < 70% 全量携带只追加（缓存逐轮命中）；>= 70% 一刀裁到 ~25%。
+
+    private const val TRIM_AT = 0.70
+    private const val TRIM_TO = 0.25
+
+    fun pickStartMeasured(
+        history: List<LlmChatMessage>,
+        maxCount: Int,
+        maxTokens: Int,
+        lastPrompt: Long,
+        contextLimit: Int
+    ): Selection {
+        if (history.isEmpty()) return Selection(0, 0, 0)
+        if (lastPrompt <= 0 || contextLimit <= 0) return pickStart(history, maxCount, maxTokens)
+
+        if (lastPrompt < contextLimit * TRIM_AT) {
+            return Selection(0, history.size, estimateAll(history))
+        }
+
+        // TODO(预留·总结钩子)：被裁头块可先交给记忆提炼再丢。
+        val target = (contextLimit * TRIM_TO).toInt()
+        var idx = history.size
+        var tokens = 0
+        while (idx > 0) {
+            val t = estimateTokens(history[idx - 1].content)
+            if (idx < history.size && tokens + t > target) break
+            idx--
+            tokens += t
+        }
+        var s = idx
+        while (s < history.size && history[s].role != "user") s++
+        if (s < history.size) idx = s
+        return Selection(idx, history.size - idx, estimateAll(history) - sumBefore(history, idx))
+    }
+
+    private fun estimateAll(history: List<LlmChatMessage>): Int =
+        history.sumOf { estimateTokens(it.content) }
+
+    private fun sumBefore(history: List<LlmChatMessage>, idx: Int): Int {
+        var t = 0
+        for (i in 0 until idx) t += estimateTokens(history[i].content)
+        return t
+    }
+
     fun estimateTokens(text: String): Int {
         var cjk = 0
         var other = 0

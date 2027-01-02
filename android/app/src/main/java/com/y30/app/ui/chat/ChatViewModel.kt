@@ -35,6 +35,7 @@ import com.y30.app.net.GenerationHandle
 import com.y30.app.net.LlmChatMessage
 import com.y30.app.net.SpokenPhrase
 import com.y30.app.net.TokenScheduler
+import com.y30.app.net.UsageStats
 import com.y30.app.net.VisionClient
 import com.y30.app.domain.heartbeat.HeartbeatEngine
 import com.y30.app.domain.heartbeat.SendGate
@@ -424,12 +425,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             if (m.id == lastUserId && imgs.isNotEmpty()) sb.append(ImageWindow.CAP_INSTRUCTION)
             LlmChatMessage(m.role, sb.toString(), imgs)
         }
-        // token 调度：锚定窗口（见 TokenScheduler）。旧实现每轮 takeLast(N)：对话一过 N 条，
-        // 窗口头每轮挪一条 → 请求前缀每轮从头变一次 → 服务端前缀缓存整段作废（未命中单价约
-        // 为命中的 10 倍），用量图才会一轮一轮地起伏。现在窗口只在真正超限时才成块腾挪。
+        // token 调度（实测驱动）：API 每轮回传的 prompt_tokens 已按对话记账（UsageStats.lastPromptFor），
+        // 对照「模型上下文上限」：占用 < 70% 时全量携带、只追加 → 前缀一字不动，服务端缓存逐轮命中；
+        // 达到 70% 才从最旧一头裁到 ~25%，一个占用周期（≈50%）只付一次缓存报废的代价。
+        // usage 没回传 / 上限没配置时自动退回估算锚定窗口（条数 + 预算双闸，TokenScheduler.pickStart）。
         val maxCount = Y30Params.int(getApplication(), Y30Params.HISTORY_MESSAGES)
         val maxTokens = Y30Params.int(getApplication(), Y30Params.CONTEXT_BUDGET_TOKENS)
-        val picked = TokenScheduler.pickStart(convo, maxCount, maxTokens)
+        val lastPrompt = UsageStats.lastPromptFor(getApplication(), cid)
+        val contextLimit = Y30Params.int(getApplication(), Y30Params.CONTEXT_LIMIT_TOKENS)
+        val picked = TokenScheduler.pickStartMeasured(convo, maxCount, maxTokens, lastPrompt, contextLimit)
         val history = convo.subList(picked.start, convo.size).toMutableList()
         DebugLogger.log(
             DebugLevel.CALC, "CHAT",

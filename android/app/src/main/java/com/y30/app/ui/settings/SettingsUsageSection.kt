@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.y30.app.data.Y30Database
+import com.y30.app.data.Y30Params
 import com.y30.app.net.UsageStats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -52,9 +53,11 @@ internal fun UsageDetail(onBack: () -> Unit) {
     var titles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var confirmReset by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
+    var ctxLimit by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(refresh) {
         snap = withContext(Dispatchers.IO) { UsageStats.snapshot(context) }
+        ctxLimit = Y30Params.int(context, Y30Params.CONTEXT_LIMIT_TOKENS)
         titles = runCatching {
             withContext(Dispatchers.IO) {
                 Y30Database.get(context).conversationDao()
@@ -111,7 +114,7 @@ internal fun UsageDetail(onBack: () -> Unit) {
                 if (s.convs.isEmpty()) {
                     EmptyCard("主聊与通话会按对话单独记账")
                 } else {
-                    ConvCard(titles, s.convs)
+                    ConvCard(titles, s.convs, ctxLimit)
                 }
 
                 Row(
@@ -349,8 +352,12 @@ private fun ScopeCard(scope: String, t: UsageStats.Totals, totalPrompt: Long) {
 @Composable
 private fun ConvCard(
     titles: Map<String, String>,
-    convs: List<UsageStats.ConvRow>
+    convs: List<UsageStats.ConvRow>,
+    ctxLimit: Int
 ) {
+    val barColor = MaterialTheme.colorScheme.primary
+    val warnColor = MaterialTheme.colorScheme.error
+    val trackColor = MaterialTheme.colorScheme.outlineVariant
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -367,7 +374,8 @@ private fun ConvCard(
                             maxLines = 1
                         )
                         Text(
-                            "上下文 ${fmtTok(c.lastPrompt)} tok · ${c.totals.requests} 轮",
+                            "上下文 ${fmtTok(c.lastPrompt)} tok · ${c.totals.requests} 轮" +
+                                if (ctxLimit > 0 && c.lastPrompt > 0) " · 占上限 ${(c.lastPrompt * 100 / ctxLimit).toInt().coerceAtMost(999)}%" else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -377,6 +385,29 @@ private fun ConvCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                // 占上限比例条：与调度器同一条 70% 线——过线即红，红线就是下次裁剪点。
+                if (ctxLimit > 0 && c.lastPrompt > 0) {
+                    Spacer(Modifier.height(6.dp))
+                    Canvas(Modifier.fillMaxWidth().height(5.dp)) {
+                        val frac = (c.lastPrompt.toFloat() / ctxLimit).coerceIn(0f, 1f)
+                        drawLine(
+                            color = trackColor,
+                            start = Offset(0f, size.height / 2),
+                            end = Offset(size.width, size.height / 2),
+                            strokeWidth = size.height,
+                            cap = StrokeCap.Round
+                        )
+                        if (frac > 0f) {
+                            drawLine(
+                                color = if (c.lastPrompt >= ctxLimit * 0.70) warnColor else barColor,
+                                start = Offset(0f, size.height / 2),
+                                end = Offset(size.width * frac, size.height / 2),
+                                strokeWidth = size.height,
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -41,6 +41,7 @@ object Y30Params {
         title = "每轮携带历史条数", def = 20f, min = 2f, max = 100f, unit = "条",
         hint = "每次提问时最多把最近多少条对话一起发给模型（实际还会被下面的「上下文预算」再卡一道）。" +
             "窗口超限时一次性丢掉最旧的一整块、而不是每轮丢一条 —— 请求前缀能保持不动，服务端缓存可逐轮命中。" +
+            "注意：配置了「模型上下文上限」且能拿到实测占用时，本条不再设限（历史一直带到占用 70% 才裁），只在兜底时生效。" +
             "调大：记得更久、上下文更连贯，但更慢更贵；调小：更省，但 AI 容易忘了刚说过的话。"
     )
     val CONTEXT_BUDGET_TOKENS = ParamSpec(
@@ -48,7 +49,16 @@ object Y30Params {
         title = "上下文预算（估算 token）", def = 16000f, min = 2000f, max = 64000f, unit = "token",
         hint = "主循环每轮最多带多少历史内容（按字数粗估：中文约 1 字 1 token、英文约 3 字符 1 token，不是账单口径）。" +
             "它和「每轮携带历史条数」一起管窗口，哪个先到按哪个截。" +
+            "注意：配置了下面的「模型上下文上限」后，实测调度接管窗口，这条只在拿不到实测占用时兜底。" +
             "调大：记得更久但单轮更贵、缓存命中率也更难保住；调小：更省但更早忘事。"
+    )
+    val CONTEXT_LIMIT_TOKENS = ParamSpec(
+        key = "context_limit_tokens", group = "模型对话", kind = Kind.INT,
+        title = "模型上下文上限（账单口径）", def = 128000f, min = 4000f, max = 2000000f, unit = "token",
+        hint = "模型服务的真实上下文窗口大小（服务端计量，如 DeepSeek 1M 填 1000000）。" +
+            "配置后主循环切换为实测调度：按 API 回传的 prompt_tokens（上一轮账单）对照本上限，" +
+            "占用低于 70% 时全量携带、只往尾部追加（前缀缓存逐轮命中）；达到 70% 时一次性把最旧的历史裁到约 25%，" +
+            "一个占用周期（约 50%）只付一次缓存重建的代价。设为 0 或低于下限时退回估算调度。"
     )
     val THINKING_LEVEL = ParamSpec(
         key = "thinking_level", group = "模型对话", kind = Kind.INT,
@@ -280,7 +290,7 @@ object Y30Params {
     )
 
     val all: List<ParamSpec> = listOf(
-        TOOL_ROUNDS, MODEL_MAX_TOKENS, TEMPERATURE, HISTORY_MESSAGES, CONTEXT_BUDGET_TOKENS, STREAM_MODE, STREAM_USAGE, THINKING_LEVEL,
+        TOOL_ROUNDS, MODEL_MAX_TOKENS, TEMPERATURE, HISTORY_MESSAGES, CONTEXT_BUDGET_TOKENS, CONTEXT_LIMIT_TOKENS, STREAM_MODE, STREAM_USAGE, THINKING_LEVEL,
         HTTP_CONNECT_TIMEOUT_SEC, HTTP_READ_TIMEOUT_SEC,
         TOOL_OUTPUT_CHARS, CMD_TIMEOUT_SEC,
         DATA_LIMIT, DATA_ITEM_CHARS, SCREEN_MAX_NODES, SCREEN_MAX_DEPTH,
