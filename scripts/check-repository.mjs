@@ -9,8 +9,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 process.chdir(root)
 const require = createRequire(path.join(root, 'frontend/package.json'))
 const { parse } = require('@babel/parser')
+const requireDesktop = createRequire(path.join(root, 'desktop-next/package.json'))
+const { parse: parseComponent } = requireDesktop('@vue/compiler-sfc')
 const files = [...new Set(execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' }).split('\0'))]
-  .filter((file) => file && fs.existsSync(file))
+  .filter((file) => file && fs.existsSync(file) && !file.startsWith('desktop-next/vendor/'))
 const errors = []
 let documents = 0
 let sources = 0
@@ -26,20 +28,31 @@ for (const file of files) {
       if (target && !fs.existsSync(path.resolve(path.dirname(file), target))) errors.push(file + ': broken link ' + href)
     }
   }
-  if (!/\.(?:js|jsx|mjs|cjs)$/.test(file) || file.startsWith('docs/') || file.endsWith('babel.min.js')) continue
+  if (!/\.(?:js|jsx|mjs|cjs|vue)$/.test(file) || file.startsWith('docs/') || file.endsWith('babel.min.js')) continue
   sources++
   try {
-    const ast = parse(fs.readFileSync(file, 'utf8'), { sourceType: 'unambiguous', plugins: ['jsx'], allowReturnOutsideFunction: true })
-    for (const comment of ast.comments) {
-      if (/\p{Script=Han}/u.test(comment.value) && !/copyright|licen[cs]e|@preserve|@license|eslint|@ts-|istanbul|prettier-ignore|vite-ignore|webpack/i.test(comment.value)) {
-        errors.push(file + ': write source comments in English (line ' + comment.loc.start.line + ')')
-      }
+    const source = fs.readFileSync(file, 'utf8')
+    let scripts = [{ content: source, lineOffset: 0 }]
+    if (file.endsWith('.vue')) {
+      const component = parseComponent(source, { filename: file })
+      for (const error of component.errors) errors.push(file + ': ' + (error.message || error))
+      scripts = [component.descriptor.script, component.descriptor.scriptSetup]
+        .filter(Boolean).map((block) => ({ content: block.content, lineOffset: block.loc.start.line - 1, lang: block.lang }))
     }
-    if (file.startsWith('desktop-next/src/')) {
-      for (const declaration of ast.program.body) {
-        if (declaration.type !== 'ImportDeclaration' || !declaration.source.value.startsWith('.')) continue
-        const target = path.resolve(path.dirname(file), declaration.source.value)
-        if (!fs.existsSync(target)) errors.push(file + ': missing import ' + declaration.source.value)
+    for (const script of scripts) {
+      const ast = parse(script.content, { sourceType: 'unambiguous', plugins: script.lang === 'ts' ? ['jsx', 'typescript'] : ['jsx'], allowReturnOutsideFunction: true })
+      for (const comment of ast.comments) {
+        if (/\p{Script=Han}/u.test(comment.value) && !/copyright|licen[cs]e|@preserve|@license|eslint|@ts-|istanbul|prettier-ignore|vite-ignore|webpack/i.test(comment.value)) {
+          errors.push(file + ': write source comments in English (line ' + (comment.loc.start.line + script.lineOffset) + ')')
+        }
+      }
+      if (file.startsWith('desktop-next/src/')) {
+        for (const declaration of ast.program.body) {
+          if (declaration.type !== 'ImportDeclaration' || !declaration.source.value.startsWith('.')) continue
+          const target = path.resolve(path.dirname(file), declaration.source.value)
+          const candidates = [target, ...['.js', '.mjs', '.vue', '.ts', '/index.js', '/index.mjs', '/index.ts'].map((extension) => target + extension)]
+          if (!candidates.some((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile())) errors.push(file + ': missing import ' + declaration.source.value)
+        }
       }
     }
   } catch (error) {
