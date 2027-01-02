@@ -1,13 +1,11 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { Button, ComboBox, InfoBar, PasswordBox, TextBox } from '../ui'
+import { Button, InfoBar, PasswordBox, TextBox } from '../ui'
 import { useDesktop } from '../composables/desktop'
 import { t } from '../i18n'
 import ServiceUnavailable from '../components/ServiceUnavailable.vue'
 const { status, updateLlm, perform } = useDesktop()
 const llm = computed(() => status.value?.llm)
-const apiFormats = ['chat-completions', 'responses']
-const formatIndex = ref(0)
 const baseUrl = ref(''),
   model = ref(''),
   apiKey = ref(''),
@@ -16,11 +14,10 @@ const baseUrl = ref(''),
 const note = ref(''),
   result = ref(null)
 watch(
-  () => JSON.stringify([llm.value?.baseUrl, llm.value?.model, llm.value?.apiFormat]),
+  () => JSON.stringify([llm.value?.baseUrl, llm.value?.model]),
   () => {
     baseUrl.value = llm.value?.baseUrl || ''
     model.value = llm.value?.model || ''
-    formatIndex.value = Math.max(0, apiFormats.indexOf(llm.value?.apiFormat))
   },
   { immediate: true },
 )
@@ -29,11 +26,7 @@ async function save() {
   saving.value = true
   note.value = ''
   result.value = null
-  const patch = {
-    baseUrl: baseUrl.value.trim(),
-    model: model.value.trim(),
-    apiFormat: apiFormats[formatIndex.value],
-  }
+  const patch = { baseUrl: baseUrl.value.trim(), model: model.value.trim() }
   if (apiKey.value.trim()) patch.apiKey = apiKey.value.trim()
   const res = await updateLlm(patch)
   saving.value = false
@@ -66,17 +59,6 @@ async function clearKey() {
         </div>
         <span class="badge accent">{{ llm.model }}</span>
       </div>
-      <div class="field">
-        <label>{{ t('api.format') }}</label>
-        <ComboBox
-          :ItemsSource="['Chat Completions', 'Responses']"
-          :SelectedIndex="formatIndex"
-          @SelectionChanged="(sender) => (formatIndex = sender.SelectedIndex)"
-          :aria-label="t('api.format')"
-          data-field="api-format"
-        />
-      </div>
-      <p class="field-note">{{ t('api.urlHint') }}</p>
       <TextBox
         v-model:Text="baseUrl"
         class="field"

@@ -40,11 +40,9 @@ Markdown 渲染通过 unified 与 remark-gfm 构造 Vue 元素。原始 HTML 不
 
 模型密钥与本地配置位于 `.data/` 或 `Y30_DATA_DIR`。向量检索需要本地 ONNX 权重，语音合成需要配置 Python、角色模型与参考音频。需要软件渲染时设置 `Y30_DISABLE_GPU=1`。
 
-模型接入支持 Chat Completions 与 Responses，并保存所选 API 格式。地址规则见[模型 API 配置](../docs/guides/model-api.zh-CN.md)，工具循环约定见[协议参考](../docs/reference/model-api.zh-CN.md)。
-
 ## 检查
 
-`npm test` 执行单元测试、界面与运行时契约；`npm run test:unit` 执行检索与模型 API 单元测试。`npm run check:renderer` 检查双语键、Markdown 处理与第三方源码完整性。`npm run format:check` 检查维护中的渲染层格式。构建后使用 `npm run smoke:ui` 验证 Electron 界面，测试使用独立临时数据与模拟语音工作进程。`npm run bench` 测量候选选择。
+`npm test` 执行单元测试、界面与运行时契约；`npm run test:unit` 执行检索单元测试。`npm run check:renderer` 检查双语键、Markdown 处理与第三方源码完整性。`npm run format:check` 检查维护中的渲染层格式。构建后使用 `npm run smoke:ui` 验证 Electron 界面，测试使用独立临时数据与模拟语音工作进程。`npm run bench` 测量候选选择。
 
 记忆引擎契约使用显式测试向量。运行时契约在缺少权重时明确跳过真实模型场景，并验证模型不可用的行为。实际语义质量与模型延迟需要使用对应资源验证。
 

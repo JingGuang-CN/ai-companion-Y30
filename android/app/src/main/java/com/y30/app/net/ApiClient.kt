@@ -21,6 +21,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -34,9 +35,7 @@ data class ApiSettings(
     val visionApiKey: String = "",
     val visionModel: String = "",
     val visionEnabled: Boolean = false,
-    val multimodalEnabled: Boolean = false,
-    val apiFormat: ApiFormat = ApiFormat.CHAT_COMPLETIONS,
-    val visionApiFormat: ApiFormat = ApiFormat.CHAT_COMPLETIONS
+    val multimodalEnabled: Boolean = false
 ) {
     fun usable(): Boolean = enabled && baseUrl.isNotBlank() && apiKey.isNotBlank() && model.isNotBlank()
 
@@ -68,9 +67,7 @@ object ApiConfig {
             ),
             multimodalEnabled = ProfileOverrides.apiBool(
                 context, "main_multimodal", p.getBoolean("main_multimodal", false)
-            ),
-            apiFormat = ApiFormat.from(ProfileOverrides.api(context, "api_format", p.getString("api_format", null) ?: "")),
-            visionApiFormat = ApiFormat.from(ProfileOverrides.api(context, "vision_api_format", p.getString("vision_api_format", null) ?: ""))
+            )
         )
     }
 
@@ -85,8 +82,6 @@ object ApiConfig {
             .putString("vision_model", s.visionModel.trim())
             .putBoolean("vision_enabled", s.visionEnabled)
             .putBoolean("main_multimodal", s.multimodalEnabled)
-            .putString("api_format", s.apiFormat.id)
-            .putString("vision_api_format", s.visionApiFormat.id)
             .apply()
         apply(context)
     }
@@ -98,7 +93,7 @@ object ApiConfig {
             Llm.set(
                 OpenAiCompatLlmClient(
                     s.baseUrl.trim(), s.apiKey, s.model, context.applicationContext,
-                    com.y30.app.tools.ToolRunner(context.applicationContext), s.apiFormat
+                    com.y30.app.tools.ToolRunner(context.applicationContext)
                 )
             )
         } else {
@@ -118,8 +113,7 @@ private data class RoundResult(
     val aborted: Boolean = false,
     val thoughtChars: Int = 0,
     val thought: String = "",
-    val usage: LlmUsage? = null,
-    val responseOutput: JsonArray? = null
+    val usage: LlmUsage? = null
 )
 
 class OpenAiCompatLlmClient(
@@ -127,8 +121,7 @@ class OpenAiCompatLlmClient(
     private val apiKey: String,
     private val model: String,
     private val appContext: Context,
-    private val toolRunner: com.y30.app.tools.ToolRunner? = null,
-    private val apiFormat: ApiFormat = ApiFormat.CHAT_COMPLETIONS
+    private val toolRunner: com.y30.app.tools.ToolRunner? = null
 ) : LlmClient {
 
     override val isConfigured: Boolean = true
@@ -136,6 +129,18 @@ class OpenAiCompatLlmClient(
     private companion object {
         val REASONING_PLACEHOLDER: String
             get() = BuiltinPrompts.text("api.reasoning_placeholder")
+
+        fun extractReasoning(o: JsonObject): String {
+            o["reasoning_content"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { return it }
+            o["reasoning"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { return it }
+            val details = runCatching { o["reasoning_details"]?.jsonArray }.getOrNull() ?: return ""
+            val sb = StringBuilder()
+            for (el in details) {
+                val e = runCatching { el.jsonObject }.getOrNull() ?: continue
+                e["text"]?.jsonPrimitive?.contentOrNull?.let { sb.append(it) }
+            }
+            return sb.toString()
+        }
     }
 
     override suspend fun chat(history: List<LlmChatMessage>): String =
@@ -147,6 +152,7 @@ class OpenAiCompatLlmClient(
         cid: String
     ): LlmReply = withContext(Dispatchers.IO) {
         if (endpoint.isBlank()) return@withContext LlmReply("（接口地址无效：请在设置里填写完整的接口地址）")
+        //
         val msgs = mutableListOf<JsonObject>()
         val sysPrefix = StringBuilder()
         toolRunner?.let { sysPrefix.append(it.buildSystemMessage()) }
@@ -170,7 +176,7 @@ class OpenAiCompatLlmClient(
             msgs.add(if (m.images.isEmpty()) buildJsonObject {
                 put("role", m.role)
                 put("content", m.content)
-                if (toolRunner != null && apiFormat == ApiFormat.CHAT_COMPLETIONS && m.role == "assistant") put("reasoning_content", REASONING_PLACEHOLDER)
+                if (toolRunner != null && m.role == "assistant") put("reasoning_content", REASONING_PLACEHOLDER)
             } else buildJsonObject {
                 put("role", m.role)
                 put("content", buildJsonArray {
@@ -267,12 +273,9 @@ class OpenAiCompatLlmClient(
                 if (control?.isCancelled == true) return@withContext LlmReply("", thoughtBuf.toString())
                 msgs.add(buildJsonObject {
                     put("role", "assistant")
-                    if (apiFormat == ApiFormat.CHAT_COMPLETIONS) {
-                        put("reasoning_content", if (r.thought.isNotBlank()) r.thought else REASONING_PLACEHOLDER)
-                    }
+                    put("reasoning_content", if (r.thought.isNotBlank()) r.thought else REASONING_PLACEHOLDER)
                     if (r.content.isNotBlank()) put("content", r.content)
                     put("tool_calls", toolCalls)
-                    r.responseOutput?.let { put("response_output", it) }
                 })
                 for (tc in toolCalls) {
                     val t = tc.jsonObject
@@ -324,6 +327,7 @@ class OpenAiCompatLlmClient(
         )
     }
 
+
     private fun requestRound(
         body: JsonObject,
         stream: Boolean,
@@ -358,7 +362,7 @@ class OpenAiCompatLlmClient(
         try {
             if (control?.isCancelled == true) return RoundResult(200, aborted = true)
             conn.outputStream.use {
-                it.write(Json.encodeToString(JsonObject.serializer(), ApiProtocol.request(payload, apiFormat)).toByteArray(Charsets.UTF_8))
+                it.write(Json.encodeToString(JsonObject.serializer(), payload).toByteArray(Charsets.UTF_8))
             }
             val code = conn.responseCode
             if (code !in 200..299) {
@@ -383,59 +387,129 @@ class OpenAiCompatLlmClient(
         val raw = conn.inputStream.bufferedReader().use { it.readText() }
         if (control?.isCancelled == true) return RoundResult(200, aborted = true, waitedSec = secs(started))
         Log.d("Y30Api", "POST $endpoint -> 200 | resp=${raw.take(400)}")
-        val root = Json.parseToJsonElement(raw).jsonObject
-        val message = ApiProtocol.parse(root, apiFormat)
-        return RoundResult(200, content = message.content, toolCalls = message.toolCalls,
-            waitedSec = secs(started), chunks = 1, thoughtChars = message.thought.length,
-            thought = message.thought, usage = LlmUsage.from(root), responseOutput = message.responseOutput)
+        val (content, toolCalls, thought) = parseMessage(raw)
+        val usage = runCatching { LlmUsage.from(Json.parseToJsonElement(raw).jsonObject) }.getOrNull()
+        return RoundResult(200, content = content, toolCalls = toolCalls,
+            waitedSec = secs(started), chunks = 1,
+            thoughtChars = thought.length, thought = thought, usage = usage)
     }
 
     private fun readStream(conn: HttpURLConnection, started: Long, control: GenerationHandle?): RoundResult {
-        val stream = ApiStream(apiFormat)
+        val content = StringBuilder()
+        val thought = StringBuilder()
         val oneShot = StringBuilder()
-        val backlog = java.util.ArrayDeque<String>()
+        val ids = mutableMapOf<Int, String>()
+        val names = mutableMapOf<Int, String>()
+        val args = mutableMapOf<Int, StringBuilder>()
         var chunks = 0
+        var thoughtChars = 0
         var sawSse = false
+        var usage: LlmUsage? = null
+        val backlog = java.util.ArrayDeque<String>()
 
-        fun feed(line: String): Boolean {
-            val payload = line.removePrefix("data:").trim()
+        fun mergeToolCalls(arr: JsonArray) {
+            for (e in arr) {
+                val o = e.jsonObject
+                val idx = o["index"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+                o["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { ids[idx] = it }
+                val fn = o["function"]?.jsonObject
+                fn?.get("name")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { names[idx] = it }
+                fn?.get("arguments")?.jsonPrimitive?.contentOrNull
+                    ?.let { args.getOrPut(idx) { StringBuilder() }.append(it) }
+            }
+        }
+
+        fun feed(t: String): Boolean {
+            val payload = t.removePrefix("data:").trim()
             if (payload == "[DONE]") return false
             chunks++
-            val root = Json.parseToJsonElement(payload).jsonObject
-            stream.feed(root)
-            return root["type"]?.jsonPrimitive?.contentOrNull != "response.completed"
+            val root = try {
+                Json.parseToJsonElement(payload).jsonObject
+            } catch (_: Exception) {
+                null
+            } ?: return true
+            runCatching { LlmUsage.from(root)?.let { usage = it } }
+            val d = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: return true
+            val piece = d["delta"]?.jsonObject ?: d["message"]?.jsonObject
+            piece?.let { p ->
+                p["content"]?.jsonPrimitive?.contentOrNull?.let { content.append(it) }
+                val reasoning = extractReasoning(p)
+                if (reasoning.isNotEmpty()) {
+                    thought.append(reasoning)
+                    thoughtChars += reasoning.length
+                }
+                p["tool_calls"]?.jsonArray?.let { mergeToolCalls(it) }
+            }
+            return true
+        }
+
+        fun drainBacklog(): Boolean {
+            while (!backlog.isEmpty()) {
+                if (!feed(backlog.removeFirst())) return false
+            }
+            return true
         }
 
         val reader: BufferedReader = InputStreamReader(conn.inputStream, Charsets.UTF_8).buffered()
         reader.use { r ->
             while (true) {
                 val line = r.readLine() ?: break
-                if (control?.isCancelled == true) return RoundResult(200, aborted = true, waitedSec = secs(started))
-                val text = line.trim()
-                if (text.isEmpty() || text.startsWith(":")) continue
-                if (text.startsWith("event:") || text.startsWith("id:") || text.startsWith("retry:")) continue
-                if (!text.startsWith("data:")) { oneShot.append(line).append('\n'); continue }
+                if (control?.isCancelled == true) {
+                    return RoundResult(200, content = content.toString(), aborted = true,
+                        waitedSec = secs(started), chunks = chunks,
+                        thoughtChars = thoughtChars, thought = thought.toString())
+                }
+                val t = line.trim()
+                if (t.isEmpty() || t.startsWith(":")) continue
+                if (!t.startsWith("data:")) { oneShot.append(line).append('\n'); continue }
                 sawSse = true
-                backlog.addLast(text)
-                if (control?.isPaused == true) continue
-                var keepReading = true
-                while (backlog.isNotEmpty() && keepReading) keepReading = feed(backlog.removeFirst())
-                if (!keepReading) break
+                if (!drainBacklog()) break
+                if (control?.isPaused == true) { backlog.addLast(t); continue }
+                if (!feed(t)) break
             }
         }
-        while (backlog.isNotEmpty()) if (!feed(backlog.removeFirst())) break
+        drainBacklog()
 
         if (!sawSse && oneShot.isNotBlank()) {
-            val root = Json.parseToJsonElement(oneShot.toString()).jsonObject
-            val message = ApiProtocol.parse(root, apiFormat)
-            return RoundResult(200, content = message.content, toolCalls = message.toolCalls,
-                waitedSec = secs(started), chunks = 1, thoughtChars = message.thought.length,
-                thought = message.thought, usage = LlmUsage.from(root), responseOutput = message.responseOutput)
+            val (c2, tc2, th2) = parseMessage(oneShot.toString())
+            val u2 = runCatching { LlmUsage.from(Json.parseToJsonElement(oneShot.toString()).jsonObject) }.getOrNull()
+            return RoundResult(200, content = c2, toolCalls = tc2,
+                waitedSec = secs(started), chunks = chunks,
+                thoughtChars = th2.length, thought = th2, usage = u2)
         }
-        val message = stream.result()
-        return RoundResult(200, content = message.content, toolCalls = message.toolCalls,
-            waitedSec = secs(started), chunks = chunks, thoughtChars = message.thought.length,
-            thought = message.thought, usage = stream.usage, responseOutput = message.responseOutput)
+
+        val toolCalls: JsonArray? = if (ids.isEmpty() && names.isEmpty() && args.isEmpty()) null else buildJsonArray {
+            for (i in (ids.keys + names.keys + args.keys).toSortedSet()) {
+                add(buildJsonObject {
+                    put("id", ids[i] ?: "call_$i")
+                    put("type", "function")
+                    put("function", buildJsonObject {
+                        put("name", names[i] ?: "")
+                        put("arguments", args[i]?.toString() ?: "{}")
+                    })
+                })
+            }
+        }
+        return RoundResult(200, content = content.toString(), toolCalls = toolCalls,
+            waitedSec = secs(started), chunks = chunks, thoughtChars = thoughtChars,
+            thought = thought.toString(), usage = usage)
+    }
+
+    private fun parseMessage(raw: String): Triple<String, JsonArray?, String> {
+        val msg = try {
+            Json.parseToJsonElement(raw).jsonObject["choices"]
+                ?.jsonArray?.firstOrNull()?.jsonObject?.get("message")?.jsonObject
+        } catch (_: Exception) {
+            null
+        } ?: return Triple("", null, "")
+        val content = msg["content"]?.let { c ->
+            runCatching { c.jsonPrimitive.contentOrNull }.getOrNull()
+                ?: runCatching {
+                    c.jsonArray.joinToString("") { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: "" }
+                }.getOrDefault("")
+        } ?: ""
+        val thought = extractReasoning(msg)
+        return Triple(content, msg["tool_calls"]?.jsonArray, thought)
     }
 
     private fun secs(started: Long): Int =
@@ -513,7 +587,7 @@ object VisionClient {
             }
             try {
                 conn.outputStream.use {
-                    it.write(Json.encodeToString(JsonObject.serializer(), ApiProtocol.request(payload, s.visionApiFormat)).toByteArray(Charsets.UTF_8))
+                    it.write(Json.encodeToString(JsonObject.serializer(), payload).toByteArray(Charsets.UTF_8))
                 }
                 val code = conn.responseCode
                 if (code !in 200..299) {
@@ -526,7 +600,7 @@ object VisionClient {
                 val raw = conn.inputStream.bufferedReader().use { it.readText() }
                 runCatching { LlmUsage.from(Json.parseToJsonElement(raw).jsonObject) }
                     .getOrNull()?.let { UsageStats.record(context, "VISION", "", it) }
-                val text = ApiProtocol.parse(Json.parseToJsonElement(raw).jsonObject, s.visionApiFormat).content.trim()
+                val text = extractText(raw)
                 if (text.isBlank()) Result.failure(IllegalStateException("图片识别返回空内容"))
                 else Result.success(text)
             } catch (e: Exception) {
@@ -535,4 +609,19 @@ object VisionClient {
                 conn.disconnect()
             }
         }
+
+    private fun extractText(raw: String): String = try {
+        val msg = Json.parseToJsonElement(raw).jsonObject["choices"]
+            ?.jsonArray?.firstOrNull()?.jsonObject?.get("message")?.jsonObject
+        val c = msg?.get("content")
+        when {
+            c == null -> ""
+            else -> runCatching { c.jsonPrimitive.contentOrNull }.getOrNull()
+                ?: runCatching {
+                    c.jsonArray.joinToString("") { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: "" }
+                }.getOrDefault("")
+        }
+    } catch (_: Exception) {
+        ""
+    }.trim()
 }

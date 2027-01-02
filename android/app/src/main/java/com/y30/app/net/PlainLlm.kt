@@ -10,7 +10,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -52,21 +55,21 @@ object PlainLlm {
             })
         }
 
-        val sent = request(s.baseUrl.trim(), s.apiKey, body, tag, app, s.apiFormat)
+        val sent = request(s.baseUrl.trim(), s.apiKey, body, tag, app)
         if (sent.text != null) return@withContext sent.text
         if (sent.thinkingRejected) {
             val retry = buildJsonObject {
                 body.forEach { (k, v) -> if (k != "thinking") put(k, v) }
             }
             DebugLogger.log(DebugLevel.WARN, tag, "接口不支持 thinking 字段，去掉后重试一次")
-            return@withContext request(s.baseUrl.trim(), s.apiKey, retry, tag, app, s.apiFormat).text
+            return@withContext request(s.baseUrl.trim(), s.apiKey, retry, tag, app).text
         }
         null
     }
 
     private data class Result(val text: String? = null, val thinkingRejected: Boolean = false)
 
-    private fun request(endpoint: String, apiKey: String, body: JsonObject, tag: String, app: Context, format: ApiFormat): Result {
+    private fun request(endpoint: String, apiKey: String, body: JsonObject, tag: String, app: Context): Result {
         val conn = try {
             (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -83,22 +86,24 @@ object PlainLlm {
         }
         return try {
             conn.outputStream.use {
-                it.write(Json.encodeToString(JsonObject.serializer(), ApiProtocol.request(body, format)).toByteArray(Charsets.UTF_8))
+                it.write(Json.encodeToString(JsonObject.serializer(), body).toByteArray(Charsets.UTF_8))
             }
             val code = conn.responseCode
             if (code !in 200..299) {
                 val raw = conn.errorStream?.bufferedReader()?.use { r -> r.readText() } ?: ""
-                val thinkingRejected = format == ApiFormat.CHAT_COMPLETIONS && code == 400 && raw.contains("thinking", ignoreCase = true)
+                val thinkingRejected = code == 400 && raw.contains("thinking", ignoreCase = true)
                 DebugLogger.log(DebugLevel.ERROR, tag, "轻量通道返回 $code：${raw.take(160)}")
                 Log.d(TAG, "POST $endpoint -> $code | ${raw.take(200)}")
                 return Result(thinkingRejected = thinkingRejected)
             }
             val text = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
             val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
-            // Attribute usage to the caller rather than the main conversation.
+            // Token 记账：按用途 tag 归集（GATE / L3 / MEMSUM / SCRIPT …）
             runCatching { LlmUsage.from(root) }.getOrNull()?.let { UsageStats.record(app, tag, "", it) }
-            val message = root?.let { ApiProtocol.parse(it, format) }
-            val content = message?.content?.ifBlank { message.thought }
+            val msg = root?.get("choices")
+                ?.jsonArray?.firstOrNull()?.jsonObject?.get("message")?.jsonObject
+            val content = msg?.get("content")?.jsonPrimitive?.contentOrNull
+                ?: msg?.get("reasoning_content")?.jsonPrimitive?.contentOrNull
             if (content.isNullOrBlank()) {
                 DebugLogger.log(DebugLevel.WARN, tag, "轻量通道空响应：${text.take(160)}")
                 return Result()

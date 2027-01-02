@@ -8,7 +8,7 @@ The project is in development. Interfaces and storage formats may change. Start 
 
 ## Quick start
 
-Use Node.js 22.12+ or 24 LTS and npm. The desktop can demonstrate conversations without an API key; configure a real model through its API settings page. Both the Electron desktop and Android support Chat Completions and Responses; see [model API setup](docs/guides/model-api.md).
+Use Node.js 22.12+ or 24 LTS and npm. The desktop can demonstrate conversations without an API key; configure a real model through its API settings page.
 
 ```powershell
 npm ci --prefix desktop-next

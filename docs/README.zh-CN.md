@@ -8,14 +8,12 @@
 
 ## 使用指南
 
-- [模型 API 配置](guides/model-api.zh-CN.md)：桌面端与 Android 的 Chat Completions、Responses 接入，提供中英文版本。
 - [开发指南](guides/development.zh-CN.md)：构建命令、运行配置、模型资源与验证，提供中英文版本。
 - [参数与对话档案](guides/conversation-profiles.zh-CN.md)：Android 对话档案配置与使用流程。
 - [旧版 AI Chat 插件快速开始](guides/legacy-ai-chat-quickstart.md)：Rust 宿主插件的配置方法。
 
 ## 功能与接口参考
 
-- [模型 API 协议](reference/model-api.zh-CN.md)：配置字段、协议映射、流式及失败处理，提供中英文版本。
 - [内置提示词清单](reference/builtin-prompts.zh-CN.md)
 - [Electron 桌面运行时](reference/desktop-runtime.zh-CN.md)
 - [旧版 AI Chat 插件](reference/legacy-ai-chat-plugin.md)

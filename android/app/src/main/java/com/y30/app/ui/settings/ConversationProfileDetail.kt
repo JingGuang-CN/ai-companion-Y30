@@ -618,8 +618,6 @@ private fun saveCurrentAsOverrides(c: Context, cid: String) {
     ProfileOverrides.put(c, cid, ConversationProfile.DOMAIN_API, "base_url", api.baseUrl)
     ProfileOverrides.put(c, cid, ConversationProfile.DOMAIN_API, "api_key", api.apiKey)
     ProfileOverrides.put(c, cid, ConversationProfile.DOMAIN_API, "model", api.model)
-    ProfileOverrides.put(c, cid, ConversationProfile.DOMAIN_API, "api_format", api.apiFormat.id)
-    ProfileOverrides.put(c, cid, ConversationProfile.DOMAIN_API, "vision_api_format", api.visionApiFormat.id)
     ProfileOverrides.put(c, cid, ConversationProfile.DOMAIN_API, "enabled", if (api.enabled) "1" else "0")
     ProfileOverrides.put(c, cid, ConversationProfile.DOMAIN_API, "vision_base_url", api.visionBaseUrl)
     ProfileOverrides.put(c, cid, ConversationProfile.DOMAIN_API, "vision_api_key", api.visionApiKey)
