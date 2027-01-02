@@ -8,8 +8,6 @@ publish = false
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 
-yoruprism-core = { path = "../core" }
-
 zip = { version = "2", features = ["aes-crypto"] }
 tar = "0.4"
 flate2 = "1"

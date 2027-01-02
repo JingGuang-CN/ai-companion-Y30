@@ -31,28 +31,28 @@ enum UiMeta {
 }
 
 pub struct UiSlotRegistry {
-    reg: RegistryRef,
+    registry: RegistryRef,
     meta: Rc<RefCell<HashMap<(RegistrationKind, String), UiMeta>>>,
     paused_owners: Rc<RefCell<HashSet<ActivationId>>>,
 }
 
 impl UiSlotRegistry {
-    pub fn new(reg: RegistryRef) -> Self {
+    pub fn new(registry: RegistryRef) -> Self {
         Self {
-            reg,
+            registry,
             meta: Rc::new(RefCell::new(HashMap::new())),
             paused_owners: Rc::new(RefCell::new(HashSet::new())),
         }
     }
 
     pub fn with_paused_owners(
-        reg: RegistryRef,
-        paused: Rc<RefCell<HashSet<ActivationId>>>,
+        registry: RegistryRef,
+        paused_owners: Rc<RefCell<HashSet<ActivationId>>>,
     ) -> Self {
         Self {
-            reg,
+            registry,
             meta: Rc::new(RefCell::new(HashMap::new())),
-            paused_owners: paused,
+            paused_owners,
         }
     }
 
@@ -69,11 +69,11 @@ impl UiSlotRegistry {
 
     pub fn claim_entry(
         &self,
-        act: &mut PluginActivation,
+        activation: &mut PluginActivation,
         entry: UiEntry,
     ) -> Result<(), RegisterError> {
-        let handle = act.register(
-            &mut self.reg.borrow_mut(),
+        let handle = activation.register(
+            &mut self.registry.borrow_mut(),
             RegistrationKind::UiEntry,
             &entry.page_id,
         )?;
@@ -86,11 +86,11 @@ impl UiSlotRegistry {
 
     pub fn claim_overlay(
         &self,
-        act: &mut PluginActivation,
+        activation: &mut PluginActivation,
         overlay: Overlay,
     ) -> Result<(), RegisterError> {
-        let handle = act.register(
-            &mut self.reg.borrow_mut(),
+        let handle = activation.register(
+            &mut self.registry.borrow_mut(),
             RegistrationKind::Overlay,
             &overlay.overlay_id,
         )?;
@@ -102,10 +102,11 @@ impl UiSlotRegistry {
     }
 
     fn collect_stale_keys(&self) -> Vec<(RegistrationKind, String)> {
-        let reg = self.reg.borrow();
-        let meta = self.meta.borrow();
-        meta.keys()
-            .filter(|key| !reg.contains(&key.0, &key.1))
+        let registry = self.registry.borrow();
+        let metadata = self.meta.borrow();
+        metadata
+            .keys()
+            .filter(|key| !registry.contains(&key.0, &key.1))
             .cloned()
             .collect()
     }
@@ -115,70 +116,77 @@ impl UiSlotRegistry {
         if !stale.is_empty() {
             self.meta.borrow_mut().retain(|key, _| !stale.contains(key));
         }
-        let mut v: Vec<UiEntry> = {
-            let reg = self.reg.borrow();
+        let mut entries: Vec<UiEntry> = {
+            let registry = self.registry.borrow();
             let paused = self.paused_owners.borrow();
-            let meta = self.meta.borrow();
-            meta.iter()
-                .filter_map(|(key, m)| match m {
-                    UiMeta::Entry(e) if e.slot == slot && reg.contains(&key.0, &key.1) => {
-                        let owner = reg.owner_of(&key.0, &key.1);
-                        if owner.map_or(false, |id| paused.contains(&id)) {
+            let metadata = self.meta.borrow();
+            metadata
+                .iter()
+                .filter_map(|(key, entry_meta)| match entry_meta {
+                    UiMeta::Entry(entry)
+                        if entry.slot == slot && registry.contains(&key.0, &key.1) =>
+                    {
+                        let owner = registry.owner_of(&key.0, &key.1);
+                        if owner.is_some_and(|id| paused.contains(&id)) {
                             return None;
                         }
-                        Some(e.clone())
+                        Some(entry.clone())
                     }
                     _ => None,
                 })
                 .collect()
         };
-        v.sort_by(|a, b| {
-            a.order
-                .cmp(&b.order)
-                .then_with(|| a.page_id.cmp(&b.page_id))
+        entries.sort_by(|left, right| {
+            left.order
+                .cmp(&right.order)
+                .then_with(|| left.page_id.cmp(&right.page_id))
         });
-        v
+        entries
     }
 
     pub fn overlays_in(&self, slot: &str) -> Vec<Overlay> {
         let stale: Vec<(RegistrationKind, String)> = {
-            let reg = self.reg.borrow();
-            let meta = self.meta.borrow();
-            meta.keys()
-                .filter(|key| !reg.contains(&key.0, &key.1))
+            let registry = self.registry.borrow();
+            let metadata = self.meta.borrow();
+            metadata
+                .keys()
+                .filter(|key| !registry.contains(&key.0, &key.1))
                 .cloned()
                 .collect()
         };
         if !stale.is_empty() {
             self.meta.borrow_mut().retain(|key, _| !stale.contains(key));
         }
-        let mut v: Vec<Overlay> = {
-            let reg = self.reg.borrow();
+        let mut overlays: Vec<Overlay> = {
+            let registry = self.registry.borrow();
             let paused = self.paused_owners.borrow();
-            let meta = self.meta.borrow();
-            meta.iter()
-                .filter_map(|(key, m)| match m {
-                    UiMeta::Overlay(o) if o.slot == slot && reg.contains(&key.0, &key.1) => {
-                        let owner = reg.owner_of(&key.0, &key.1);
-                        if owner.map_or(false, |id| paused.contains(&id)) {
+            let metadata = self.meta.borrow();
+            metadata
+                .iter()
+                .filter_map(|(key, overlay_meta)| match overlay_meta {
+                    UiMeta::Overlay(overlay)
+                        if overlay.slot == slot && registry.contains(&key.0, &key.1) =>
+                    {
+                        let owner = registry.owner_of(&key.0, &key.1);
+                        if owner.is_some_and(|id| paused.contains(&id)) {
                             return None;
                         }
-                        Some(o.clone())
+                        Some(overlay.clone())
                     }
                     _ => None,
                 })
                 .collect()
         };
-        v.sort_by(|a, b| {
-            a.order
-                .cmp(&b.order)
-                .then_with(|| a.overlay_id.cmp(&b.overlay_id))
+        overlays.sort_by(|left, right| {
+            left.order
+                .cmp(&right.order)
+                .then_with(|| left.overlay_id.cmp(&right.overlay_id))
         });
-        v
+        overlays
     }
 
-    pub fn dispose(&self, act: &mut PluginActivation) -> usize {
-        act.dispose(&mut self.reg.borrow_mut())
+    pub fn dispose(&self, activation: &mut PluginActivation) -> usize {
+        activation.dispose(&mut self.registry.borrow_mut())
     }
 }
 

@@ -36,7 +36,7 @@ fn run_powershell_to_file(script: &str) -> Result<std::path::PathBuf, String> {
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.subsec_nanos())
+            .map(|duration| duration.subsec_nanos())
             .unwrap_or(0)
     );
     path.push(file_name);
@@ -50,7 +50,7 @@ fn run_powershell_to_file(script: &str) -> Result<std::path::PathBuf, String> {
         .arg("-Command")
         .arg(&script)
         .status()
-        .map(|s| s.success())
+        .map(|status| status.success())
         .unwrap_or(false);
 
     if !status {
@@ -86,8 +86,8 @@ pub(crate) fn run_powershell_lines(script: &str) -> Result<Vec<String>, String> 
     let _ = std::fs::remove_file(&path);
     Ok(content
         .lines()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
+        .map(|line| line.trim().to_string())
+        .filter(|line| !line.is_empty())
         .collect())
 }
 
@@ -112,13 +112,13 @@ mod tests {
 
     #[test]
     fn summary_returns_structured_snapshot() {
-        let sb = HardwareSandbox::new();
-        let items = sb.summary().unwrap();
+        let sandbox = HardwareSandbox::new();
+        let items = sandbox.summary().unwrap();
         for item in items {
             match item {
                 Value::Obj(fields) => {
-                    assert!(fields.iter().any(|(k, _)| k == "category"));
-                    assert!(fields.iter().any(|(k, _)| k == "name"));
+                    assert!(fields.iter().any(|(key, _)| key == "category"));
+                    assert!(fields.iter().any(|(key, _)| key == "name"));
                 }
                 _ => panic!("每个硬件条目应为对象"),
             }

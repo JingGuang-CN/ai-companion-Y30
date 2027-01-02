@@ -10,19 +10,15 @@ use std::thread;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum PluginKind {
     Rust,
+    #[default]
     Python,
     Js,
     Wasm,
     Resource,
     Lua,
-}
-
-impl Default for PluginKind {
-    fn default() -> Self {
-        Self::Python
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -233,16 +229,20 @@ fn default_lua_script() -> String {
 }
 
 impl PluginManifest {
-    pub fn from_value(v: &crate::json::Value) -> Result<Self, String> {
-        let get_str = |k: &str| -> String {
-            v.get(k)
-                .and_then(|x| x.as_str())
+    pub fn from_value(value: &crate::json::Value) -> Result<Self, String> {
+        let get_str = |key: &str| -> String {
+            value
+                .get(key)
+                .and_then(|field| field.as_str())
                 .unwrap_or_default()
                 .to_string()
         };
 
-        let kind_raw = v.get("kind").and_then(|x| x.as_str()).unwrap_or("");
-        let kind = match kind_raw {
+        let kind_name = value
+            .get("kind")
+            .and_then(|field| field.as_str())
+            .unwrap_or("");
+        let kind = match kind_name {
             "rust" => PluginKind::Rust,
             "js" => PluginKind::Js,
             "wasm" => PluginKind::Wasm,
@@ -261,27 +261,27 @@ impl PluginManifest {
             return Err("plugin.json 缺少 id 字段".to_string());
         }
 
-        let depends = match v.get("depends") {
+        let depends = match value.get("depends") {
             Some(Value::Arr(items)) => items
                 .iter()
-                .map(|i| match i {
-                    Value::Str(s) => Dependency {
-                        id: s.clone(),
+                .map(|item| match item {
+                    Value::Str(text) => Dependency {
+                        id: text.clone(),
                         version: None,
                     },
                     Value::Obj(fields) => {
-                        let dep_id = fields
+                        let dependency_id = fields
                             .iter()
-                            .find(|(k, _)| k == "id")
-                            .map(|(_, v)| v.as_str().unwrap_or("").to_string())
+                            .find(|(key, _)| key == "id")
+                            .map(|(_, value)| value.as_str().unwrap_or("").to_string())
                             .unwrap_or_default();
                         let version = fields
                             .iter()
-                            .find(|(k, _)| k == "version")
-                            .and_then(|(_, v)| v.as_str())
-                            .map(|s| s.to_string());
+                            .find(|(key, _)| key == "version")
+                            .and_then(|(_, value)| value.as_str())
+                            .map(|text| text.to_string());
                         Dependency {
-                            id: dep_id,
+                            id: dependency_id,
                             version,
                         }
                     }
@@ -290,51 +290,57 @@ impl PluginManifest {
                         version: None,
                     },
                 })
-                .filter(|d| !d.id.is_empty())
+                .filter(|dependency| !dependency.id.is_empty())
                 .collect(),
-            Some(Value::Str(s)) => vec![Dependency {
-                id: s.clone(),
+            Some(Value::Str(text)) => vec![Dependency {
+                id: text.clone(),
                 version: None,
             }],
             _ => vec![],
         };
 
-        let runtime = v.get("runtime").and_then(|x| {
-            if let Value::Obj(fields) = x {
+        let runtime = value.get("runtime").and_then(|field| {
+            if let Value::Obj(fields) = field {
                 let command = fields
                     .iter()
-                    .find(|(k, _)| k == "command")
-                    .map(|(_, v)| v.as_str().unwrap_or("").to_string())?;
+                    .find(|(key, _)| key == "command")
+                    .map(|(_, value)| value.as_str().unwrap_or("").to_string())?;
                 let args = fields
                     .iter()
-                    .find(|(k, _)| k == "args")
-                    .and_then(|(_, a)| match a {
+                    .find(|(key, _)| key == "args")
+                    .and_then(|(_, array)| match array {
                         Value::Arr(items) => Some(
                             items
                                 .iter()
-                                .filter_map(|i| i.as_str().map(|s| s.to_string()))
+                                .filter_map(|item| item.as_str().map(|text| text.to_string()))
                                 .collect(),
                         ),
                         _ => None,
                     })
                     .unwrap_or_default();
-                let env = match fields.iter().find(|(k, _)| k == "env").map(|(_, v)| v) {
-                    Some(Value::Obj(kv)) => kv
+                let env = match fields
+                    .iter()
+                    .find(|(key, _)| key == "env")
+                    .map(|(_, value)| value)
+                {
+                    Some(Value::Obj(env_fields)) => env_fields
                         .iter()
-                        .filter_map(|(k, v)| v.as_str().map(|vs| (k.clone(), vs.to_string())))
+                        .filter_map(|(key, value)| {
+                            value.as_str().map(|text| (key.clone(), text.to_string()))
+                        })
                         .collect(),
                     _ => HashMap::new(),
                 };
                 let protocol = fields
                     .iter()
-                    .find(|(k, _)| k == "protocol")
-                    .and_then(|(_, p)| p.as_str())
+                    .find(|(key, _)| key == "protocol")
+                    .and_then(|(_, field)| field.as_str())
                     .unwrap_or("1.0.0")
                     .to_string();
                 let preload = fields
                     .iter()
-                    .find(|(k, _)| k == "preload")
-                    .and_then(|(_, v)| v.as_bool())
+                    .find(|(key, _)| key == "preload")
+                    .and_then(|(_, value)| value.as_bool())
                     .unwrap_or(false);
                 Some(RuntimeDecl {
                     command: Some(command),
@@ -348,20 +354,20 @@ impl PluginManifest {
             }
         });
 
-        let provides = match v.get("provides") {
+        let provides = match value.get("provides") {
             Some(Value::Arr(items)) => items
                 .iter()
-                .filter_map(|i| {
-                    if let Value::Obj(fields) = i {
+                .filter_map(|item| {
+                    if let Value::Obj(fields) = item {
                         let name = fields
                             .iter()
-                            .find(|(k, _)| k == "name")
-                            .map(|(_, v)| v.as_str().unwrap_or("").to_string())?;
+                            .find(|(key, _)| key == "name")
+                            .map(|(_, value)| value.as_str().unwrap_or("").to_string())?;
                         let version = fields
                             .iter()
-                            .find(|(k, _)| k == "version")
-                            .and_then(|(_, v)| v.as_str())
-                            .map(|s| s.to_string())
+                            .find(|(key, _)| key == "version")
+                            .and_then(|(_, value)| value.as_str())
+                            .map(|text| text.to_string())
                             .unwrap_or_default();
                         Some(ServiceDecl { name, version })
                     } else {
@@ -372,22 +378,22 @@ impl PluginManifest {
             _ => vec![],
         };
 
-        let subscribes = match v.get("subscribes") {
+        let subscribes = match value.get("subscribes") {
             Some(Value::Arr(items)) => items
                 .iter()
-                .filter_map(|i| {
-                    if let Value::Obj(fields) = i {
+                .filter_map(|item| {
+                    if let Value::Obj(fields) = item {
                         let topic = fields
                             .iter()
-                            .find(|(k, _)| k == "topic")
-                            .or_else(|| fields.iter().find(|(k, _)| k == "event"))
-                            .map(|(_, v)| v.as_str().unwrap_or("").to_string())
+                            .find(|(key, _)| key == "topic")
+                            .or_else(|| fields.iter().find(|(key, _)| key == "event"))
+                            .map(|(_, value)| value.as_str().unwrap_or("").to_string())
                             .unwrap_or_default();
                         let method = fields
                             .iter()
-                            .find(|(k, _)| k == "method")
-                            .or_else(|| fields.iter().find(|(k, _)| k == "handler"))
-                            .map(|(_, v)| v.as_str().unwrap_or("").to_string())
+                            .find(|(key, _)| key == "method")
+                            .or_else(|| fields.iter().find(|(key, _)| key == "handler"))
+                            .map(|(_, value)| value.as_str().unwrap_or("").to_string())
                             .unwrap_or_default();
                         Some(SubscribeDecl { topic, method })
                     } else {
@@ -398,28 +404,28 @@ impl PluginManifest {
             _ => vec![],
         };
 
-        let prompts = match v.get("prompts") {
+        let prompts = match value.get("prompts") {
             Some(Value::Arr(items)) => items
                 .iter()
-                .filter_map(|i| {
-                    if let Value::Obj(fields) = i {
-                        let pid = fields
+                .filter_map(|item| {
+                    if let Value::Obj(fields) = item {
+                        let prompt_id = fields
                             .iter()
-                            .find(|(k, _)| k == "id")
-                            .map(|(_, v)| v.as_str().unwrap_or("").to_string())
+                            .find(|(key, _)| key == "id")
+                            .map(|(_, value)| value.as_str().unwrap_or("").to_string())
                             .unwrap_or_default();
-                        let pname = fields
+                        let prompt_name = fields
                             .iter()
-                            .find(|(k, _)| k == "name")
-                            .or_else(|| fields.iter().find(|(k, _)| k == "role"))
-                            .and_then(|(_, n)| n.as_str())
-                            .map(|s| s.to_string())
+                            .find(|(key, _)| key == "name")
+                            .or_else(|| fields.iter().find(|(key, _)| key == "role"))
+                            .and_then(|(_, name_value)| name_value.as_str())
+                            .map(|text| text.to_string())
                             .unwrap_or_default();
                         let kind_raw = fields
                             .iter()
-                            .find(|(k, _)| k == "kind")
-                            .or_else(|| fields.iter().find(|(k, _)| k == "role"))
-                            .and_then(|(_, v)| v.as_str())
+                            .find(|(key, _)| key == "kind")
+                            .or_else(|| fields.iter().find(|(key, _)| key == "role"))
+                            .and_then(|(_, value)| value.as_str())
                             .unwrap_or("system");
                         let kind = match kind_raw {
                             "role" => PromptKind::Role,
@@ -428,25 +434,27 @@ impl PluginManifest {
                         };
                         let content = fields
                             .iter()
-                            .find(|(k, _)| k == "content")
-                            .map(|(_, v)| v.as_str().unwrap_or("").to_string())
+                            .find(|(key, _)| key == "content")
+                            .map(|(_, value)| value.as_str().unwrap_or("").to_string())
                             .unwrap_or_default();
                         let tags = fields
                             .iter()
-                            .find(|(k, _)| k == "tags")
-                            .and_then(|(_, t)| match t {
+                            .find(|(key, _)| key == "tags")
+                            .and_then(|(_, tag_values)| match tag_values {
                                 Value::Arr(items) => Some(
                                     items
                                         .iter()
-                                        .filter_map(|i| i.as_str().map(|s| s.to_string()))
+                                        .filter_map(|item| {
+                                            item.as_str().map(|text| text.to_string())
+                                        })
                                         .collect(),
                                 ),
                                 _ => None,
                             })
                             .unwrap_or_default();
                         Some(ManifestPrompt {
-                            id: pid,
-                            name: pname,
+                            id: prompt_id,
+                            name: prompt_name,
                             kind,
                             content,
                             tags,
@@ -459,63 +467,68 @@ impl PluginManifest {
             _ => vec![],
         };
 
-        let parses = match v.get("parses") {
+        let parses = match value.get("parses") {
             Some(Value::Arr(items)) => items
                 .iter()
-                .filter_map(|i| {
-                    if let Value::Obj(fields) = i {
-                        let pid = fields
+                .filter_map(|item| {
+                    if let Value::Obj(fields) = item {
+                        let parse_id = fields
                             .iter()
-                            .find(|(k, _)| k == "id")
-                            .map(|(_, v)| v.as_str().unwrap_or("").to_string())
+                            .find(|(key, _)| key == "id")
+                            .map(|(_, value)| value.as_str().unwrap_or("").to_string())
                             .unwrap_or_default();
-                        let pname = fields
+                        let parse_name = fields
                             .iter()
-                            .find(|(k, _)| k == "name")
-                            .and_then(|(_, n)| n.as_str())
-                            .map(|s| s.to_string())
+                            .find(|(key, _)| key == "name")
+                            .and_then(|(_, name_value)| name_value.as_str())
+                            .map(|text| text.to_string())
                             .unwrap_or_default();
                         let pattern = fields
                             .iter()
-                            .find(|(k, _)| k == "pattern")
-                            .and_then(|(_, p)| p.as_str())
-                            .map(|s| s.to_string())
+                            .find(|(key, _)| key == "pattern")
+                            .and_then(|(_, field)| field.as_str())
+                            .map(|text| text.to_string())
                             .unwrap_or_default();
-                        let desc = fields
+                        let description = fields
                             .iter()
-                            .find(|(k, _)| k == "description")
-                            .and_then(|(_, d)| d.as_str())
-                            .map(|s| s.to_string())
+                            .find(|(key, _)| key == "description")
+                            .and_then(|(_, description_value)| description_value.as_str())
+                            .map(|text| text.to_string())
                             .unwrap_or_default();
-                        let g_str = |k: &str| -> String {
+                        let get_field = |field_name: &str| -> String {
                             fields
                                 .iter()
-                                .find(|(key, _)| key == k)
-                                .and_then(|(_, v)| v.as_str())
-                                .map(|s| s.to_string())
+                                .find(|(key, _)| key == field_name)
+                                .and_then(|(_, value)| value.as_str())
+                                .map(|text| text.to_string())
                                 .unwrap_or_default()
                         };
                         let strip_prefixes = fields
                             .iter()
                             .find(|(key, _)| key == "strip_prefixes")
-                            .and_then(|(_, v)| v.as_arr_ref())
-                            .map(|a| {
-                                a.iter()
-                                    .filter_map(|s| s.as_str().map(|z| z.to_string()))
+                            .and_then(|(_, value)| value.as_arr_ref())
+                            .map(|array| {
+                                array
+                                    .iter()
+                                    .filter_map(|prefix_value| {
+                                        prefix_value
+                                            .as_str()
+                                            .map(|prefix_text| prefix_text.to_string())
+                                    })
                                     .collect()
                             })
                             .unwrap_or_default();
                         Some(ParseRule {
-                            id: pid,
-                            name: pname,
+                            id: parse_id,
+                            name: parse_name,
                             pattern,
-                            description: desc,
-                            kind: g_str("kind"),
-                            open: g_str("open"),
-                            close: g_str("close"),
-                            field: g_str("field"),
+                            description,
+                            kind: get_field("kind"),
+                            open: get_field("open"),
+                            close: get_field("close"),
+                            field: get_field("field"),
                             strip_prefixes,
-                            replacement: g_str("replacement"),
+                            replacement: get_field("replacement"),
                         })
                     } else {
                         None
@@ -525,43 +538,43 @@ impl PluginManifest {
             _ => vec![],
         };
 
-        let content = match v.get("content") {
+        let content = match value.get("content") {
             Some(Value::Arr(items)) => items
                 .iter()
-                .filter_map(|i| {
-                    if let Value::Obj(fields) = i {
-                        let cid = fields
+                .filter_map(|item| {
+                    if let Value::Obj(fields) = item {
+                        let content_id = fields
                             .iter()
-                            .find(|(k, _)| k == "id")
-                            .and_then(|(_, v)| v.as_str())
-                            .map(|s| s.to_string())
+                            .find(|(key, _)| key == "id")
+                            .and_then(|(_, value)| value.as_str())
+                            .map(|text| text.to_string())
                             .unwrap_or_default();
                         let anchor = fields
                             .iter()
-                            .find(|(k, _)| k == "anchor")
-                            .and_then(|(_, v)| v.as_str())
-                            .map(|s| s.to_string())
+                            .find(|(key, _)| key == "anchor")
+                            .and_then(|(_, value)| value.as_str())
+                            .map(|text| text.to_string())
                             .unwrap_or_default();
                         let order = fields
                             .iter()
-                            .find(|(k, _)| k == "order")
-                            .and_then(|(_, v)| v.as_u64())
-                            .map(|n| n as i32)
+                            .find(|(key, _)| key == "order")
+                            .and_then(|(_, value)| value.as_u64())
+                            .map(|order_value| order_value as i32)
                             .unwrap_or(0);
                         let title = fields
                             .iter()
-                            .find(|(k, _)| k == "title")
-                            .and_then(|(_, v)| v.as_str())
-                            .map(|s| s.to_string())
+                            .find(|(key, _)| key == "title")
+                            .and_then(|(_, value)| value.as_str())
+                            .map(|text| text.to_string())
                             .unwrap_or_default();
                         let html = fields
                             .iter()
-                            .find(|(k, _)| k == "html")
-                            .and_then(|(_, v)| v.as_str())
-                            .map(|s| s.to_string())
+                            .find(|(key, _)| key == "html")
+                            .and_then(|(_, value)| value.as_str())
+                            .map(|text| text.to_string())
                             .unwrap_or_default();
                         Some(ContentDecl {
-                            id: cid,
+                            id: content_id,
                             anchor,
                             order,
                             title,
@@ -575,94 +588,99 @@ impl PluginManifest {
             _ => vec![],
         };
 
-        let ui = v.get("ui").and_then(|x| {
-            if let Value::Obj(fields) = x {
+        let ui = value.get("ui").and_then(|field| {
+            if let Value::Obj(fields) = field {
                 let slots = fields
                     .iter()
-                    .find(|(k, _)| k == "slots")
-                    .and_then(|(_, s)| match s {
+                    .find(|(key, _)| key == "slots")
+                    .and_then(|(_, text)| match text {
                         Value::Arr(items) => Some(
                             items
                                 .iter()
-                                .filter_map(|i| i.as_str().map(|s| s.to_string()))
+                                .filter_map(|item| item.as_str().map(|text| text.to_string()))
                                 .collect(),
                         ),
                         _ => None,
                     })
                     .unwrap_or_default();
-                let entries = match fields.iter().find(|(k, _)| k == "entries").map(|(_, v)| v) {
+                let entries = match fields
+                    .iter()
+                    .find(|(key, _)| key == "entries")
+                    .map(|(_, value)| value)
+                {
                     Some(Value::Arr(items)) => items
                         .iter()
-                        .filter_map(|i| {
-                            if let Value::Obj(f) = i {
-                                let eid = f
+                        .filter_map(|item| {
+                            if let Value::Obj(entry_fields) = item {
+                                let entry_id = entry_fields
                                     .iter()
-                                    .find(|(k, _)| k == "id")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "id")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
-                                let eslot = f
+                                let entry_slot = entry_fields
                                     .iter()
-                                    .find(|(k, _)| k == "slot")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "slot")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
-                                let eorder =
-                                    f.iter()
-                                        .find(|(k, _)| k == "order")
-                                        .and_then(|(_, v)| v.as_u64())
-                                        .unwrap_or(0) as i32;
-                                let ekind = f
+                                let entry_order = entry_fields
                                     .iter()
-                                    .find(|(k, _)| k == "kind")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "order")
+                                    .and_then(|(_, value)| value.as_u64())
+                                    .unwrap_or(0)
+                                    as i32;
+                                let entry_kind = entry_fields
+                                    .iter()
+                                    .find(|(key, _)| key == "kind")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
-                                let etitle = f
+                                let entry_title = entry_fields
                                     .iter()
-                                    .find(|(k, _)| k == "title")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "title")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
-                                let eservice = f
+                                let entry_service = entry_fields
                                     .iter()
-                                    .find(|(k, _)| k == "service")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "service")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
-                                let emethod = f
+                                let entry_method = entry_fields
                                     .iter()
-                                    .find(|(k, _)| k == "method")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "method")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
-                                let erenderer = f
+                                let entry_renderer = entry_fields
                                     .iter()
-                                    .find(|(k, _)| k == "renderer")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "renderer")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
-                                let esource = f
+                                let entry_source = entry_fields
                                     .iter()
-                                    .find(|(k, _)| k == "source")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string());
-                                let eicon = f
+                                    .find(|(key, _)| key == "source")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string());
+                                let entry_icon = entry_fields
                                     .iter()
-                                    .find(|(k, _)| k == "icon")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string());
+                                    .find(|(key, _)| key == "icon")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string());
                                 Some(UiEntryDecl {
-                                    id: eid,
-                                    slot: eslot,
-                                    order: eorder,
-                                    kind: ekind,
-                                    title: etitle,
-                                    service: eservice,
-                                    method: emethod,
-                                    renderer: erenderer,
-                                    source: esource,
-                                    icon: eicon,
+                                    id: entry_id,
+                                    slot: entry_slot,
+                                    order: entry_order,
+                                    kind: entry_kind,
+                                    title: entry_title,
+                                    service: entry_service,
+                                    method: entry_method,
+                                    renderer: entry_renderer,
+                                    source: entry_source,
+                                    icon: entry_icon,
                                 })
                             } else {
                                 None
@@ -671,53 +689,57 @@ impl PluginManifest {
                         .collect(),
                     _ => vec![],
                 };
-                let overlays = match fields.iter().find(|(k, _)| k == "overlays").map(|(_, v)| v) {
+                let overlays = match fields
+                    .iter()
+                    .find(|(key, _)| key == "overlays")
+                    .map(|(_, value)| value)
+                {
                     Some(Value::Arr(items)) => items
                         .iter()
-                        .filter_map(|i| {
-                            if let Value::Obj(f) = i {
-                                let oid = f
+                        .filter_map(|item| {
+                            if let Value::Obj(overlay_fields) = item {
+                                let overlay_id = overlay_fields
                                     .iter()
-                                    .find(|(k, _)| k == "id")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "id")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
-                                let oslot = f
+                                let overlay_slot = overlay_fields
                                     .iter()
-                                    .find(|(k, _)| k == "slot")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "slot")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
-                                let otitle = f
+                                let overlay_title = overlay_fields
                                     .iter()
-                                    .find(|(k, _)| k == "title")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "title")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
-                                let ocontent = f
+                                let overlay_content = overlay_fields
                                     .iter()
-                                    .find(|(k, _)| k == "content")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "content")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
-                                let orenderer = f
+                                let overlay_renderer = overlay_fields
                                     .iter()
-                                    .find(|(k, _)| k == "renderer")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "renderer")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
-                                let osource = f
+                                let overlay_source = overlay_fields
                                     .iter()
-                                    .find(|(k, _)| k == "source")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string());
+                                    .find(|(key, _)| key == "source")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string());
                                 Some(OverlayDecl {
-                                    id: oid,
-                                    slot: oslot,
-                                    title: otitle,
-                                    content: ocontent,
-                                    renderer: orenderer,
-                                    source: osource,
+                                    id: overlay_id,
+                                    slot: overlay_slot,
+                                    title: overlay_title,
+                                    content: overlay_content,
+                                    renderer: overlay_renderer,
+                                    source: overlay_source,
                                 })
                             } else {
                                 None
@@ -736,50 +758,54 @@ impl PluginManifest {
             }
         });
 
-        let theme = v.get("theme").and_then(|x| {
-            if let Value::Obj(fields) = x {
+        let theme = value.get("theme").and_then(|field| {
+            if let Value::Obj(fields) = field {
                 let name = fields
                     .iter()
-                    .find(|(k, _)| k == "name")
-                    .and_then(|(_, v)| v.as_str())
+                    .find(|(key, _)| key == "name")
+                    .and_then(|(_, value)| value.as_str())
                     .unwrap_or("")
                     .to_string();
                 let description = fields
                     .iter()
-                    .find(|(k, _)| k == "description")
-                    .and_then(|(_, v)| v.as_str())
-                    .map(|s| s.to_string());
+                    .find(|(key, _)| key == "description")
+                    .and_then(|(_, value)| value.as_str())
+                    .map(|text| text.to_string());
                 let layer = fields
                     .iter()
-                    .find(|(k, _)| k == "layer")
-                    .and_then(|(_, v)| v.as_str())
-                    .map(|s| s.to_string());
+                    .find(|(key, _)| key == "layer")
+                    .and_then(|(_, value)| value.as_str())
+                    .map(|text| text.to_string());
                 let order = fields
                     .iter()
-                    .find(|(k, _)| k == "order")
-                    .and_then(|(_, v)| v.as_u64())
-                    .map(|n| n as i32)
+                    .find(|(key, _)| key == "order")
+                    .and_then(|(_, value)| value.as_u64())
+                    .map(|order_value| order_value as i32)
                     .unwrap_or(0);
                 let css = fields
                     .iter()
-                    .find(|(k, _)| k == "css")
-                    .and_then(|(_, v)| v.as_str())
-                    .map(|s| s.to_string());
+                    .find(|(key, _)| key == "css")
+                    .and_then(|(_, value)| value.as_str())
+                    .map(|text| text.to_string());
                 // tokens: { light: { "--x": "v" }, dark: { ... } }
                 let mut light = HashMap::new();
                 let mut dark = HashMap::new();
-                if let Some(Value::Obj(mode_fields)) =
-                    fields.iter().find(|(k, _)| k == "tokens").map(|(_, v)| v)
+                if let Some(Value::Obj(mode_fields)) = fields
+                    .iter()
+                    .find(|(key, _)| key == "tokens")
+                    .map(|(_, value)| value)
                 {
-                    for (mode, mask) in mode_fields {
-                        if let Value::Obj(vars) = mask {
-                            let map: HashMap<String, String> = vars
+                    for (mode, mode_fields) in mode_fields {
+                        if let Value::Obj(variables) = mode_fields {
+                            let token_map: HashMap<String, String> = variables
                                 .iter()
-                                .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
+                                .filter_map(|(key, value)| {
+                                    value.as_str().map(|text| (key.clone(), text.to_string()))
+                                })
                                 .collect();
                             match mode.as_str() {
-                                "dark" => dark = map,
-                                _ => light = map,
+                                "dark" => dark = token_map,
+                                _ => light = token_map,
                             }
                         }
                     }
@@ -797,34 +823,34 @@ impl PluginManifest {
             }
         });
 
-        let permissions = match v.get("permissions") {
+        let permissions = match value.get("permissions") {
             Some(Value::Arr(items)) => items
                 .iter()
-                .filter_map(|i| {
-                    if let Value::Str(s) = i {
-                        Some(Permission::UiSlot { slot: s.clone() })
-                    } else if let Value::Obj(fields) = i {
-                        let ptype = fields
+                .filter_map(|item| {
+                    if let Value::Str(text) = item {
+                        Some(Permission::UiSlot { slot: text.clone() })
+                    } else if let Value::Obj(fields) = item {
+                        let permission_type = fields
                             .iter()
-                            .find(|(k, _)| k == "type")
-                            .and_then(|(_, v)| v.as_str())
+                            .find(|(key, _)| key == "type")
+                            .and_then(|(_, value)| value.as_str())
                             .unwrap_or("");
-                        match ptype {
+                        match permission_type {
                             "read_path" => {
                                 let path = fields
                                     .iter()
-                                    .find(|(k, _)| k == "path")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "path")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
                                 Some(Permission::ReadPath { path })
                             }
                             "write_path" => {
                                 let path = fields
                                     .iter()
-                                    .find(|(k, _)| k == "path")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "path")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
                                 Some(Permission::WritePath { path })
                             }
@@ -832,35 +858,35 @@ impl PluginManifest {
                             "secret" => {
                                 let name = fields
                                     .iter()
-                                    .find(|(k, _)| k == "name")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "name")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
                                 Some(Permission::Secret { name })
                             }
                             "service" => {
                                 let name = fields
                                     .iter()
-                                    .find(|(k, _)| k == "name")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "name")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
                                 Some(Permission::Service { name })
                             }
                             "ui_slot" => {
                                 let slot = fields
                                     .iter()
-                                    .find(|(k, _)| k == "slot")
-                                    .and_then(|(_, v)| v.as_str())
-                                    .map(|s| s.to_string())
+                                    .find(|(key, _)| key == "slot")
+                                    .and_then(|(_, value)| value.as_str())
+                                    .map(|text| text.to_string())
                                     .unwrap_or_default();
                                 Some(Permission::UiSlot { slot })
                             }
                             "filesystem" => {
                                 let scope = fields
                                     .iter()
-                                    .find(|(k, _)| k == "scope")
-                                    .and_then(|(_, v)| v.as_str())
+                                    .find(|(key, _)| key == "scope")
+                                    .and_then(|(_, value)| value.as_str())
                                     .unwrap_or("");
                                 match scope {
                                     "plugin" => Some(Permission::ReadPath {
@@ -869,8 +895,9 @@ impl PluginManifest {
                                     "data" => Some(Permission::ReadPath {
                                         path: format!(
                                             "[{}/**]",
-                                            v.get("data_dir")
-                                                .and_then(|x| x.as_str())
+                                            value
+                                                .get("data_dir")
+                                                .and_then(|field| field.as_str())
                                                 .unwrap_or("data")
                                         ),
                                     }),
@@ -880,8 +907,8 @@ impl PluginManifest {
                             "process" => {
                                 let scope = fields
                                     .iter()
-                                    .find(|(k, _)| k == "scope")
-                                    .and_then(|(_, v)| v.as_str())
+                                    .find(|(key, _)| key == "scope")
+                                    .and_then(|(_, value)| value.as_str())
                                     .unwrap_or("");
                                 match scope {
                                     "command" | "env" => Some(Permission::Service {
@@ -904,23 +931,23 @@ impl PluginManifest {
             id: id.clone(),
             name: get_str("name"),
             version: get_str("version"),
-            description: v
+            description: value
                 .get("description")
-                .and_then(|x| x.as_str())
-                .map(|s| s.to_string()),
-            author: v
+                .and_then(|field| field.as_str())
+                .map(|text| text.to_string()),
+            author: value
                 .get("author")
-                .and_then(|x| x.as_str())
-                .map(|s| s.to_string()),
-            icon: v
+                .and_then(|field| field.as_str())
+                .map(|text| text.to_string()),
+            icon: value
                 .get("icon")
-                .and_then(|x| x.as_str())
-                .map(|s| s.to_string()),
+                .and_then(|field| field.as_str())
+                .map(|text| text.to_string()),
             kind,
-            entry: v
+            entry: value
                 .get("entry")
-                .and_then(|x| x.as_str())
-                .map(|s| s.to_string()),
+                .and_then(|field| field.as_str())
+                .map(|text| text.to_string()),
             depends,
             provides,
             permissions,
@@ -931,9 +958,9 @@ impl PluginManifest {
             prompts,
             parses,
             content,
-            script: v
+            script: value
                 .get("script")
-                .and_then(|x| x.as_str())
+                .and_then(|field| field.as_str())
                 .unwrap_or("theme.lua")
                 .to_string(),
         })
@@ -942,24 +969,27 @@ impl PluginManifest {
     pub fn from_file(path: &Path) -> Result<Self, String> {
         let content = std::fs::read_to_string(path)
             .map_err(|e| format!("读取 manifest 失败 {}: {e}", path.display()))?;
-        let v = crate::json::parse(&content)
+        let value = crate::json::parse(&content)
             .map_err(|e| format!("manifest JSON 解析失败 {}: {e}", path.display()))?;
-        Self::from_value(&v)
+        Self::from_value(&value)
     }
 }
 
 pub const KNOWN_UI_SLOTS: &[&str] = &["background", "float", "effects"];
 
 pub fn allowed_slots(manifest: &PluginManifest) -> Vec<String> {
-    let mut out: Vec<String> = KNOWN_UI_SLOTS.iter().map(|s| s.to_string()).collect();
+    let mut slots: Vec<String> = KNOWN_UI_SLOTS
+        .iter()
+        .map(|slot_name| slot_name.to_string())
+        .collect();
     if let Some(ui) = &manifest.ui {
-        for s in &ui.slots {
-            if !out.contains(s) {
-                out.push(s.clone());
+        for slot in &ui.slots {
+            if !slots.contains(slot) {
+                slots.push(slot.clone());
             }
         }
     }
-    out
+    slots
 }
 
 pub fn validate_manifest(manifest: &PluginManifest) -> Vec<String> {
@@ -977,8 +1007,8 @@ pub fn validate_manifest(manifest: &PluginManifest) -> Vec<String> {
         let has_cmd = manifest
             .runtime
             .as_ref()
-            .and_then(|r| r.command.as_deref())
-            .map_or(false, |c| !c.trim().is_empty());
+            .and_then(|runtime| runtime.command.as_deref())
+            .is_some_and(|command| !command.trim().is_empty());
         if !has_cmd {
             errors.push(format!(
                 "形态 {:?} 必须声明 runtime.command（可用 {{runtime:python}} 等占位符），否则无法拉起",
@@ -989,40 +1019,40 @@ pub fn validate_manifest(manifest: &PluginManifest) -> Vec<String> {
     let allowed = allowed_slots(manifest);
     if let Some(ui) = &manifest.ui {
         let mut seen = std::collections::HashSet::new();
-        for e in &ui.entries {
-            if e.id.trim().is_empty() {
+        for entry in &ui.entries {
+            if entry.id.trim().is_empty() {
                 errors.push("ui.entries: 存在 id 为空的条目".to_string());
             }
-            if !seen.insert(e.id.as_str()) {
-                errors.push(format!("ui.entries: id '{}' 重复", e.id));
+            if !seen.insert(entry.id.as_str()) {
+                errors.push(format!("ui.entries: id '{}' 重复", entry.id));
             }
-            let slot = e.slot.trim().to_string();
+            let slot = entry.slot.trim().to_string();
             if slot.is_empty() {
-                errors.push(format!("ui.entries[{}]: slot 不能为空", e.id));
+                errors.push(format!("ui.entries[{}]: slot 不能为空", entry.id));
             } else if !allowed.contains(&slot) {
                 errors.push(format!(
                     "ui.entries[{}]: 槽位 '{}' 未声明 —— 请在 ui.slots 数组里声明你的自定义槽位（已知：{}）",
-                    e.id,
+                    entry.id,
                     slot,
                     KNOWN_UI_SLOTS.join(", ")
                 ));
             }
         }
-        let mut seen_overlay = std::collections::HashSet::new();
-        for (i, o) in ui.overlays.iter().enumerate() {
-            if o.id.trim().is_empty() {
-                errors.push(format!("ui.overlays[{}]: id 不能为空", i));
+        let mut seen_overlays = std::collections::HashSet::new();
+        for (index, overlay) in ui.overlays.iter().enumerate() {
+            if overlay.id.trim().is_empty() {
+                errors.push(format!("ui.overlays[{}]: id 不能为空", index));
             }
-            if !seen_overlay.insert(o.id.as_str()) {
-                errors.push(format!("ui.overlays: id '{}' 重复", o.id));
+            if !seen_overlays.insert(overlay.id.as_str()) {
+                errors.push(format!("ui.overlays: id '{}' 重复", overlay.id));
             }
-            let slot = o.slot.trim().to_string();
+            let slot = overlay.slot.trim().to_string();
             if slot.is_empty() {
-                errors.push(format!("ui.overlays[{}]: slot 不能为空", i));
+                errors.push(format!("ui.overlays[{}]: slot 不能为空", index));
             } else if !allowed.contains(&slot) {
                 errors.push(format!(
                     "ui.overlays[{}]: 槽位 '{}' 未声明 —— 请在 ui.slots 数组里声明",
-                    i, slot
+                    index, slot
                 ));
             }
         }
@@ -1042,35 +1072,35 @@ pub fn validate_manifest(manifest: &PluginManifest) -> Vec<String> {
             errors.push("theme.name 不能为空".to_string());
         }
     }
-    for p in &manifest.prompts {
-        if p.id.trim().is_empty() {
+    for prompt in &manifest.prompts {
+        if prompt.id.trim().is_empty() {
             errors.push("prompts: 存在 id 为空的提示词".to_string());
         }
-        if p.content.trim().is_empty() {
-            errors.push(format!("prompts[{}]: content 不能为空", p.id));
+        if prompt.content.trim().is_empty() {
+            errors.push(format!("prompts[{}]: content 不能为空", prompt.id));
         }
     }
-    for r in &manifest.parses {
-        if r.id.trim().is_empty() {
+    for rule in &manifest.parses {
+        if rule.id.trim().is_empty() {
             errors.push("parses: 存在 id 为空的解析规则".to_string());
         }
     }
-    for c in &manifest.content {
-        if c.id.trim().is_empty() {
+    for content in &manifest.content {
+        if content.id.trim().is_empty() {
             errors.push("content: 存在 id 为空的内容组件".to_string());
         }
-        if c.anchor.trim().is_empty() {
-            errors.push(format!("content[{}]: anchor 不能为空", c.id));
+        if content.anchor.trim().is_empty() {
+            errors.push(format!("content[{}]: anchor 不能为空", content.id));
         }
-        if c.html.trim().is_empty() {
-            errors.push(format!("content[{}]: html 不能为空", c.id));
+        if content.html.trim().is_empty() {
+            errors.push(format!("content[{}]: html 不能为空", content.id));
         }
     }
-    for s in &manifest.subscribes {
-        if s.topic.trim().is_empty() || s.method.trim().is_empty() {
+    for subscription in &manifest.subscribes {
+        if subscription.topic.trim().is_empty() || subscription.method.trim().is_empty() {
             errors.push(format!(
                 "subscribes: topic 与 method 不能为空（当前 {} / {}）",
-                s.topic, s.method
+                subscription.topic, subscription.method
             ));
         }
     }
@@ -1091,17 +1121,19 @@ pub struct PlaceholderContext {
 
 impl PlaceholderContext {
     pub fn new(data_dir: impl Into<PathBuf>) -> Self {
-        let mut ctx = Self {
+        let mut context = Self {
             data_dir: data_dir.into(),
             resources: HashMap::new(),
         };
-        ctx.auto_discover_runtimes();
-        ctx
+        context.auto_discover_runtimes();
+        context
     }
 
     fn auto_discover_runtimes(&mut self) {
-        let py_probe = ["python", "python3"].iter().find_map(|&n| which_exec(n));
-        if let Some(path) = py_probe {
+        let python_path = ["python", "python3"]
+            .iter()
+            .find_map(|&name| which_exec(name));
+        if let Some(path) = python_path {
             self.insert_resource(
                 "python".to_string(),
                 ResolvedRuntime {
@@ -1134,71 +1166,71 @@ impl PlaceholderContext {
         }
     }
 
-    pub fn insert_resource(&mut self, id: impl Into<String>, rt: ResolvedRuntime) {
-        self.resources.insert(id.into(), rt);
+    pub fn insert_resource(&mut self, id: impl Into<String>, runtime: ResolvedRuntime) {
+        self.resources.insert(id.into(), runtime);
     }
 
     pub fn resolve(&self, text: &str, plugin_dir: Option<&PathBuf>) -> String {
-        let mut out = text.to_string();
-        let sentinels = self.raw_tokens(&mut out, plugin_dir);
+        let mut resolved = text.to_string();
+        let sentinels = self.raw_tokens(&mut resolved, plugin_dir);
         for (token, value) in sentinels {
-            out = out.replace(&token, &value);
+            resolved = resolved.replace(&token, &value);
         }
-        out
+        resolved
     }
 
     fn raw_tokens(&self, text: &mut String, plugin_dir: Option<&PathBuf>) -> Vec<(String, String)> {
         let mut sentinels = Vec::new();
-        let idx = 0usize;
-        let mut result = String::new();
+        let token_index = 0usize;
+        let mut output = String::new();
         let chars: Vec<char> = text.chars().collect();
-        let mut i = 0;
-        while i < chars.len() {
-            if chars[i] == '{' {
-                if let Some(end) = chars[i..].iter().position(|&c| c == '}') {
-                    let end = i + end + 1;
-                    let inner: String = chars[i + 1..end - 1].iter().collect();
+        let mut index = 0;
+        while index < chars.len() {
+            if chars[index] == '{' {
+                if let Some(close_offset) = chars[index..].iter().position(|&ch| ch == '}') {
+                    let close_index = index + close_offset + 1;
+                    let inner: String = chars[index + 1..close_index - 1].iter().collect();
                     let value = self.resolve_one(&inner, plugin_dir);
-                    let token = format!("\u{0}PH{idx}\u{0}");
+                    let token = format!("\u{0}PH{token_index}\u{0}");
                     sentinels.push((token.clone(), value));
-                    result.push_str(&token);
-                    i = end;
+                    output.push_str(&token);
+                    index = close_index;
                 } else {
-                    result.push(chars[i]);
-                    i += 1;
+                    output.push(chars[index]);
+                    index += 1;
                 }
             } else {
-                result.push(chars[i]);
-                i += 1;
+                output.push(chars[index]);
+                index += 1;
             }
         }
-        *text = result;
+        *text = output;
         sentinels
     }
 
     fn resolve_one(&self, inner: &str, plugin_dir: Option<&PathBuf>) -> String {
         match inner {
             "PLUGIN_DIR" => plugin_dir
-                .map(|p| p.to_string_lossy().into_owned())
+                .map(|path| path.to_string_lossy().into_owned())
                 .unwrap_or_else(|| format!("{{{inner}}}")),
             "DATA_DIR" => self.data_dir.to_string_lossy().into_owned(),
             _ => {
                 if let Some(rest) = inner.strip_prefix("runtime:") {
-                    let key = if let Some((id, key)) = rest.split_once(":env:") {
+                    let resolved = if let Some((runtime_id, env_key)) = rest.split_once(":env:") {
                         // {runtime:id:env:key}
                         self.resources
-                            .get(id)
-                            .and_then(|r| r.env.get(key))
+                            .get(runtime_id)
+                            .and_then(|runtime| runtime.env.get(env_key))
                             .cloned()
                             .unwrap_or_else(|| format!("{{{inner}}}"))
                     } else {
-                        let id = rest.strip_suffix(":exec").unwrap_or(rest).to_string();
+                        let runtime_id = rest.strip_suffix(":exec").unwrap_or(rest).to_string();
                         self.resources
-                            .get(&id)
-                            .map(|r| r.command.clone())
+                            .get(&runtime_id)
+                            .map(|runtime| runtime.command.clone())
                             .unwrap_or_else(|| format!("{{{inner}}}"))
                     };
-                    key
+                    resolved
                 } else {
                     format!("{{{inner}}}")
                 }
@@ -1228,34 +1260,39 @@ impl ServiceRegistry {
     pub fn register(
         &mut self,
         plugin_id: &str,
-        decl: &ServiceDecl,
+        declaration: &ServiceDecl,
         log: &impl LogStore,
     ) -> Result<(), String> {
-        if self.services.iter().any(|s| s.name == decl.name) {
-            let msg = format!(
+        if self
+            .services
+            .iter()
+            .any(|service| service.name == declaration.name)
+        {
+            let message = format!(
                 "service '{}' 已由插件 '{}' 注册，插件 '{}' 的重名注册被拒绝",
-                decl.name,
+                declaration.name,
                 self.services
                     .iter()
-                    .find(|s| s.name == decl.name)
-                    .map(|s| &s.plugin_id)
+                    .find(|service| service.name == declaration.name)
+                    .map(|service| &service.plugin_id)
                     .unwrap_or(&String::new()),
                 plugin_id
             );
-            log.record("host", "WARN", &msg);
-            return Err(msg);
+            log.record("host", "WARN", &message);
+            return Err(message);
         }
         self.services.push(ServiceEntry {
             plugin_id: plugin_id.to_string(),
-            name: decl.name.clone(),
-            version: decl.version.clone(),
+            name: declaration.name.clone(),
+            version: declaration.version.clone(),
             enabled: true,
         });
         Ok(())
     }
 
     pub fn unregister_prefix(&mut self, prefix: &str) {
-        self.services.retain(|s| !s.plugin_id.starts_with(prefix));
+        self.services
+            .retain(|service| !service.plugin_id.starts_with(prefix));
     }
 
     pub fn list(&self) -> Vec<&ServiceEntry> {
@@ -1263,13 +1300,13 @@ impl ServiceRegistry {
     }
 
     pub fn contains(&self, name: &str) -> bool {
-        self.services.iter().any(|s| s.name == name)
+        self.services.iter().any(|service| service.name == name)
     }
 
     pub fn for_plugin(&self, plugin_id: &str) -> Vec<&ServiceEntry> {
         self.services
             .iter()
-            .filter(|s| s.plugin_id == plugin_id)
+            .filter(|service| service.plugin_id == plugin_id)
             .collect()
     }
 
@@ -1278,7 +1315,7 @@ impl ServiceRegistry {
     }
 
     pub fn resolve(&self, name: &str) -> Option<&ServiceEntry> {
-        self.services.iter().find(|s| s.name == name)
+        self.services.iter().find(|service| service.name == name)
     }
 }
 
@@ -1337,53 +1374,77 @@ impl PromptStore {
         Self::default()
     }
 
-    fn entry_from_value(v: &crate::json::Value) -> Option<PromptEntry> {
-        let obj = match v {
+    fn entry_from_value(value: &crate::json::Value) -> Option<PromptEntry> {
+        let object = match value {
             crate::json::Value::Obj(fields) => fields,
             _ => return None,
         };
-        let f = |k: &str| obj.iter().find(|(kk, _)| kk == k).map(|(_, vv)| vv);
-        let strf = |k: &str| f(k).and_then(|v| v.as_str()).map(|s| s.to_string());
-        let kind_raw = strf("kind").unwrap_or_default();
-        let kind = match kind_raw.as_str() {
+        let find_field = |field_name: &str| {
+            object
+                .iter()
+                .find(|(key, _)| key == field_name)
+                .map(|(_, field_value)| field_value)
+        };
+        let get_str = |field_name: &str| {
+            find_field(field_name)
+                .and_then(|field_value| field_value.as_str())
+                .map(|text| text.to_string())
+        };
+        let kind_name = get_str("kind").unwrap_or_default();
+        let kind = match kind_name.as_str() {
             "role" => PromptKind::Role,
             "user_template" => PromptKind::UserTemplate,
             _ => PromptKind::System,
         };
-        let tags = f("tags")
-            .and_then(|v| match v {
+        let tags = find_field("tags")
+            .and_then(|field_value| match field_value {
                 crate::json::Value::Arr(items) => Some(
                     items
                         .iter()
-                        .filter_map(|i| i.as_str().map(|s| s.to_string()))
+                        .filter_map(|item| item.as_str().map(|text| text.to_string()))
                         .collect(),
                 ),
                 _ => None,
             })
             .unwrap_or_default();
         Some(PromptEntry {
-            plugin_id: strf("plugin_id").unwrap_or_default(),
-            id: strf("id").unwrap_or_default(),
-            name: strf("name").unwrap_or_default(),
+            plugin_id: get_str("plugin_id").unwrap_or_default(),
+            id: get_str("id").unwrap_or_default(),
+            name: get_str("name").unwrap_or_default(),
             kind,
-            content: strf("content").unwrap_or_default(),
+            content: get_str("content").unwrap_or_default(),
             tags,
-            enabled: f("enabled").and_then(|v| v.as_bool()).unwrap_or(true),
-            readonly: f("readonly").and_then(|v| v.as_bool()).unwrap_or(false),
-            created_at: f("created_at").and_then(|v| v.as_u64()).unwrap_or(0),
+            enabled: find_field("enabled")
+                .and_then(|field_value| field_value.as_bool())
+                .unwrap_or(true),
+            readonly: find_field("readonly")
+                .and_then(|field_value| field_value.as_bool())
+                .unwrap_or(false),
+            created_at: find_field("created_at")
+                .and_then(|field_value| field_value.as_u64())
+                .unwrap_or(0),
         })
     }
 
-    fn backup_from_value(v: &crate::json::Value) -> Option<PromptBackup> {
-        let obj = match v {
+    fn backup_from_value(value: &crate::json::Value) -> Option<PromptBackup> {
+        let object = match value {
             crate::json::Value::Obj(fields) => fields,
             _ => return None,
         };
-        let f = |k: &str| obj.iter().find(|(kk, _)| kk == k).map(|(_, vv)| vv);
+        let find_field = |field_name: &str| {
+            object
+                .iter()
+                .find(|(key, _)| key == field_name)
+                .map(|(_, field_value)| field_value)
+        };
         Some(PromptBackup {
-            backup_id: f("backup_id").and_then(|v| v.as_u64()).unwrap_or(0),
-            entry: f("entry").and_then(Self::entry_from_value)?,
-            created_at: f("created_at").and_then(|v| v.as_u64()).unwrap_or(0),
+            backup_id: find_field("backup_id")
+                .and_then(|field_value| field_value.as_u64())
+                .unwrap_or(0),
+            entry: find_field("entry").and_then(Self::entry_from_value)?,
+            created_at: find_field("created_at")
+                .and_then(|field_value| field_value.as_u64())
+                .unwrap_or(0),
         })
     }
 
@@ -1395,64 +1456,75 @@ impl PromptStore {
         }
     }
 
-    fn entry_to_value(e: &PromptEntry) -> crate::json::Value {
+    fn entry_to_value(entry: &PromptEntry) -> crate::json::Value {
         crate::json::Value::Obj(vec![
             (
                 "plugin_id".into(),
-                crate::json::Value::Str(e.plugin_id.clone()),
+                crate::json::Value::Str(entry.plugin_id.clone()),
             ),
-            ("id".into(), crate::json::Value::Str(e.id.clone())),
-            ("name".into(), crate::json::Value::Str(e.name.clone())),
+            ("id".into(), crate::json::Value::Str(entry.id.clone())),
+            ("name".into(), crate::json::Value::Str(entry.name.clone())),
             (
                 "kind".into(),
-                crate::json::Value::Str(Self::kind_to_str(&e.kind).to_string()),
+                crate::json::Value::Str(Self::kind_to_str(&entry.kind).to_string()),
             ),
-            ("content".into(), crate::json::Value::Str(e.content.clone())),
+            (
+                "content".into(),
+                crate::json::Value::Str(entry.content.clone()),
+            ),
             (
                 "tags".into(),
                 crate::json::Value::Arr(
-                    e.tags
+                    entry
+                        .tags
                         .iter()
-                        .map(|s| crate::json::Value::Str(s.clone()))
+                        .map(|tag| crate::json::Value::Str(tag.clone()))
                         .collect(),
                 ),
             ),
-            ("enabled".into(), crate::json::Value::Bool(e.enabled)),
-            ("readonly".into(), crate::json::Value::Bool(e.readonly)),
+            ("enabled".into(), crate::json::Value::Bool(entry.enabled)),
+            ("readonly".into(), crate::json::Value::Bool(entry.readonly)),
             (
                 "created_at".into(),
-                crate::json::Value::Num(e.created_at as f64),
+                crate::json::Value::Num(entry.created_at as f64),
             ),
         ])
     }
 
-    fn backup_to_value(b: &PromptBackup) -> crate::json::Value {
+    fn backup_to_value(backup: &PromptBackup) -> crate::json::Value {
         crate::json::Value::Obj(vec![
             (
                 "backup_id".into(),
-                crate::json::Value::Num(b.backup_id as f64),
+                crate::json::Value::Num(backup.backup_id as f64),
             ),
-            ("entry".into(), Self::entry_to_value(&b.entry)),
+            ("entry".into(), Self::entry_to_value(&backup.entry)),
             (
                 "created_at".into(),
-                crate::json::Value::Num(b.created_at as f64),
+                crate::json::Value::Num(backup.created_at as f64),
             ),
         ])
     }
 
     pub fn load(&mut self, data_dir: &Path) {
-        let p = data_dir.join("prompts.json");
-        if let Ok(raw) = std::fs::read_to_string(&p) {
+        let path = data_dir.join("prompts.json");
+        if let Ok(raw) = std::fs::read_to_string(&path) {
             if let Ok(crate::json::Value::Obj(fields)) = crate::json::parse(&raw) {
-                let f = |k: &str| fields.iter().find(|(kk, _)| kk == k).map(|(_, vv)| vv);
-                if let Some(crate::json::Value::Arr(items)) = f("entries") {
+                let find_field = |field_name: &str| {
+                    fields
+                        .iter()
+                        .find(|(key, _)| key == field_name)
+                        .map(|(_, field_value)| field_value)
+                };
+                if let Some(crate::json::Value::Arr(items)) = find_field("entries") {
                     self.entries = items.iter().filter_map(Self::entry_from_value).collect();
                 }
-                if let Some(crate::json::Value::Arr(items)) = f("backups") {
+                if let Some(crate::json::Value::Arr(items)) = find_field("backups") {
                     self.backups = items.iter().filter_map(Self::backup_from_value).collect();
                 }
-                if let Some(n) = f("next_backup_id").and_then(|v| v.as_u64()) {
-                    self.next_backup_id = n;
+                if let Some(next_id) =
+                    find_field("next_backup_id").and_then(|field_value| field_value.as_u64())
+                {
+                    self.next_backup_id = next_id;
                 }
             }
         }
@@ -1460,8 +1532,8 @@ impl PromptStore {
 
     pub fn save(&self, data_dir: &Path) -> Result<(), String> {
         use std::io::Write as _;
-        let p = data_dir.join("prompts.json");
-        let obj = crate::json::Value::Obj(vec![
+        let path = data_dir.join("prompts.json");
+        let payload = crate::json::Value::Obj(vec![
             (
                 "entries".into(),
                 crate::json::Value::Arr(self.entries.iter().map(Self::entry_to_value).collect()),
@@ -1475,22 +1547,24 @@ impl PromptStore {
                 crate::json::Value::Num(self.next_backup_id as f64),
             ),
         ]);
-        let mut raw = crate::json::to_string(&obj);
-        raw.push('\n');
-        let tmp = data_dir.join("prompts.json.tmp");
-        let mut f =
-            std::fs::File::create(&tmp).map_err(|e| format!("prompts write create: {e}"))?;
-        f.write_all(raw.as_bytes())
+        let mut encoded = crate::json::to_string(&payload);
+        encoded.push('\n');
+        let temp_path = data_dir.join("prompts.json.tmp");
+        let mut file =
+            std::fs::File::create(&temp_path).map_err(|e| format!("prompts write create: {e}"))?;
+        file.write_all(encoded.as_bytes())
             .map_err(|e| format!("prompts write: {e}"))?;
-        f.flush().map_err(|e| format!("prompts flush: {e}"))?;
-        std::fs::rename(&tmp, &p).map_err(|e| format!("prompts rename: {e}"))?;
+        file.flush().map_err(|e| format!("prompts flush: {e}"))?;
+        std::fs::rename(&temp_path, &path).map_err(|e| format!("prompts rename: {e}"))?;
         Ok(())
     }
 
     pub fn seed_builtin_prompts(&mut self) {
         let prefix = format!("{HOST_BUILTIN_NS}.");
-        self.prompts.retain(|p| !p.id.starts_with(&prefix));
-        self.factory_entries.retain(|p| !p.id.starts_with(&prefix));
+        self.prompts
+            .retain(|prompt| !prompt.id.starts_with(&prefix));
+        self.factory_entries
+            .retain(|prompt| !prompt.id.starts_with(&prefix));
         for def in HOST_BUILTIN_PROMPTS {
             let entry = PromptEntry {
                 plugin_id: HOST_BUILTIN_NS.to_string(),
@@ -1498,7 +1572,7 @@ impl PromptStore {
                 name: def.name.to_string(),
                 kind: def.kind,
                 content: def.content.to_string(),
-                tags: def.tags.iter().map(|s| s.to_string()).collect(),
+                tags: def.tags.iter().map(|tag| tag.to_string()).collect(),
                 enabled: true,
                 readonly: true,
                 created_at: 0,
@@ -1516,18 +1590,20 @@ impl PromptStore {
         placeholder: &PlaceholderContext,
     ) {
         let prefix = format!("{plugin_id}.");
-        self.prompts.retain(|p| !p.id.starts_with(&prefix));
-        self.entries.retain(|p| p.plugin_id != plugin_id);
-        self.factory_entries.retain(|p| !p.id.starts_with(&prefix));
-        for mp in prompt_defs {
-            let content = placeholder.resolve(&mp.content, Some(&plugin_dir.to_path_buf()));
+        self.prompts
+            .retain(|prompt| !prompt.id.starts_with(&prefix));
+        self.entries.retain(|prompt| prompt.plugin_id != plugin_id);
+        self.factory_entries
+            .retain(|prompt| !prompt.id.starts_with(&prefix));
+        for prompt_def in prompt_defs {
+            let content = placeholder.resolve(&prompt_def.content, Some(&plugin_dir.to_path_buf()));
             let entry = PromptEntry {
                 plugin_id: plugin_id.to_string(),
-                id: format!("{prefix}{}", mp.id),
-                name: mp.name.clone(),
-                kind: mp.kind,
+                id: format!("{prefix}{}", prompt_def.id),
+                name: prompt_def.name.clone(),
+                kind: prompt_def.kind,
                 content: content.clone(),
-                tags: mp.tags.clone(),
+                tags: prompt_def.tags.clone(),
                 enabled: true,
                 readonly: true,
                 created_at: 0,
@@ -1539,15 +1615,17 @@ impl PromptStore {
 
     pub fn drop_plugin_prompts(&mut self, plugin_id: &str) {
         let prefix = format!("{plugin_id}.");
-        self.prompts.retain(|p| !p.id.starts_with(&prefix));
-        self.factory_entries.retain(|p| !p.id.starts_with(&prefix));
+        self.prompts
+            .retain(|prompt| !prompt.id.starts_with(&prefix));
+        self.factory_entries
+            .retain(|prompt| !prompt.id.starts_with(&prefix));
     }
 
     pub fn list(&self) -> Vec<&PromptEntry> {
         self.entries
             .iter()
-            .filter(|p| p.enabled)
-            .chain(self.prompts.iter().filter(|p| p.enabled))
+            .filter(|prompt| prompt.enabled)
+            .chain(self.prompts.iter().filter(|prompt| prompt.enabled))
             .collect()
     }
 
@@ -1562,11 +1640,11 @@ impl PromptStore {
         content: &str,
         tags: Vec<String>,
     ) -> Result<String, String> {
-        let now = std::time::SystemTime::now()
+        let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
+            .map(|duration| duration.as_secs())
             .unwrap_or(0);
-        let id = format!("user_{now}");
+        let id = format!("user_{timestamp}");
         self.entries.push(PromptEntry {
             plugin_id: String::new(),
             id: id.clone(),
@@ -1576,7 +1654,7 @@ impl PromptStore {
             tags,
             enabled: true,
             readonly: false,
-            created_at: now,
+            created_at: timestamp,
         });
         Ok(id)
     }
@@ -1588,10 +1666,14 @@ impl PromptStore {
         content: &str,
         tags: Vec<String>,
     ) -> Result<(), String> {
-        if let Some(pos) = self.entries.iter().position(|p| p.id == id && !p.readonly) {
-            let entry = self.entries[pos].clone();
+        if let Some(index) = self
+            .entries
+            .iter()
+            .position(|prompt| prompt.id == id && !prompt.readonly)
+        {
+            let entry = self.entries[index].clone();
             self.push_backup(&entry);
-            let entry = self.entries.get_mut(pos).unwrap();
+            let entry = self.entries.get_mut(index).unwrap();
             entry.name = name.to_string();
             entry.content = content.to_string();
             entry.tags = tags;
@@ -1602,8 +1684,12 @@ impl PromptStore {
     }
 
     pub fn remove(&mut self, id: &str) -> Result<(), String> {
-        if let Some(pos) = self.entries.iter().position(|p| p.id == id && !p.readonly) {
-            let entry = self.entries.remove(pos);
+        if let Some(index) = self
+            .entries
+            .iter()
+            .position(|prompt| prompt.id == id && !prompt.readonly)
+        {
+            let entry = self.entries.remove(index);
             self.push_backup(&entry);
             Ok(())
         } else {
@@ -1612,8 +1698,12 @@ impl PromptStore {
     }
 
     pub fn toggle(&mut self, id: &str) -> Result<bool, String> {
-        if let Some(pos) = self.entries.iter().position(|p| p.id == id && !p.readonly) {
-            let entry = self.entries.get_mut(pos).unwrap();
+        if let Some(index) = self
+            .entries
+            .iter()
+            .position(|prompt| prompt.id == id && !prompt.readonly)
+        {
+            let entry = self.entries.get_mut(index).unwrap();
             entry.enabled = !entry.enabled;
             Ok(entry.enabled)
         } else {
@@ -1622,8 +1712,8 @@ impl PromptStore {
     }
 
     pub fn reset_plugin_prompt(&mut self, id: &str) -> Result<(), String> {
-        if let Some(factory) = self.factory_entries.iter().find(|f| f.id == id) {
-            if let Some(current) = self.prompts.iter_mut().find(|p| p.id == id) {
+        if let Some(factory) = self.factory_entries.iter().find(|factory| factory.id == id) {
+            if let Some(current) = self.prompts.iter_mut().find(|prompt| prompt.id == id) {
                 current.content = factory.content.clone();
                 current.enabled = factory.enabled;
                 current.tags = factory.tags.clone();
@@ -1638,8 +1728,12 @@ impl PromptStore {
     }
 
     pub fn restore_backup(&mut self, backup_id: u64) -> Result<String, String> {
-        if let Some(pos) = self.backups.iter().position(|b| b.backup_id == backup_id) {
-            let backup = self.backups.remove(pos);
+        if let Some(index) = self
+            .backups
+            .iter()
+            .position(|backup| backup.backup_id == backup_id)
+        {
+            let backup = self.backups.remove(index);
             let mut entry = backup.entry.clone();
             entry.id = format!("restored_{backup_id}");
             self.entries.push(entry.clone());
@@ -1650,8 +1744,12 @@ impl PromptStore {
     }
 
     pub fn delete_backup(&mut self, backup_id: u64) -> Result<(), String> {
-        if let Some(pos) = self.backups.iter().position(|b| b.backup_id == backup_id) {
-            self.backups.remove(pos);
+        if let Some(index) = self
+            .backups
+            .iter()
+            .position(|backup| backup.backup_id == backup_id)
+        {
+            self.backups.remove(index);
             Ok(())
         } else {
             Err(format!("备份不存在：{backup_id}"))
@@ -1663,7 +1761,7 @@ impl PromptStore {
             .entries
             .iter()
             .chain(self.prompts.iter())
-            .find(|p| p.id == id)
+            .find(|prompt| prompt.id == id)
         {
             Ok(!entry.content.trim().is_empty())
         } else {
@@ -1680,16 +1778,16 @@ impl PromptStore {
     }
 
     fn push_backup(&mut self, entry: &PromptEntry) {
-        let now = std::time::SystemTime::now()
+        let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
+            .map(|duration| duration.as_secs())
             .unwrap_or(0);
-        let bid = self.next_backup_id;
+        let backup_id = self.next_backup_id;
         self.next_backup_id += 1;
         self.backups.push(PromptBackup {
-            backup_id: bid,
+            backup_id,
             entry: entry.clone(),
-            created_at: now,
+            created_at: timestamp,
         });
         if self.backups.len() > 10 {
             self.backups.drain(..self.backups.len() - 10);
@@ -1724,7 +1822,7 @@ impl ParserRegistry {
 
     pub fn register(&mut self, plugin_id: &str, rule: &ParseRule) {
         let id = format!("{}.{}", plugin_id, rule.id);
-        self.parsers.retain(|p| p.id != id);
+        self.parsers.retain(|parser| parser.id != id);
         self.parsers.push(ParserEntry {
             plugin_id: plugin_id.to_string(),
             id,
@@ -1741,7 +1839,7 @@ impl ParserRegistry {
     }
 
     pub fn unregister_prefix(&mut self, prefix: &str) {
-        self.parsers.retain(|p| !p.id.starts_with(prefix));
+        self.parsers.retain(|parser| !parser.id.starts_with(prefix));
     }
 
     pub fn list(&self) -> Vec<&ParserEntry> {
@@ -1773,21 +1871,21 @@ impl ContentRegistry {
 
     pub fn register(&mut self, plugin_id: &str, decls: &[ContentDecl]) {
         self.unregister_prefix(plugin_id);
-        for d in decls {
+        for decl in decls {
             self.items.push(ContentEntry {
                 plugin_id: plugin_id.to_string(),
-                id: format!("{}.{}", plugin_id, d.id),
-                anchor: d.anchor.clone(),
-                order: d.order,
-                title: d.title.clone(),
-                html: d.html.clone(),
+                id: format!("{}.{}", plugin_id, decl.id),
+                anchor: decl.anchor.clone(),
+                order: decl.order,
+                title: decl.title.clone(),
+                html: decl.html.clone(),
             });
         }
     }
 
     pub fn unregister_prefix(&mut self, prefix: &str) {
         self.items
-            .retain(|e| e.plugin_id != prefix && !e.id.starts_with(prefix));
+            .retain(|entry| entry.plugin_id != prefix && !entry.id.starts_with(prefix));
     }
 
     pub fn list(&self) -> Vec<&ContentEntry> {
@@ -1795,9 +1893,17 @@ impl ContentRegistry {
     }
 
     pub fn for_anchor(&self, anchor: &str) -> Vec<&ContentEntry> {
-        let mut v: Vec<&ContentEntry> = self.items.iter().filter(|e| e.anchor == anchor).collect();
-        v.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.id.cmp(&b.id)));
-        v
+        let mut entries: Vec<&ContentEntry> = self
+            .items
+            .iter()
+            .filter(|entry| entry.anchor == anchor)
+            .collect();
+        entries.sort_by(|left, right| {
+            left.order
+                .cmp(&right.order)
+                .then_with(|| left.id.cmp(&right.id))
+        });
+        entries
     }
 
     pub fn len(&self) -> usize {
@@ -1827,18 +1933,18 @@ impl EventBus {
     }
 
     pub fn register(&mut self, plugin_id: &str, subscribes: &[SubscribeDecl]) {
-        for sub in subscribes {
+        for subscription in subscribes {
             self.subscriptions.push(EventSubscription {
                 plugin_id: plugin_id.to_string(),
-                topic: sub.topic.clone(),
-                method: sub.method.clone(),
+                topic: subscription.topic.clone(),
+                method: subscription.method.clone(),
             });
         }
     }
 
     pub fn unregister_prefix(&mut self, prefix: &str) {
         self.subscriptions
-            .retain(|s| !s.plugin_id.starts_with(prefix));
+            .retain(|subscription| !subscription.plugin_id.starts_with(prefix));
     }
 
     pub fn list(&self) -> Vec<&EventSubscription> {
@@ -1848,12 +1954,12 @@ impl EventBus {
     pub fn match_topic(&self, topic: &str) -> Vec<&EventSubscription> {
         self.subscriptions
             .iter()
-            .filter(|s| {
-                if s.topic == topic {
+            .filter(|subscription| {
+                if subscription.topic == topic {
                     return true;
                 }
-                if s.topic.ends_with(":*") {
-                    let prefix = &s.topic[..s.topic.len() - 1];
+                if subscription.topic.ends_with(":*") {
+                    let prefix = &subscription.topic[..subscription.topic.len() - 1];
                     return topic.starts_with(prefix);
                 }
                 false
@@ -1870,21 +1976,24 @@ impl EventBus {
     ) -> Vec<Value> {
         self.match_topic(topic)
             .into_iter()
-            .filter(|sub| !paused.contains(&sub.plugin_id))
-            .map(|sub| {
-                let req = Value::Obj(vec![
+            .filter(|subscription| !paused.contains(&subscription.plugin_id))
+            .map(|subscription| {
+                let request = Value::Obj(vec![
                     ("jsonrpc".into(), Value::Str("2.0".into())),
-                    ("method".into(), Value::Str(sub.method.clone())),
+                    ("method".into(), Value::Str(subscription.method.clone())),
                     ("params".into(), payload.clone()),
                     ("topic".into(), Value::Str(topic.to_string())),
                     ("id".into(), Value::Num(0_f64)),
                 ]);
-                let line = crate::json::to_string(&req);
-                sidecars.notify(&sub.plugin_id, &line);
+                let line = crate::json::to_string(&request);
+                sidecars.notify(&subscription.plugin_id, &line);
                 Value::Obj(vec![
-                    ("plugin_id".into(), Value::Str(sub.plugin_id.clone())),
+                    (
+                        "plugin_id".into(),
+                        Value::Str(subscription.plugin_id.clone()),
+                    ),
                     ("topic".into(), Value::Str(topic.to_string())),
-                    ("method".into(), Value::Str(sub.method.clone())),
+                    ("method".into(), Value::Str(subscription.method.clone())),
                     ("queued".into(), Value::Bool(true)),
                 ])
             })
@@ -1962,15 +2071,17 @@ impl UiHookRegistry {
         parent_selector: &str,
         content: &str,
     ) -> String {
-        if let Some(existing) = self.nodes.iter().find(|n| {
-            n.plugin_id == plugin_id && n.parent_selector == parent_selector && n.content == content
+        if let Some(existing) = self.nodes.iter().find(|node| {
+            node.plugin_id == plugin_id
+                && node.parent_selector == parent_selector
+                && node.content == content
         }) {
             return existing.token.clone();
         }
         let token = format!(
             "hook-{}-{}",
             plugin_id,
-            uuid_v4_hash(plugin_id, element_type, parent_selector, content)
+            hook_token_hash(plugin_id, element_type, parent_selector, content)
         );
         self.nodes.push(UiHookNode {
             token: token.clone(),
@@ -1983,25 +2094,30 @@ impl UiHookRegistry {
     }
 
     pub fn unregister_plugin(&mut self, plugin_id: &str) {
-        self.nodes.retain(|n| n.plugin_id != plugin_id);
+        self.nodes.retain(|node| node.plugin_id != plugin_id);
     }
 
     pub fn unregister_token(&mut self, token: &str) -> bool {
         let before = self.nodes.len();
-        self.nodes.retain(|n| n.token != token);
+        self.nodes.retain(|node| node.token != token);
         self.nodes.len() < before
     }
 }
 
-fn uuid_v4_hash(a: &str, b: &str, c: &str, d: &str) -> u64 {
+fn hook_token_hash(
+    plugin_id: &str,
+    element_type: &str,
+    parent_selector: &str,
+    content: &str,
+) -> u64 {
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
-    let mut h = DefaultHasher::new();
-    a.hash(&mut h);
-    b.hash(&mut h);
-    c.hash(&mut h);
-    d.hash(&mut h);
-    h.finish()
+    let mut hasher = DefaultHasher::new();
+    plugin_id.hash(&mut hasher);
+    element_type.hash(&mut hasher);
+    parent_selector.hash(&mut hasher);
+    content.hash(&mut hasher);
+    hasher.finish()
 }
 
 #[derive(Debug, Default)]
@@ -2027,31 +2143,34 @@ impl UiRegistry {
     pub fn register_theme(
         &mut self,
         plugin_id: &str,
-        decl: &UiThemeDecl,
+        declaration: &UiThemeDecl,
         placeholder: &PlaceholderContext,
         plugin_dir: &Path,
         log: &impl LogStore,
     ) -> Result<(), String> {
-        let css = match &decl.css {
-            Some(rel) => {
-                let path = plugin_dir.join(rel);
+        let css = match &declaration.css {
+            Some(relative_path) => {
+                let path = plugin_dir.join(relative_path);
                 if path.is_file() {
-                    let raw = std::fs::read_to_string(&path)
+                    let css_text = std::fs::read_to_string(&path)
                         .map_err(|e| format!("读取主题 CSS 失败 {}: {}", path.display(), e))?;
-                    placeholder.resolve(&raw, Some(&plugin_dir.to_path_buf()))
+                    placeholder.resolve(&css_text, Some(&plugin_dir.to_path_buf()))
                 } else {
                     "".to_string()
                 }
             }
             None => String::new(),
         };
-        self.themes.retain(|t| t.id != plugin_id);
-        let layer = decl.layer.clone().unwrap_or_else(|| "default".to_string());
-        let order = decl.order;
+        self.themes.retain(|theme| theme.id != plugin_id);
+        let layer = declaration
+            .layer
+            .clone()
+            .unwrap_or_else(|| "default".to_string());
+        let order = declaration.order;
         if let Some(conflict) = self
             .themes
             .iter()
-            .find(|t| t.layer == layer && t.order == order)
+            .find(|theme| theme.layer == layer && theme.order == order)
         {
             log.record("host", "WARN", &format!(
                 "主题 order 冲突：layer='{}' order={} 已被插件 '{}'（{}）占用，插件 '{}' 的主题将覆盖它",
@@ -2061,11 +2180,11 @@ impl UiRegistry {
         self.themes.push(UiTheme {
             id: plugin_id.to_string(),
             plugin_id: plugin_id.to_string(),
-            name: decl.name.clone(),
-            description: decl.description.clone(),
+            name: declaration.name.clone(),
+            description: declaration.description.clone(),
             layer,
             order,
-            tokens: decl.tokens.clone(),
+            tokens: declaration.tokens.clone(),
             css,
         });
         Ok(())
@@ -2156,8 +2275,8 @@ pub const RPC_RESPONSE_TIMEOUT_SECS: u64 = 120;
 pub fn wait_sidecar_ready(ready: &Arc<StdMutex<bool>>, timeout_ms: u64) -> bool {
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
     loop {
-        let ok = ready.lock().map(|g| *g).unwrap_or(false);
-        if ok {
+        let is_ready = ready.lock().map(|guard| *guard).unwrap_or(false);
+        if is_ready {
             return true;
         }
         if std::time::Instant::now() >= deadline {
@@ -2171,7 +2290,7 @@ fn is_host_command(line: &str) -> bool {
     match crate::json::parse(line) {
         Ok(Value::Obj(fields)) => fields
             .iter()
-            .any(|(k, v)| k == "host" && (v == &Value::Bool(true))),
+            .any(|(key, value)| key == "host" && (value == &Value::Bool(true))),
         _ => false,
     }
 }
@@ -2198,24 +2317,21 @@ impl SidecarEngine {
         placeholder: &PlaceholderContext,
         log: &impl LogStore,
     ) -> Result<(), String> {
-        for perm in &manifest.permissions {
-            match perm {
-                Permission::Secret { name } => {
-                    log.record(
-                        "host",
-                        "WARN",
-                        &format!(
-                            "插件 {} 声明 Secret 权限: {}（当前未做强制校验）",
-                            plugin_id, name
-                        ),
-                    );
-                }
-                _ => {}
+        for permission in &manifest.permissions {
+            if let Permission::Secret { name } = permission {
+                log.record(
+                    "host",
+                    "WARN",
+                    &format!(
+                        "插件 {} 声明 Secret 权限: {}（当前未做强制校验）",
+                        plugin_id, name
+                    ),
+                );
             }
         }
         let allowed = allowed_slots(manifest);
-        for perm in &manifest.permissions {
-            if let Permission::UiSlot { slot } = perm {
+        for permission in &manifest.permissions {
+            if let Permission::UiSlot { slot } = permission {
                 if !allowed.contains(slot) {
                     log.record(
                         "host",
@@ -2226,27 +2342,29 @@ impl SidecarEngine {
             }
         }
 
-        let rt = manifest
+        let runtime = manifest
             .runtime
             .as_ref()
             .ok_or_else(|| format!("插件 {} 缺少 runtime 声明", plugin_id))?;
 
-        let command = match &rt.command {
-            Some(cmd) => placeholder.resolve(cmd, Some(&plugin_dir.to_path_buf())),
+        let command = match &runtime.command {
+            Some(declared_command) => {
+                placeholder.resolve(declared_command, Some(&plugin_dir.to_path_buf()))
+            }
             None => return Err(format!("插件 {} runtime.command 不能为空", plugin_id)),
         };
-        let args: Vec<String> = rt
+        let args: Vec<String> = runtime
             .args
             .iter()
-            .map(|a| placeholder.resolve(a, Some(&plugin_dir.to_path_buf())))
+            .map(|arg| placeholder.resolve(arg, Some(&plugin_dir.to_path_buf())))
             .collect();
-        let env: HashMap<String, String> = rt
+        let env: HashMap<String, String> = runtime
             .env
             .iter()
-            .map(|(k, v)| {
+            .map(|(key, value)| {
                 (
-                    k.clone(),
-                    placeholder.resolve(v, Some(&plugin_dir.to_path_buf())),
+                    key.clone(),
+                    placeholder.resolve(value, Some(&plugin_dir.to_path_buf())),
                 )
             })
             .collect();
@@ -2261,7 +2379,7 @@ impl SidecarEngine {
                     "{} {}",
                     command,
                     args.iter()
-                        .map(|a| a.replace(' ', "\\ "))
+                        .map(|arg| arg.replace(' ', "\\ "))
                         .collect::<Vec<_>>()
                         .join(" ")
                 ),
@@ -2274,37 +2392,38 @@ impl SidecarEngine {
             &format!("正在启动插件 Sidecar: {} - {}", plugin_id, command),
         );
 
-        let mut cmd = Command::new(&command);
-        cmd.args(&args)
+        let mut process = Command::new(&command);
+        process
+            .args(&args)
             .envs(&env)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
-        let mut child = match cmd.spawn() {
-            Ok(c) => c,
-            Err(e) => {
+        let mut child = match process.spawn() {
+            Ok(child) => child,
+            Err(error) => {
                 if let Some(info) = self.sidecars.get_mut(plugin_id) {
-                    info.state = SidecarState::Failed(e.to_string());
+                    info.state = SidecarState::Failed(error.to_string());
                 }
                 log.record(
                     "host",
                     "ERROR",
-                    &format!("启动插件 Sidecar 失败: {} - {}", plugin_id, e),
+                    &format!("启动插件 Sidecar 失败: {} - {}", plugin_id, error),
                 );
-                return Err(format!("启动插件失败: {}", e));
+                return Err(format!("启动插件失败: {}", error));
             }
         };
 
         let plugin_id = plugin_id.to_string();
 
         if let Some(stderr) = child.stderr.take() {
-            let sc_tag = plugin_id.clone();
+            let sidecar_tag = plugin_id.clone();
             thread::spawn(move || {
                 let reader = std::io::BufReader::new(stderr);
                 for line in reader.lines() {
                     match line {
-                        Ok(l) => eprintln!("[sidecar:{}] {}", sc_tag, l),
+                        Ok(line) => eprintln!("[sidecar:{}] {}", sidecar_tag, line),
                         Err(_) => break,
                     }
                 }
@@ -2312,34 +2431,35 @@ impl SidecarEngine {
         }
 
         let stdout = child.stdout.take().unwrap();
-        let (tx, rx): (mpsc::Sender<String>, mpsc::Receiver<String>) = mpsc::channel();
-        let rx_arc = Arc::new(StdMutex::new(rx));
-        let host_cmds_arc: Arc<StdMutex<VecDeque<String>>> =
+        let (line_tx, line_rx): (mpsc::Sender<String>, mpsc::Receiver<String>) = mpsc::channel();
+        let receiver = Arc::new(StdMutex::new(line_rx));
+        let host_commands: Arc<StdMutex<VecDeque<String>>> =
             Arc::new(StdMutex::new(VecDeque::new()));
-        let ready_arc: Arc<StdMutex<bool>> = Arc::new(StdMutex::new(false));
-        let ready_clone = ready_arc.clone();
-        let host_cmds_clone = host_cmds_arc.clone();
+        let ready_flag: Arc<StdMutex<bool>> = Arc::new(StdMutex::new(false));
+        let ready_handle = ready_flag.clone();
+        let host_commands_handle = host_commands.clone();
         thread::spawn(move || {
             let reader = std::io::BufReader::new(stdout);
             for line in reader.lines() {
                 match line {
-                    Ok(l) => {
-                        let is_ready = crate::json::parse(&l)
-                            .map(|v| {
-                                v.get("method").and_then(|m| m.as_str()) == Some("plugin.ready")
+                    Ok(line) => {
+                        let is_ready = crate::json::parse(&line)
+                            .map(|value| {
+                                value.get("method").and_then(|method| method.as_str())
+                                    == Some("plugin.ready")
                             })
                             .unwrap_or(false);
                         if is_ready {
-                            if let Ok(mut r) = ready_clone.lock() {
-                                *r = true;
+                            if let Ok(mut ready_state) = ready_handle.lock() {
+                                *ready_state = true;
                             }
                             continue;
                         }
-                        if is_host_command(&l) {
-                            if let Ok(mut q) = host_cmds_clone.lock() {
-                                q.push_back(l);
+                        if is_host_command(&line) {
+                            if let Ok(mut queue) = host_commands_handle.lock() {
+                                queue.push_back(line);
                             }
-                        } else if let Err(_) = tx.send(l) {
+                        } else if line_tx.send(line).is_err() {
                             break;
                         }
                     }
@@ -2353,10 +2473,10 @@ impl SidecarEngine {
         thread::spawn(move || {
             let mut writer = std::io::BufWriter::new(child_stdin);
             for line in stdin_rx {
-                let ok = writer.write_all(line.as_bytes()).is_ok()
+                let wrote = writer.write_all(line.as_bytes()).is_ok()
                     && writer.write_all(b"\n").is_ok()
                     && writer.flush().is_ok();
-                if !ok {
+                if !wrote {
                     break;
                 }
             }
@@ -2368,12 +2488,12 @@ impl SidecarEngine {
             plugin_id.clone(),
             SidecarChannel {
                 stdin_tx: Some(stdin_tx),
-                receiver: rx_arc.clone(),
-                host_cmds: host_cmds_arc,
+                receiver: receiver.clone(),
+                host_cmds: host_commands,
                 pending_id: Arc::new(StdMutex::new(None)),
                 last_response: Arc::new(StdMutex::new(None)),
                 exit_code: Arc::new(StdMutex::new(None)),
-                ready: ready_arc,
+                ready: ready_flag,
                 consecutive_timeouts: Arc::new(StdMutex::new(0)),
             },
         );
@@ -2392,11 +2512,11 @@ impl SidecarEngine {
             let _ = child.kill();
             match child.wait() {
                 Ok(status) => {
-                    let code = status.code().unwrap_or(-1);
+                    let exit_code = status.code().unwrap_or(-1);
                     if let Some(info) = self.sidecars.get_mut(plugin_id) {
                         info.state = SidecarState::Stopped;
                     }
-                    Some(code)
+                    Some(exit_code)
                 }
                 Err(_) => {
                     if let Some(info) = self.sidecars.get_mut(plugin_id) {
@@ -2427,29 +2547,28 @@ impl SidecarEngine {
         };
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
         loop {
-            let line = match channel.receiver.lock() {
-                Ok(g) => g.try_recv(),
+            let received = match channel.receiver.lock() {
+                Ok(guard) => guard.try_recv(),
                 Err(_) => return false,
             };
-            match line {
-                Ok(l) => {
-                    let trimmed = l.trim().to_string();
-                    if trimmed.is_empty() {
-                        continue;
+            if let Ok(line) = received {
+                let trimmed = line.trim().to_string();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                if is_host_command(&trimmed) {
+                    if let Ok(mut queue) = channel.host_cmds.lock() {
+                        queue.push_back(trimmed);
                     }
-                    if is_host_command(&trimmed) {
-                        if let Ok(mut q) = channel.host_cmds.lock() {
-                            q.push_back(trimmed);
-                        }
-                        continue;
-                    }
-                    if let Ok(v) = crate::json::parse(&trimmed) {
-                        if v.get("method").and_then(|x| x.as_str()) == Some("plugin.ready") {
-                            return true;
-                        }
+                    continue;
+                }
+                if let Ok(value) = crate::json::parse(&trimmed) {
+                    if value.get("method").and_then(|method| method.as_str())
+                        == Some("plugin.ready")
+                    {
+                        return true;
                     }
                 }
-                Err(_) => {}
             }
             if std::time::Instant::now() >= deadline {
                 return false;
@@ -2459,9 +2578,9 @@ impl SidecarEngine {
     }
 
     pub fn notify(&self, plugin_id: &str, request_json: &str) {
-        if let Some(ch) = self.channels.get(plugin_id) {
-            if let Some(tx) = &ch.stdin_tx {
-                let _ = tx.send(request_json.to_string());
+        if let Some(channel) = self.channels.get(plugin_id) {
+            if let Some(stdin_tx) = &channel.stdin_tx {
+                let _ = stdin_tx.send(request_json.to_string());
             }
         }
     }
@@ -2477,34 +2596,39 @@ impl SidecarEngine {
             .as_ref()
             .ok_or_else(|| format!("插件 {} stdin 通道不可用", plugin_id))?;
 
-        let req_id: Option<u64> = serde_json_from_str(request_json)
-            .and_then(|v| v.get("id").cloned().or(v.get("request_id").cloned()))
+        let request_id: Option<u64> = parse_object_map(request_json)
+            .and_then(|value| {
+                value
+                    .get("id")
+                    .cloned()
+                    .or(value.get("request_id").cloned())
+            })
             .and_then(|id| id.as_u64());
 
         wait_sidecar_ready(&channel.ready, COLD_START_READY_TIMEOUT_MS);
 
         {
             let mut pending = match channel.pending_id.lock() {
-                Ok(g) => g,
+                Ok(guard) => guard,
                 Err(e) => {
                     eprintln!("[plugin_runtime] pending_id lock poisoned: {}", e);
                     return Err(format!("pending_id 锁被毒化: {}", e));
                 }
             };
-            *pending = req_id;
+            *pending = request_id;
         }
 
         stdin_tx
             .send(request_json.to_string())
             .map_err(|e| format!("发送请求失败: {}", e))?;
 
-        let target_id = req_id;
+        let target_id = request_id;
         let deadline =
             std::time::Instant::now() + std::time::Duration::from_secs(RPC_RESPONSE_TIMEOUT_SECS);
         loop {
             {
                 let guard = match channel.receiver.lock() {
-                    Ok(g) => g,
+                    Ok(guard) => guard,
                     Err(e) => {
                         eprintln!("[plugin_runtime] receiver lock poisoned: {}", e);
                         return Err(format!("receiver 锁被毒化: {}", e));
@@ -2516,12 +2640,17 @@ impl SidecarEngine {
                         if trimmed.is_empty() {
                             continue;
                         }
-                        let line_id: Option<u64> = serde_json_from_str(&trimmed)
-                            .and_then(|v| v.get("id").cloned().or(v.get("request_id").cloned()))
+                        let line_id: Option<u64> = parse_object_map(&trimmed)
+                            .and_then(|value| {
+                                value
+                                    .get("id")
+                                    .cloned()
+                                    .or(value.get("request_id").cloned())
+                            })
                             .and_then(|id| id.as_u64());
                         if line_id == target_id {
-                            let mut resp = match channel.last_response.lock() {
-                                Ok(g) => g,
+                            let mut response = match channel.last_response.lock() {
+                                Ok(guard) => guard,
                                 Err(e) => {
                                     eprintln!(
                                         "[plugin_runtime] last_response lock poisoned: {}",
@@ -2530,15 +2659,15 @@ impl SidecarEngine {
                                     return Err(format!("last_response 锁被毒化: {}", e));
                                 }
                             };
-                            *resp = Some(trimmed.clone());
-                            if let Ok(mut cnt) = channel.consecutive_timeouts.lock() {
-                                *cnt = 0;
+                            *response = Some(trimmed.clone());
+                            if let Ok(mut timeouts) = channel.consecutive_timeouts.lock() {
+                                *timeouts = 0;
                             }
                             return Ok(trimmed);
                         }
                         if target_id.is_none() {
-                            let mut resp = match channel.last_response.lock() {
-                                Ok(g) => g,
+                            let mut response = match channel.last_response.lock() {
+                                Ok(guard) => guard,
                                 Err(e) => {
                                     eprintln!(
                                         "[plugin_runtime] last_response lock poisoned: {}",
@@ -2547,9 +2676,9 @@ impl SidecarEngine {
                                     return Err(format!("last_response 锁被毒化: {}", e));
                                 }
                             };
-                            *resp = Some(trimmed.clone());
-                            if let Ok(mut cnt) = channel.consecutive_timeouts.lock() {
-                                *cnt = 0;
+                            *response = Some(trimmed.clone());
+                            if let Ok(mut timeouts) = channel.consecutive_timeouts.lock() {
+                                *timeouts = 0;
                             }
                             return Ok(trimmed);
                         }
@@ -2565,25 +2694,25 @@ impl SidecarEngine {
         }
 
         {
-            let mut cnt = match channel.consecutive_timeouts.lock() {
-                Ok(g) => g,
+            let mut timeouts = match channel.consecutive_timeouts.lock() {
+                Ok(guard) => guard,
                 Err(e) => {
                     eprintln!("[plugin_runtime] consecutive_timeouts lock poisoned: {}", e);
                     return Err(format!("consecutive_timeouts 锁被毒化: {}", e));
                 }
             };
-            *cnt += 1;
-            let c = *cnt;
+            *timeouts += 1;
+            let count = *timeouts;
             eprintln!(
                 "[plugin_runtime] 插件 {} RPC 超时（连续第 {} 次），{}/{} 次后熔断",
-                plugin_id, c, c, CONSECUTIVE_TIMEOUT_THRESHOLD
+                plugin_id, count, count, CONSECUTIVE_TIMEOUT_THRESHOLD
             );
-            if c >= CONSECUTIVE_TIMEOUT_THRESHOLD {
+            if count >= CONSECUTIVE_TIMEOUT_THRESHOLD {
                 eprintln!(
                     "[plugin_runtime] 插件 {} 连续超时 {} 次，待熔断（assemble 阶段 kill）",
-                    plugin_id, c
+                    plugin_id, count
                 );
-                drop(cnt);
+                drop(timeouts);
                 return Err(format!(
                     "插件 {} 已熔断（连续 {} 次超时）",
                     plugin_id, CONSECUTIVE_TIMEOUT_THRESHOLD
@@ -2597,11 +2726,11 @@ impl SidecarEngine {
     }
 }
 
-fn serde_json_from_str(s: &str) -> Option<HashMap<String, Value>> {
+fn parse_object_map(text: &str) -> Option<HashMap<String, Value>> {
     use crate::json::{parse, Value};
-    parse(s).ok().and_then(|v| {
-        if let Value::Obj(fields) = v {
-            Some(fields.into_iter().map(|(k, v)| (k, v)).collect())
+    parse(text).ok().and_then(|value| {
+        if let Value::Obj(fields) = value {
+            Some(fields.into_iter().collect())
         } else {
             None
         }
@@ -2666,90 +2795,117 @@ impl AssemblyEngine {
         self.prompts.seed_builtin_prompts();
 
         let mut invalid: Vec<(String, String)> = Vec::new();
-        for d in plugins.iter().filter(|d| d.enabled) {
-            let errs = validate_manifest(&d.manifest);
-            if !errs.is_empty() {
-                let joined = errs.join("；");
+        for descriptor in plugins.iter().filter(|descriptor| descriptor.enabled) {
+            let errors = validate_manifest(&descriptor.manifest);
+            if !errors.is_empty() {
+                let combined = errors.join("；");
                 log.record(
                     "host",
                     "ERROR",
-                    &format!("插件 {} manifest 校验失败: {}", d.manifest.id, joined),
+                    &format!(
+                        "插件 {} manifest 校验失败: {}",
+                        descriptor.manifest.id, combined
+                    ),
                 );
-                invalid.push((d.manifest.id.clone(), joined));
+                invalid.push((descriptor.manifest.id.clone(), combined));
             }
         }
-        let invalid_ids: HashSet<String> = invalid.iter().map(|(id, _)| id.clone()).collect();
+        let invalid_ids: HashSet<String> = invalid
+            .iter()
+            .map(|(plugin_id, _)| plugin_id.clone())
+            .collect();
 
         let enabled_ids: HashSet<&str> = plugins
             .iter()
-            .filter(|d| {
-                d.enabled
-                    && d.manifest.kind != PluginKind::Resource
-                    && !invalid_ids.contains(&d.manifest.id)
+            .filter(|descriptor| {
+                descriptor.enabled
+                    && descriptor.manifest.kind != PluginKind::Resource
+                    && !invalid_ids.contains(&descriptor.manifest.id)
             })
-            .map(|d| d.manifest.id.as_str())
+            .map(|descriptor| descriptor.manifest.id.as_str())
             .collect();
 
-        for id in self.sidecars.sidecars.keys().cloned().collect::<Vec<_>>() {
-            if !enabled_ids.contains(id.as_str()) {
-                self.sidecars.terminate(&id);
-                self.services.unregister_prefix(&id);
-                self.parsers.unregister_prefix(&id);
-                self.events.unregister_prefix(&id);
-                self.ui.unregister_prefix(&id);
-                self.prompts.drop_plugin_prompts(&id);
-                self.content.unregister_prefix(&id);
-                log.record("host", "INFO", &format!("插件 {id} 已回收"));
+        for plugin_id in self.sidecars.sidecars.keys().cloned().collect::<Vec<_>>() {
+            if !enabled_ids.contains(plugin_id.as_str()) {
+                self.sidecars.terminate(&plugin_id);
+                self.services.unregister_prefix(&plugin_id);
+                self.parsers.unregister_prefix(&plugin_id);
+                self.events.unregister_prefix(&plugin_id);
+                self.ui.unregister_prefix(&plugin_id);
+                self.prompts.drop_plugin_prompts(&plugin_id);
+                self.content.unregister_prefix(&plugin_id);
+                log.record("host", "INFO", &format!("插件 {plugin_id} 已回收"));
             }
         }
 
         let mut placeholder = PlaceholderContext::new(data_dir);
-        for d in plugins {
-            if d.manifest.kind != PluginKind::Resource {
+        for descriptor in plugins {
+            if descriptor.manifest.kind != PluginKind::Resource {
                 continue;
             }
-            if let Some(rt) = &d.manifest.runtime {
-                let command = match &rt.command {
-                    Some(cmd) => placeholder.resolve(cmd, Some(&d.dir)),
+            if let Some(runtime) = &descriptor.manifest.runtime {
+                let command = match &runtime.command {
+                    Some(declared_command) => {
+                        placeholder.resolve(declared_command, Some(&descriptor.dir))
+                    }
                     None => String::new(),
                 };
-                let env: HashMap<String, String> = rt
+                let env: HashMap<String, String> = runtime
                     .env
                     .iter()
-                    .map(|(k, v)| (k.clone(), placeholder.resolve(v, Some(&d.dir))))
+                    .map(|(key, value)| {
+                        (
+                            key.clone(),
+                            placeholder.resolve(value, Some(&descriptor.dir)),
+                        )
+                    })
                     .collect();
-                placeholder
-                    .insert_resource(d.manifest.id.clone(), ResolvedRuntime { command, env });
+                placeholder.insert_resource(
+                    descriptor.manifest.id.clone(),
+                    ResolvedRuntime { command, env },
+                );
             }
         }
 
         {
             let enabled_map: HashMap<&str, &str> = plugins
                 .iter()
-                .filter(|d| d.enabled)
-                .map(|d| (d.manifest.id.as_str(), d.manifest.version.as_str()))
+                .filter(|descriptor| descriptor.enabled)
+                .map(|descriptor| {
+                    (
+                        descriptor.manifest.id.as_str(),
+                        descriptor.manifest.version.as_str(),
+                    )
+                })
                 .collect();
-            for d in plugins.iter().filter(|d| d.enabled) {
-                for dep in &d.manifest.depends {
-                    match enabled_map.get(dep.id.as_str()) {
+            for descriptor in plugins.iter().filter(|descriptor| descriptor.enabled) {
+                for dependency in &descriptor.manifest.depends {
+                    match enabled_map.get(dependency.id.as_str()) {
                         None => log.record(
                             "host",
                             "WARN",
                             &format!(
                                 "插件 {} 依赖的 {} 未启用或未安装，可能出现能力缺失",
-                                d.manifest.id, dep.id
+                                descriptor.manifest.id, dependency.id
                             ),
                         ),
                         Some(installed) => {
-                            if let Some(req) = &dep.version {
-                                let is_exact = !req.contains(['<', '>', '^', '~', '*']);
-                                if is_exact && !req.is_empty() && req != installed {
+                            if let Some(required_version) = &dependency.version {
+                                let is_exact =
+                                    !required_version.contains(['<', '>', '^', '~', '*']);
+                                if is_exact
+                                    && !required_version.is_empty()
+                                    && required_version != installed
+                                {
                                     log.record(
                                         "host",
                                         "WARN",
                                         &format!(
                                             "插件 {} 要求 {} 版本 {}，已装 {}",
-                                            d.manifest.id, dep.id, req, installed
+                                            descriptor.manifest.id,
+                                            dependency.id,
+                                            required_version,
+                                            installed
                                         ),
                                     );
                                 }
@@ -2767,51 +2923,73 @@ impl AssemblyEngine {
         let mut ui_entries_count = 0;
         let mut themes_count = 0;
 
-        for d in plugins {
-            let id = &d.manifest.id;
+        for descriptor in plugins {
+            let plugin_id = &descriptor.manifest.id;
 
-            if !d.enabled || invalid_ids.contains(id) {
+            if !descriptor.enabled || invalid_ids.contains(plugin_id) {
                 continue;
             }
 
-            if let Some(theme_decl) = &d.manifest.theme {
-                match self
-                    .ui
-                    .register_theme(id, theme_decl, &placeholder, &d.dir, log)
-                {
+            if let Some(theme_decl) = &descriptor.manifest.theme {
+                match self.ui.register_theme(
+                    plugin_id,
+                    theme_decl,
+                    &placeholder,
+                    &descriptor.dir,
+                    log,
+                ) {
                     Ok(()) => themes_count += 1,
-                    Err(e) => log.record("host", "WARN", &format!("注册主题失败 {}: {}", id, e)),
+                    Err(e) => log.record(
+                        "host",
+                        "WARN",
+                        &format!("注册主题失败 {}: {}", plugin_id, e),
+                    ),
                 }
             }
 
-            if !d.manifest.content.is_empty() {
-                self.content.register(id, &d.manifest.content);
+            if !descriptor.manifest.content.is_empty() {
+                self.content
+                    .register(plugin_id, &descriptor.manifest.content);
             }
 
-            for rule in &d.manifest.parses {
-                self.parsers.register(id, rule);
+            for rule in &descriptor.manifest.parses {
+                self.parsers.register(plugin_id, rule);
                 parses_count += 1;
             }
 
-            self.events.register(id, &d.manifest.subscribes);
+            self.events
+                .register(plugin_id, &descriptor.manifest.subscribes);
 
-            if let Some(ui_decl) = &d.manifest.ui {
-                self.ui.register_entries(id, ui_decl, &d.dir);
-                ui_entries_count += ui_decl.entries.len();
+            if let Some(ui_decl) = &descriptor.manifest.ui {
                 self.ui
-                    .register_overlays(id, &ui_decl.overlays, &placeholder, &d.dir);
+                    .register_entries(plugin_id, ui_decl, &descriptor.dir);
+                ui_entries_count += ui_decl.entries.len();
+                self.ui.register_overlays(
+                    plugin_id,
+                    &ui_decl.overlays,
+                    &placeholder,
+                    &descriptor.dir,
+                );
             }
 
-            if !d.manifest.prompts.is_empty() {
-                self.prompts
-                    .set_plugin_prompts(id, &d.manifest.prompts, &d.dir, &placeholder);
-                prompts_count += d.manifest.prompts.len();
+            if !descriptor.manifest.prompts.is_empty() {
+                self.prompts.set_plugin_prompts(
+                    plugin_id,
+                    &descriptor.manifest.prompts,
+                    &descriptor.dir,
+                    &placeholder,
+                );
+                prompts_count += descriptor.manifest.prompts.len();
             }
 
-            for decl in &d.manifest.provides {
-                match self.services.register(id, decl, log) {
+            for service_decl in &descriptor.manifest.provides {
+                match self.services.register(plugin_id, service_decl, log) {
                     Ok(()) => services_count += 1,
-                    Err(e) => log.record("host", "WARN", &format!("服务注册失败 {}: {}", id, e)),
+                    Err(e) => log.record(
+                        "host",
+                        "WARN",
+                        &format!("服务注册失败 {}: {}", plugin_id, e),
+                    ),
                 }
             }
         }
@@ -2821,16 +2999,16 @@ impl AssemblyEngine {
             .sidecars
             .iter_mut()
             .filter(|(_, info)| info.state == SidecarState::Running)
-            .filter_map(|(id, _)| {
-                if let Some(child) = self.sidecars.children.get_mut(id) {
+            .filter_map(|(plugin_id, _)| {
+                if let Some(child) = self.sidecars.children.get_mut(plugin_id) {
                     match child.try_wait() {
                         Ok(Some(_)) => {
                             log.record(
                                 "host",
                                 "WARN",
-                                &format!("插件 {} 进程已退出，准备重启", id),
+                                &format!("插件 {} 进程已退出，准备重启", plugin_id),
                             );
-                            Some(id.clone())
+                            Some(plugin_id.clone())
                         }
                         Ok(None) => None,
                         Err(_) => None,
@@ -2840,9 +3018,13 @@ impl AssemblyEngine {
                 }
             })
             .collect();
-        for pid in &needs_restart {
-            self.sidecars.terminate(pid);
-            log.record("host", "INFO", &format!("插件 {} 崩溃进程已清理", pid));
+        for plugin_id in &needs_restart {
+            self.sidecars.terminate(plugin_id);
+            log.record(
+                "host",
+                "INFO",
+                &format!("插件 {} 崩溃进程已清理", plugin_id),
+            );
         }
 
         let mut spawned = Vec::new();
@@ -2850,105 +3032,110 @@ impl AssemblyEngine {
         let mut preload_ids: Vec<String> = Vec::new();
 
         let sorted_plugins = Self::topological_sort(plugins, log);
-        for d in &sorted_plugins {
-            if !d.enabled || invalid_ids.contains(&d.manifest.id) {
+        for descriptor in &sorted_plugins {
+            if !descriptor.enabled || invalid_ids.contains(&descriptor.manifest.id) {
                 continue;
             }
-            match d.manifest.kind {
+            match descriptor.manifest.kind {
                 PluginKind::Python | PluginKind::Wasm | PluginKind::Js => {
-                    let is_restart = needs_restart.contains(&d.manifest.id);
-                    if self.sidecars.channels.contains_key(&d.manifest.id) && !is_restart {
-                        let over = self
+                    let is_restart = needs_restart.contains(&descriptor.manifest.id);
+                    if self.sidecars.channels.contains_key(&descriptor.manifest.id) && !is_restart {
+                        let timed_out = self
                             .sidecars
                             .channels
-                            .get(&d.manifest.id)
-                            .and_then(|ch| ch.consecutive_timeouts.lock().ok())
-                            .map(|cnt| *cnt >= CONSECUTIVE_TIMEOUT_THRESHOLD)
+                            .get(&descriptor.manifest.id)
+                            .and_then(|channel| channel.consecutive_timeouts.lock().ok())
+                            .map(|timeouts| *timeouts >= CONSECUTIVE_TIMEOUT_THRESHOLD)
                             .unwrap_or(false);
-                        if over {
+                        if timed_out {
                             log.record(
                                 "host",
                                 "WARN",
-                                &format!("插件 {} 连续超时超标，kill 后跳过重启", d.manifest.id),
+                                &format!(
+                                    "插件 {} 连续超时超标，kill 后跳过重启",
+                                    descriptor.manifest.id
+                                ),
                             );
-                            self.sidecars.terminate(&d.manifest.id);
+                            self.sidecars.terminate(&descriptor.manifest.id);
                             continue;
                         }
                         continue;
                     }
                     match self.sidecars.spawn(
-                        &d.manifest.id,
-                        &d.manifest,
-                        &d.dir,
+                        &descriptor.manifest.id,
+                        &descriptor.manifest,
+                        &descriptor.dir,
                         &placeholder,
                         log,
                     ) {
                         Ok(()) => {
-                            spawned.push(d.manifest.id.clone());
+                            spawned.push(descriptor.manifest.id.clone());
                             if is_restart {
                                 log.record(
                                     "host",
                                     "INFO",
-                                    &format!("插件 {} 崩溃后已重启", d.manifest.id),
+                                    &format!("插件 {} 崩溃后已重启", descriptor.manifest.id),
                                 );
                             }
                         }
-                        Err(e) => failed.push((d.manifest.id.clone(), e)),
+                        Err(e) => failed.push((descriptor.manifest.id.clone(), e)),
                     }
                 }
-                PluginKind::Rust if d.manifest.runtime.is_some() => {
-                    let is_restart = needs_restart.contains(&d.manifest.id);
-                    if self.sidecars.channels.contains_key(&d.manifest.id) && !is_restart {
+                PluginKind::Rust if descriptor.manifest.runtime.is_some() => {
+                    let is_restart = needs_restart.contains(&descriptor.manifest.id);
+                    if self.sidecars.channels.contains_key(&descriptor.manifest.id) && !is_restart {
                         continue;
                     }
                     match self.sidecars.spawn(
-                        &d.manifest.id,
-                        &d.manifest,
-                        &d.dir,
+                        &descriptor.manifest.id,
+                        &descriptor.manifest,
+                        &descriptor.dir,
                         &placeholder,
                         log,
                     ) {
                         Ok(()) => {
-                            spawned.push(d.manifest.id.clone());
+                            spawned.push(descriptor.manifest.id.clone());
                             if is_restart {
                                 log.record(
                                     "host",
                                     "INFO",
-                                    &format!("插件 {} 崩溃后已重启", d.manifest.id),
+                                    &format!("插件 {} 崩溃后已重启", descriptor.manifest.id),
                                 );
                             }
                         }
-                        Err(e) => failed.push((d.manifest.id.clone(), e)),
+                        Err(e) => failed.push((descriptor.manifest.id.clone(), e)),
                     }
                 }
                 PluginKind::Lua => {
-                    let script_path = d.dir.join(&d.manifest.script);
+                    let script_path = descriptor.dir.join(&descriptor.manifest.script);
                     let probe_dir = data_dir.join("logs");
                     let probe_path = probe_dir.join("lua-probe.ndjson");
                     let _ = std::fs::create_dir_all(&probe_dir);
-                    match self.lua.load(&d.manifest.id, &script_path, &probe_path) {
+                    match self
+                        .lua
+                        .load(&descriptor.manifest.id, &script_path, &probe_path)
+                    {
                         Ok(()) => {
-                            spawned.push(d.manifest.id.clone());
+                            spawned.push(descriptor.manifest.id.clone());
                             log.record(
                                 "host",
                                 "INFO",
                                 &format!(
                                     "Lua 插件 {} 已装载（{}）",
-                                    d.manifest.id,
+                                    descriptor.manifest.id,
                                     script_path.display()
                                 ),
                             );
                         }
-                        Err(e) => {
-                            failed.push((d.manifest.id.clone(), format!("Lua 加载失败: {e}")))
-                        }
+                        Err(e) => failed
+                            .push((descriptor.manifest.id.clone(), format!("Lua 加载失败: {e}"))),
                     }
                 }
                 PluginKind::Rust | PluginKind::Resource => {
-                    if d.manifest.runtime.is_none() {
+                    if descriptor.manifest.runtime.is_none() {
                         log.record("host", "WARN", &format!(
                             "插件 {} 形态 {:?} 未声明 runtime.command，跳过执行（Rust 插件需要 runtime.command 指定入口，Resource 插件不提供可执行进程）",
-                            d.manifest.id, d.manifest.kind
+                            descriptor.manifest.id, descriptor.manifest.kind
                         ));
                     } else {
                         log.record(
@@ -2956,7 +3143,7 @@ impl AssemblyEngine {
                             "INFO",
                             &format!(
                                 "插件 {} 形态 {:?} 走宿主内置路径",
-                                d.manifest.id, d.manifest.kind
+                                descriptor.manifest.id, descriptor.manifest.kind
                             ),
                         );
                     }
@@ -2964,31 +3151,42 @@ impl AssemblyEngine {
             }
         }
 
-        for (pid, reason) in invalid {
-            failed.push((pid, format!("manifest 校验失败: {reason}")));
+        for (plugin_id, reason) in invalid {
+            failed.push((plugin_id, format!("manifest 校验失败: {reason}")));
         }
 
         log.record("host", "INFO", &format!(
             "插件装配完成：启动 {} 个，失败 {} 个，提示词 {} 条，解析规则 {} 条，服务 {} 个，UI 条目 {} 个，主题 {} 个",
             spawned.len(), failed.len(), prompts_count, parses_count, services_count, ui_entries_count, themes_count
         ));
-        for (pid, reason) in &failed {
+        for (plugin_id, reason) in &failed {
             log.record(
                 "host",
                 "WARN",
-                &format!("插件装配失败: {} - {}", pid, reason),
+                &format!("插件装配失败: {} - {}", plugin_id, reason),
             );
         }
 
         let warmers: Vec<std::sync::Arc<StdMutex<bool>>> = sorted_plugins
             .iter()
-            .filter(|d| d.enabled && !invalid_ids.contains(&d.manifest.id))
-            .filter(|d| d.manifest.runtime.as_ref().map_or(false, |rt| rt.preload))
-            .filter_map(|d| {
-                self.sidecars.channels.get(&d.manifest.id).map(|ch| {
-                    preload_ids.push(d.manifest.id.clone());
-                    ch.ready.clone()
-                })
+            .filter(|descriptor| {
+                descriptor.enabled && !invalid_ids.contains(&descriptor.manifest.id)
+            })
+            .filter(|descriptor| {
+                descriptor
+                    .manifest
+                    .runtime
+                    .as_ref()
+                    .is_some_and(|runtime| runtime.preload)
+            })
+            .filter_map(|descriptor| {
+                self.sidecars
+                    .channels
+                    .get(&descriptor.manifest.id)
+                    .map(|channel| {
+                        preload_ids.push(descriptor.manifest.id.clone());
+                        channel.ready.clone()
+                    })
             })
             .collect();
         if !warmers.is_empty() {
@@ -3006,13 +3204,13 @@ impl AssemblyEngine {
                 .name("yoruprism-preheat".into())
                 .spawn(move || {
                     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-                    for ready in &warmers {
+                    for ready_flag in &warmers {
                         loop {
                             if std::time::Instant::now() >= deadline {
                                 break;
                             }
-                            if let Ok(g) = ready.lock() {
-                                if *g {
+                            if let Ok(guard) = ready_flag.lock() {
+                                if *guard {
                                     break;
                                 }
                             } else {
@@ -3042,10 +3240,13 @@ impl AssemblyEngine {
         plugins: &[PluginDescriptor],
         log: &impl LogStore,
     ) -> Vec<PluginDescriptor> {
-        let id_set: HashSet<&str> = plugins.iter().map(|d| d.manifest.id.as_str()).collect();
+        let id_set: HashSet<&str> = plugins
+            .iter()
+            .map(|descriptor| descriptor.manifest.id.as_str())
+            .collect();
         let id_map: HashMap<&str, &PluginDescriptor> = plugins
             .iter()
-            .map(|d| (d.manifest.id.as_str(), d))
+            .map(|descriptor| (descriptor.manifest.id.as_str(), descriptor))
             .collect();
 
         let mut in_degree: HashMap<&str, usize> = HashMap::new();
@@ -3053,21 +3254,23 @@ impl AssemblyEngine {
         for id in id_set.iter().copied() {
             in_degree.entry(id).or_insert(0);
         }
-        for d in plugins {
-            for dep in &d.manifest.depends {
-                if id_set.contains(dep.id.as_str()) {
-                    *in_degree.entry(d.manifest.id.as_str()).or_insert(0) += 1;
+        for descriptor in plugins {
+            for dependency in &descriptor.manifest.depends {
+                if id_set.contains(dependency.id.as_str()) {
+                    *in_degree
+                        .entry(descriptor.manifest.id.as_str())
+                        .or_insert(0) += 1;
                     dependents
-                        .entry(dep.id.as_str())
+                        .entry(dependency.id.as_str())
                         .or_default()
-                        .push(d.manifest.id.as_str());
+                        .push(descriptor.manifest.id.as_str());
                 }
             }
         }
 
         let mut queue = VecDeque::new();
-        for (id, &deg) in &in_degree {
-            if deg == 0 {
+        for (id, &degree) in &in_degree {
+            if degree == 0 {
                 queue.push_back(*id);
             }
         }
@@ -3075,12 +3278,12 @@ impl AssemblyEngine {
         let mut sorted: Vec<String> = Vec::new();
         while let Some(id) = queue.pop_front() {
             sorted.push(id.to_string());
-            if let Some(deps) = dependents.get(id) {
-                for dep_id in deps {
-                    if let Some(deg) = in_degree.get_mut(dep_id) {
-                        *deg -= 1;
-                        if *deg == 0 {
-                            queue.push_back(*dep_id);
+            if let Some(dependent_ids) = dependents.get(id) {
+                for dependent_id in dependent_ids {
+                    if let Some(degree) = in_degree.get_mut(dependent_id) {
+                        *degree -= 1;
+                        if *degree == 0 {
+                            queue.push_back(*dependent_id);
                         }
                     }
                 }
@@ -3090,8 +3293,8 @@ impl AssemblyEngine {
         let remaining: Vec<String> = id_set
             .iter()
             .copied()
-            .filter(|id| !sorted.contains(&id.to_string()))
-            .map(|s| s.to_string())
+            .filter(|plugin_id| !sorted.contains(&plugin_id.to_string()))
+            .map(|plugin_id| plugin_id.to_string())
             .collect();
         if !remaining.is_empty() {
             log.record(
@@ -3104,7 +3307,7 @@ impl AssemblyEngine {
 
         sorted
             .iter()
-            .filter_map(|id| id_map.get(id.as_str()).copied())
+            .filter_map(|plugin_id| id_map.get(plugin_id.as_str()).copied())
             .cloned()
             .collect()
     }
@@ -3127,8 +3330,8 @@ mod assembly_tests {
                 entry: None,
                 depends: depends
                     .iter()
-                    .map(|dep| Dependency {
-                        id: (*dep).to_string(),
+                    .map(|dependency| Dependency {
+                        id: (*dependency).to_string(),
                         version: None,
                     })
                     .collect(),
@@ -3156,24 +3359,17 @@ mod assembly_tests {
             descriptor("ba-click-fx", &[]),
         ];
         let sorted = AssemblyEngine::topological_sort(&plugins, &log);
-        let ids: Vec<&str> = sorted
+        let plugin_ids: Vec<&str> = sorted
             .iter()
             .map(|plugin| plugin.manifest.id.as_str())
             .collect();
-        assert_eq!(ids, vec!["ba-click-fx", "mouse-fx"]);
+        assert_eq!(plugin_ids, vec!["ba-click-fx", "mouse-fx"]);
     }
 }
 
+#[derive(Default)]
 pub struct LuaEngine {
     vms: HashMap<String, std::sync::Mutex<mlua::Lua>>,
-}
-
-impl Default for LuaEngine {
-    fn default() -> Self {
-        Self {
-            vms: HashMap::new(),
-        }
-    }
 }
 
 impl std::fmt::Debug for LuaEngine {
@@ -3193,6 +3389,10 @@ impl LuaEngine {
         self.vms.len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.vms.is_empty()
+    }
+
     pub fn unload(&mut self, plugin_id: &str) -> bool {
         self.vms.remove(plugin_id).is_some()
     }
@@ -3206,24 +3406,24 @@ impl LuaEngine {
         if self.vms.contains_key(plugin_id) {
             return Ok(());
         }
-        let src = std::fs::read_to_string(script_path)
+        let script = std::fs::read_to_string(script_path)
             .map_err(|e| format!("读取 Lua 脚本 {} 失败: {e}", script_path.display()))?;
         let lua = mlua::Lua::new();
 
-        let pid = plugin_id.to_string();
+        let probe_plugin_id = plugin_id.to_string();
         let probe_file = probe_path.to_path_buf();
         let probe_fn = lua
             .create_function(move |_, args: (String, String, String)| {
                 use std::io::Write;
-                if let Ok(mut f) = std::fs::OpenOptions::new()
+                if let Ok(mut file) = std::fs::OpenOptions::new()
                     .create(true)
                     .append(true)
                     .open(&probe_file)
                 {
                     let _ = writeln!(
-                        f,
+                        file,
                         "{{\"src\":\"lua-probe\",\"pid\":\"{}\",\"tag\":\"{}\",\"stat\":\"{}\",\"data\":\"{}\"}}",
-                        pid, args.0, args.1, args.2
+                        probe_plugin_id, args.0, args.1, args.2
                     );
                 }
                 Ok(())
@@ -3233,7 +3433,7 @@ impl LuaEngine {
             .set("yoruprism_probe", probe_fn)
             .map_err(|e| format!("Lua set yoruprism_probe 失败: {e}"))?;
 
-        lua.load(&src)
+        lua.load(&script)
             .set_name(script_path.to_string_lossy().into_owned())
             .exec()
             .map_err(|e| format!("Lua 脚本执行失败: {e}"))?;
@@ -3257,7 +3457,7 @@ impl LuaEngine {
         plugin_id: &str,
         method: &str,
         params: &crate::json::Value,
-        cfg: &crate::json::Value,
+        config: &crate::json::Value,
     ) -> Result<crate::json::Value, String> {
         let guard = self
             .vms
@@ -3270,93 +3470,92 @@ impl LuaEngine {
             .globals()
             .get("yoruprism_dispatch")
             .map_err(|e| format!("Lua 插件 {plugin_id} 缺少 yoruprism_dispatch: {e}"))?;
-        let params_l =
+        let params_lua =
             value_to_lua(&lua, params).map_err(|e| format!("Lua 转换 params 失败: {e}"))?;
-        let cfg_l = value_to_lua(&lua, cfg).map_err(|e| format!("Lua 转换 cfg 失败: {e}"))?;
-        let t0 = std::time::Instant::now();
-        let result_l: mlua::Value = dispatch_fn
-            .call((method.to_string(), params_l, cfg_l))
+        let config_lua =
+            value_to_lua(&lua, config).map_err(|e| format!("Lua 转换 cfg 失败: {e}"))?;
+        let result_lua: mlua::Value = dispatch_fn
+            .call((method.to_string(), params_lua, config_lua))
             .map_err(|e| format!("Lua 派发 {plugin_id}.{method} 失败: {e}"))?;
-        let out = lua_to_value(&lua, result_l)
+        let output = lua_to_value(result_lua)
             .map_err(|e| format!("Lua 返回转换失败 {plugin_id}.{method}: {e}"))?;
-        if matches!(out, crate::json::Value::Null) {
+        if matches!(output, crate::json::Value::Null) {
             return Ok(crate::json::Value::Null);
         }
-        let _ = t0;
-        Ok(out)
+        Ok(output)
     }
 }
 
 /// crate::json::Value → mlua::Value。
-fn value_to_lua(lua: &mlua::Lua, v: &crate::json::Value) -> mlua::Result<mlua::Value> {
-    Ok(match v {
+fn value_to_lua(lua: &mlua::Lua, value: &crate::json::Value) -> mlua::Result<mlua::Value> {
+    Ok(match value {
         crate::json::Value::Null => mlua::Value::Nil,
-        crate::json::Value::Bool(b) => mlua::Value::Boolean(*b),
-        crate::json::Value::Num(n) => mlua::Value::Number(*n),
-        crate::json::Value::Str(s) => mlua::Value::String(lua.create_string(s.as_bytes())?),
-        crate::json::Value::Arr(a) => {
-            let t = lua.create_table()?;
-            for (i, item) in a.iter().enumerate() {
-                t.raw_set(i + 1, value_to_lua(lua, item)?)?;
+        crate::json::Value::Bool(flag) => mlua::Value::Boolean(*flag),
+        crate::json::Value::Num(number) => mlua::Value::Number(*number),
+        crate::json::Value::Str(text) => mlua::Value::String(lua.create_string(text.as_bytes())?),
+        crate::json::Value::Arr(items) => {
+            let table = lua.create_table()?;
+            for (index, item) in items.iter().enumerate() {
+                table.raw_set(index + 1, value_to_lua(lua, item)?)?;
             }
-            mlua::Value::Table(t)
+            mlua::Value::Table(table)
         }
         crate::json::Value::Obj(fields) => {
-            let t = lua.create_table()?;
-            for (k, v) in fields {
-                t.raw_set(k.as_str(), value_to_lua(lua, v)?)?;
+            let table = lua.create_table()?;
+            for (key, field_value) in fields {
+                table.raw_set(key.as_str(), value_to_lua(lua, field_value)?)?;
             }
-            mlua::Value::Table(t)
+            mlua::Value::Table(table)
         }
     })
 }
 
-fn lua_to_value(lua: &mlua::Lua, v: mlua::Value) -> mlua::Result<crate::json::Value> {
-    Ok(match v {
+fn lua_to_value(value: mlua::Value) -> mlua::Result<crate::json::Value> {
+    Ok(match value {
         mlua::Value::Nil => crate::json::Value::Null,
-        mlua::Value::Boolean(b) => crate::json::Value::Bool(b),
-        mlua::Value::Integer(i) => crate::json::Value::Num(i as f64),
-        mlua::Value::Number(n) => crate::json::Value::Num(n),
-        mlua::Value::String(s) => crate::json::Value::Str(s.to_str()?.to_string()),
-        mlua::Value::Table(t) => {
-            let mut arr: Vec<crate::json::Value> = Vec::new();
+        mlua::Value::Boolean(flag) => crate::json::Value::Bool(flag),
+        mlua::Value::Integer(index) => crate::json::Value::Num(index as f64),
+        mlua::Value::Number(number) => crate::json::Value::Num(number),
+        mlua::Value::String(text) => crate::json::Value::Str(text.to_str()?.to_string()),
+        mlua::Value::Table(table) => {
+            let mut array: Vec<crate::json::Value> = Vec::new();
             let mut fields: Vec<(String, crate::json::Value)> = Vec::new();
-            for pair in t.pairs::<mlua::Value, mlua::Value>() {
-                let (k, item) = pair?;
-                let item_v = lua_to_value(lua, item)?;
-                match k {
-                    mlua::Value::Integer(i) if i >= 1 => {
-                        let idx = i as usize;
-                        if idx > arr.len() {
-                            arr.resize(idx - 1, crate::json::Value::Null);
+            for pair in table.pairs::<mlua::Value, mlua::Value>() {
+                let (key, item) = pair?;
+                let converted = lua_to_value(item)?;
+                match key {
+                    mlua::Value::Integer(index) if index >= 1 => {
+                        let index = index as usize;
+                        if index > array.len() {
+                            array.resize(index - 1, crate::json::Value::Null);
                         }
-                        if idx == arr.len() + 1 {
-                            arr.push(item_v);
-                        } else if idx <= arr.len() {
-                            arr[idx - 1] = item_v;
+                        if index == array.len() + 1 {
+                            array.push(converted);
+                        } else if index <= array.len() {
+                            array[index - 1] = converted;
                         }
                     }
-                    mlua::Value::String(s) => {
-                        fields.push((s.to_str()?.to_string(), item_v));
+                    mlua::Value::String(text) => {
+                        fields.push((text.to_str()?.to_string(), converted));
                     }
                     other => {
-                        fields.push((format!("{other:?}"), item_v));
+                        fields.push((format!("{other:?}"), converted));
                     }
                 }
             }
-            if fields.is_empty() && !arr.is_empty() {
-                crate::json::Value::Arr(arr)
+            if fields.is_empty() && !array.is_empty() {
+                crate::json::Value::Arr(array)
             } else {
                 crate::json::Value::Obj(fields)
             }
         }
-        mlua::Value::Error(e) => return Err(*e),
+        mlua::Value::Error(error) => return Err(*error),
         _ => crate::json::Value::Null,
     })
 }
 
 fn which_exec(name: &str) -> Option<String> {
-    let probe = Command::new(if cfg!(target_os = "windows") {
+    let probe_output = Command::new(if cfg!(target_os = "windows") {
         "where"
     } else {
         "which"
@@ -3366,9 +3565,9 @@ fn which_exec(name: &str) -> Option<String> {
     .stderr(Stdio::null())
     .output()
     .ok();
-    if let Some(out) = probe {
-        if out.status.success() {
-            let path = String::from_utf8_lossy(&out.stdout)
+    if let Some(output) = probe_output {
+        if output.status.success() {
+            let path = String::from_utf8_lossy(&output.stdout)
                 .lines()
                 .next()
                 .unwrap_or("")
@@ -3383,21 +3582,21 @@ fn which_exec(name: &str) -> Option<String> {
 }
 
 fn manual_which(name: &str) -> Option<String> {
-    let exts: Vec<String> = if cfg!(target_os = "windows") {
-        let mut list: Vec<String> = std::env::var("PATHEXT")
+    let extensions: Vec<String> = if cfg!(target_os = "windows") {
+        let mut extensions: Vec<String> = std::env::var("PATHEXT")
             .unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into())
             .split(';')
-            .filter(|s| !s.is_empty())
-            .map(|s| s.to_string())
+            .filter(|ext| !ext.is_empty())
+            .map(|ext| ext.to_string())
             .collect();
-        list.push(String::new());
-        list
+        extensions.push(String::new());
+        extensions
     } else {
         vec![String::new()]
     };
     let paths = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&paths) {
-        for ext in &exts {
+        for ext in &extensions {
             let candidate = dir.join(format!("{name}{ext}"));
             if candidate.is_file() {
                 return Some(candidate.to_string_lossy().into_owned());
@@ -3432,16 +3631,20 @@ mod parser_registry_tests {
 
     #[test]
     fn register_is_idempotent_no_duplicate_rules() {
-        let mut reg = ParserRegistry::new();
-        reg.register("ai-diary", &rule("diary_block"));
-        reg.register("ai-diary", &rule("diary_block"));
-        reg.register("ai-diary", &rule("diary_block"));
-        assert_eq!(reg.list().len(), 1, "同 id 规则重复注册必须覆盖而非追加");
-        reg.register("ai-diary", &rule("other"));
-        reg.register("persona-state", &rule("diary_block"));
-        assert_eq!(reg.list().len(), 3);
-        reg.unregister_prefix("ai-diary");
-        assert_eq!(reg.list().len(), 1);
-        assert_eq!(reg.list()[0].plugin_id, "persona-state");
+        let mut registry = ParserRegistry::new();
+        registry.register("ai-diary", &rule("diary_block"));
+        registry.register("ai-diary", &rule("diary_block"));
+        registry.register("ai-diary", &rule("diary_block"));
+        assert_eq!(
+            registry.list().len(),
+            1,
+            "同 id 规则重复注册必须覆盖而非追加"
+        );
+        registry.register("ai-diary", &rule("other"));
+        registry.register("persona-state", &rule("diary_block"));
+        assert_eq!(registry.list().len(), 3);
+        registry.unregister_prefix("ai-diary");
+        assert_eq!(registry.list().len(), 1);
+        assert_eq!(registry.list()[0].plugin_id, "persona-state");
     }
 }

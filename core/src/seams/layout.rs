@@ -15,7 +15,7 @@ pub struct Adjudication {
 pub struct LayoutCoordinator {
     claims: Vec<LayoutRequest>,
     by_owner: HashMap<ActivationId, Vec<u64>>,
-    seq: u64,
+    next_sequence: u64,
 }
 
 impl LayoutCoordinator {
@@ -23,20 +23,31 @@ impl LayoutCoordinator {
         Self::default()
     }
 
-    pub fn claim(&mut self, owner: ActivationId, mut req: LayoutRequest) -> LayoutRequest {
-        req.owner = owner;
-        req.sequence = self.seq;
-        self.seq += 1;
-        self.claims.push(req.clone());
-        self.by_owner.entry(owner).or_default().push(req.sequence);
-        req
+    pub fn claim(&mut self, owner: ActivationId, mut request: LayoutRequest) -> LayoutRequest {
+        request.owner = owner;
+        request.sequence = self.next_sequence;
+        self.next_sequence += 1;
+        self.claims.push(request.clone());
+        self.by_owner
+            .entry(owner)
+            .or_default()
+            .push(request.sequence);
+        request
     }
 
     pub fn dispose_owner(&mut self, owner: ActivationId) -> usize {
         let mut released = 0;
-        while let Some(seq) = self.by_owner.get_mut(&owner).and_then(|v| v.pop()) {
-            if let Some(pos) = self.claims.iter().position(|r| r.sequence == seq) {
-                self.claims.remove(pos);
+        while let Some(sequence) = self
+            .by_owner
+            .get_mut(&owner)
+            .and_then(|sequences| sequences.pop())
+        {
+            if let Some(index) = self
+                .claims
+                .iter()
+                .position(|claim| claim.sequence == sequence)
+            {
+                self.claims.remove(index);
                 released += 1;
             }
         }
@@ -47,26 +58,26 @@ impl LayoutCoordinator {
         use std::cmp::Ordering;
         let mut winners: HashMap<Region, LayoutRequest> = HashMap::new();
         let mut yielded: Vec<(LayoutRequest, LayoutRequest)> = Vec::new();
-        for req in &self.claims {
-            let region = req.region;
+        for request in &self.claims {
+            let region = request.region;
             if let Some(existing) = winners.get(&region) {
-                let req_wins = match req.priority.cmp(&existing.priority) {
+                let request_wins = match request.priority.cmp(&existing.priority) {
                     Ordering::Greater => true,
                     Ordering::Less => false,
-                    Ordering::Equal => req.sequence < existing.sequence,
+                    Ordering::Equal => request.sequence < existing.sequence,
                 };
-                if req_wins {
-                    yielded.push((existing.clone(), req.clone()));
-                    winners.insert(region, req.clone());
+                if request_wins {
+                    yielded.push((existing.clone(), request.clone()));
+                    winners.insert(region, request.clone());
                 } else {
-                    yielded.push((req.clone(), existing.clone()));
+                    yielded.push((request.clone(), existing.clone()));
                 }
             } else {
-                winners.insert(region, req.clone());
+                winners.insert(region, request.clone());
             }
         }
         let mut winners: Vec<LayoutRequest> = winners.into_values().collect();
-        winners.sort_by_key(|r| region_rank(r.region));
+        winners.sort_by_key(|request| region_rank(request.region));
         Adjudication { winners, yielded }
     }
 
@@ -79,8 +90,8 @@ impl LayoutCoordinator {
     }
 }
 
-fn region_rank(r: Region) -> u8 {
-    match r {
+fn region_rank(region: Region) -> u8 {
+    match region {
         Region::Left => 0,
         Region::Right => 1,
         Region::Top => 2,

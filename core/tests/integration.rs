@@ -18,13 +18,13 @@ fn integration_full_plugin_lifecycle() {
     }];
 
     let mut host = HostAssembly::with_specs(specs);
-    let mut act = host.new_activation("test-plugin");
+    let mut activation = host.new_activation("test-plugin");
 
     // 1. mount
-    host.mount(&mut act).unwrap();
+    host.mount(&mut activation).unwrap();
 
     host.add_entry(
-        &mut act,
+        &mut activation,
         UiEntry {
             slot: "core.chat".into(),
             order: 10,
@@ -35,11 +35,11 @@ fn integration_full_plugin_lifecycle() {
     )
     .unwrap();
 
-    host.register_service(&mut act, "test.service", "Test service")
+    host.register_service(&mut activation, "test.service", "Test service")
         .unwrap();
 
     host.pipeline.submit(
-        act.id(),
+        activation.id(),
         ContentAction {
             target: "chat.message".into(),
             operation: Operation::Append,
@@ -52,9 +52,9 @@ fn integration_full_plugin_lifecycle() {
         },
     );
 
-    let act_id = act.id();
+    let act_id = activation.id();
     host.claim_layout(
-        &mut act,
+        &mut activation,
         LayoutRequest {
             target: "workspace.root".into(),
             region: Region::Left,
@@ -73,7 +73,7 @@ fn integration_full_plugin_lifecycle() {
     assert_eq!(host.layout.len(), 1);
 
     // 4. unmount
-    let report = host.unmount(&mut act);
+    let report = host.unmount(&mut activation);
 
     assert_eq!(report.ui_released, 1);
     assert_eq!(report.resource_released, 1);
@@ -201,21 +201,21 @@ fn integration_dependency_linkage() {
 fn integration_pause_resume_visibility() {
     let specs = vec![];
     let mut host = HostAssembly::with_specs(specs);
-    let mut act = host.new_activation("test-plugin");
+    let mut activation = host.new_activation("test-plugin");
 
-    host.mount(&mut act).unwrap();
-    host.register_service(&mut act, "test.service", "Test")
+    host.mount(&mut activation).unwrap();
+    host.register_service(&mut activation, "test.service", "Test")
         .unwrap();
 
     assert_eq!(host.resources.services().len(), 1);
 
-    host.pause(&mut act);
-    assert!(act.is_paused());
+    host.pause(&mut activation);
+    assert!(activation.is_paused());
     assert_eq!(host.resources.services().len(), 0);
     assert_eq!(host.ui.entries_in("core.chat").len(), 0);
 
-    host.resume(&mut act);
-    assert!(!act.is_paused());
+    host.resume(&mut activation);
+    assert!(!activation.is_paused());
     assert_eq!(host.resources.services().len(), 1);
     assert_eq!(host.ui.entries_in("core.chat").len(), 0);
 }
@@ -224,11 +224,11 @@ fn integration_pause_resume_visibility() {
 fn integration_pause_hides_pipeline_actions() {
     let specs = vec![];
     let mut host = HostAssembly::with_specs(specs);
-    let mut act = host.new_activation("test-plugin");
+    let mut activation = host.new_activation("test-plugin");
 
-    host.mount(&mut act).unwrap();
+    host.mount(&mut activation).unwrap();
     host.pipeline.submit(
-        act.id(),
+        activation.id(),
         ContentAction {
             target: "chat.message".into(),
             operation: Operation::Append,
@@ -243,17 +243,17 @@ fn integration_pause_hides_pipeline_actions() {
 
     assert_eq!(host.render("chat.message").frames.len(), 1);
 
-    host.pause(&mut act);
-    assert!(act.is_paused());
+    host.pause(&mut activation);
+    assert!(activation.is_paused());
     assert!(host.pipeline.resolve("chat.message").ordered.is_empty());
     assert!(host.render("chat.message").frames.is_empty());
 
-    host.resume(&mut act);
+    host.resume(&mut activation);
     assert_eq!(host.render("chat.message").frames.len(), 1);
 
-    host.pause(&mut act);
-    host.unmount(&mut act);
-    assert!(!act.is_paused());
+    host.pause(&mut activation);
+    host.unmount(&mut activation);
+    assert!(!activation.is_paused());
 }
 
 #[test]
@@ -297,33 +297,33 @@ fn integration_layout_conflict_resolution() {
         },
     );
 
-    let adj = host.layout.adjudicate();
-    assert_eq!(adj.winners.len(), 1);
-    assert_eq!(adj.winners[0].owner, act_b.id());
+    let adjudication = host.layout.adjudicate();
+    assert_eq!(adjudication.winners.len(), 1);
+    assert_eq!(adjudication.winners[0].owner, act_b.id());
 
     host.unmount(&mut act_a);
-    let adj = host.layout.adjudicate();
-    assert_eq!(adj.winners.len(), 1);
-    assert_eq!(adj.winners[0].owner, act_b.id());
+    let adjudication = host.layout.adjudicate();
+    assert_eq!(adjudication.winners.len(), 1);
+    assert_eq!(adjudication.winners[0].owner, act_b.id());
 }
 
 #[test]
 fn integration_content_pipeline_deterministic() {
     let specs = vec![];
     let mut host = HostAssembly::with_specs(specs);
-    let mut act = host.new_activation("test-plugin");
+    let mut activation = host.new_activation("test-plugin");
 
-    host.mount(&mut act).unwrap();
+    host.mount(&mut activation).unwrap();
 
     for i in 0..5 {
         host.pipeline.submit(
-            act.id(),
+            activation.id(),
             ContentAction {
                 target: "chat.message".into(),
                 operation: Operation::Append,
                 content: ContentNode::Text(format!("content-{}", i)),
                 phase: Phase::AfterRender,
-                priority: (i * 10) as i32,
+                priority: (i * 10),
                 lifetime: ExtensionLifetime::SemiPermanent,
                 source_plugin: format!("plugin-{}", i),
                 sequence: 0,
@@ -347,9 +347,9 @@ fn integration_content_pipeline_deterministic() {
 fn integration_permanent_vs_semipermanent() {
     let specs = vec![];
     let mut host = HostAssembly::with_specs(specs);
-    let mut act = host.new_activation("test-plugin");
+    let mut activation = host.new_activation("test-plugin");
 
-    host.mount(&mut act).unwrap();
+    host.mount(&mut activation).unwrap();
 
     host.pipeline.submit_permanent(ContentAction {
         target: "chat.message".into(),
@@ -363,7 +363,7 @@ fn integration_permanent_vs_semipermanent() {
     });
 
     host.pipeline.submit(
-        act.id(),
+        activation.id(),
         ContentAction {
             target: "chat.message".into(),
             operation: Operation::Append,
@@ -379,7 +379,7 @@ fn integration_permanent_vs_semipermanent() {
     assert_eq!(host.pipeline.len(), 2);
     assert_eq!(host.pipeline.permanent_len(), 1);
 
-    let report = host.unmount(&mut act);
+    let report = host.unmount(&mut activation);
     assert_eq!(report.action_reverted, 1);
     assert_eq!(host.pipeline.permanent_len(), 1);
 
@@ -392,12 +392,12 @@ fn integration_permanent_vs_semipermanent() {
 fn integration_temporary_binding_cleanup() {
     let specs = vec![];
     let mut host = HostAssembly::with_specs(specs);
-    let mut act = host.new_activation("test-plugin");
+    let mut activation = host.new_activation("test-plugin");
 
-    host.mount(&mut act).unwrap();
+    host.mount(&mut activation).unwrap();
 
     host.pipeline.submit_bound(
-        act.id(),
+        activation.id(),
         "msg-123",
         ContentAction {
             target: "chat.message".into(),
@@ -424,14 +424,14 @@ fn integration_temporary_binding_cleanup() {
 fn integration_render_and_apply() {
     let specs = vec![];
     let mut host = HostAssembly::with_specs(specs);
-    let mut act = host.new_activation("test-plugin");
+    let mut activation = host.new_activation("test-plugin");
 
-    host.mount(&mut act).unwrap();
+    host.mount(&mut activation).unwrap();
 
     host.adopt("chat.message", vec![ContentNode::Text("original".into())]);
 
     host.pipeline.submit(
-        act.id(),
+        activation.id(),
         ContentAction {
             target: "chat.message".into(),
             operation: Operation::Append,

@@ -6,12 +6,12 @@ use yoruprism_core::seams::ui::{Overlay, UiEntry, UiSlotRegistry};
 
 #[test]
 fn ui_claim_entry_and_query() {
-    let reg = Registry::new_shared();
-    let ui = UiSlotRegistry::new(reg.clone());
-    let mut act = PluginActivation::new(ActivationId(1), "test-plugin");
+    let registry = Registry::new_shared();
+    let ui = UiSlotRegistry::new(registry.clone());
+    let mut activation = PluginActivation::new(ActivationId(1), "test-plugin");
 
     ui.claim_entry(
-        &mut act,
+        &mut activation,
         UiEntry {
             slot: "core.chat".into(),
             order: 10,
@@ -30,13 +30,13 @@ fn ui_claim_entry_and_query() {
 
 #[test]
 fn ui_duplicate_entry_rejected() {
-    let reg = Registry::new_shared();
-    let ui = UiSlotRegistry::new(reg.clone());
-    let mut act1 = PluginActivation::new(ActivationId(1), "plugin-1");
-    let mut act2 = PluginActivation::new(ActivationId(2), "plugin-2");
+    let registry = Registry::new_shared();
+    let ui = UiSlotRegistry::new(registry.clone());
+    let mut activation1 = PluginActivation::new(ActivationId(1), "plugin-1");
+    let mut activation2 = PluginActivation::new(ActivationId(2), "plugin-2");
 
     ui.claim_entry(
-        &mut act1,
+        &mut activation1,
         UiEntry {
             slot: "core.chat".into(),
             order: 10,
@@ -48,7 +48,7 @@ fn ui_duplicate_entry_rejected() {
     .unwrap();
 
     let result = ui.claim_entry(
-        &mut act2,
+        &mut activation2,
         UiEntry {
             slot: "core.chat".into(),
             order: 20,
@@ -63,12 +63,12 @@ fn ui_duplicate_entry_rejected() {
 
 #[test]
 fn ui_dispose_removes_entry() {
-    let reg = Registry::new_shared();
-    let ui = UiSlotRegistry::new(reg.clone());
-    let mut act = PluginActivation::new(ActivationId(1), "test-plugin");
+    let registry = Registry::new_shared();
+    let ui = UiSlotRegistry::new(registry.clone());
+    let mut activation = PluginActivation::new(ActivationId(1), "test-plugin");
 
     ui.claim_entry(
-        &mut act,
+        &mut activation,
         UiEntry {
             slot: "core.chat".into(),
             order: 10,
@@ -81,18 +81,18 @@ fn ui_dispose_removes_entry() {
 
     assert_eq!(ui.entries_in("core.chat").len(), 1);
 
-    ui.dispose(&mut act);
+    ui.dispose(&mut activation);
     assert_eq!(ui.entries_in("core.chat").len(), 0);
 }
 
 #[test]
 fn ui_entries_sorted_by_order() {
-    let reg = Registry::new_shared();
-    let ui = UiSlotRegistry::new(reg.clone());
-    let mut act = PluginActivation::new(ActivationId(1), "test-plugin");
+    let registry = Registry::new_shared();
+    let ui = UiSlotRegistry::new(registry.clone());
+    let mut activation = PluginActivation::new(ActivationId(1), "test-plugin");
 
     ui.claim_entry(
-        &mut act,
+        &mut activation,
         UiEntry {
             slot: "core.chat".into(),
             order: 30,
@@ -104,7 +104,7 @@ fn ui_entries_sorted_by_order() {
     .unwrap();
 
     ui.claim_entry(
-        &mut act,
+        &mut activation,
         UiEntry {
             slot: "core.chat".into(),
             order: 10,
@@ -116,7 +116,7 @@ fn ui_entries_sorted_by_order() {
     .unwrap();
 
     ui.claim_entry(
-        &mut act,
+        &mut activation,
         UiEntry {
             slot: "core.chat".into(),
             order: 20,
@@ -136,12 +136,12 @@ fn ui_entries_sorted_by_order() {
 
 #[test]
 fn ui_overlay_claim_and_query() {
-    let reg = Registry::new_shared();
-    let ui = UiSlotRegistry::new(reg.clone());
-    let mut act = PluginActivation::new(ActivationId(1), "test-plugin");
+    let registry = Registry::new_shared();
+    let ui = UiSlotRegistry::new(registry.clone());
+    let mut activation = PluginActivation::new(ActivationId(1), "test-plugin");
 
     ui.claim_overlay(
-        &mut act,
+        &mut activation,
         Overlay {
             slot: "background".into(),
             order: 10,
@@ -158,8 +158,8 @@ fn ui_overlay_claim_and_query() {
 
 #[test]
 fn ui_slots_list() {
-    let reg = Registry::new_shared();
-    let ui = UiSlotRegistry::new(reg.clone());
+    let registry = Registry::new_shared();
+    let ui = UiSlotRegistry::new(registry.clone());
 
     let slots = ui.slots();
     assert!(slots.contains(&"core.chat".to_string()));
@@ -169,12 +169,12 @@ fn ui_slots_list() {
 
 #[test]
 fn resource_register_service() {
-    let reg = Registry::new_shared();
-    let resources = ResourceRegistry::new(reg.clone());
-    let mut act = PluginActivation::new(ActivationId(1), "test-plugin");
+    let registry = Registry::new_shared();
+    let resources = ResourceRegistry::new(registry.clone());
+    let mut activation = PluginActivation::new(ActivationId(1), "test-plugin");
 
     resources
-        .register_service(&mut act, "core.store", "Core store service")
+        .register_service(&mut activation, "core.store", "Core store service")
         .unwrap();
 
     let services = resources.services();
@@ -185,12 +185,16 @@ fn resource_register_service() {
 
 #[test]
 fn resource_register_prompt() {
-    let reg = Registry::new_shared();
-    let resources = ResourceRegistry::new(reg.clone());
-    let mut act = PluginActivation::new(ActivationId(1), "test-plugin");
+    let registry = Registry::new_shared();
+    let resources = ResourceRegistry::new(registry.clone());
+    let mut activation = PluginActivation::new(ActivationId(1), "test-plugin");
 
     resources
-        .register_prompt(&mut act, "system.prompt", "System prompt contribution")
+        .register_prompt(
+            &mut activation,
+            "system.prompt",
+            "System prompt contribution",
+        )
         .unwrap();
 
     let prompts = resources.prompts();
@@ -200,12 +204,12 @@ fn resource_register_prompt() {
 
 #[test]
 fn resource_register_parser() {
-    let reg = Registry::new_shared();
-    let resources = ResourceRegistry::new(reg.clone());
-    let mut act = PluginActivation::new(ActivationId(1), "test-plugin");
+    let registry = Registry::new_shared();
+    let resources = ResourceRegistry::new(registry.clone());
+    let mut activation = PluginActivation::new(ActivationId(1), "test-plugin");
 
     resources
-        .register_parser(&mut act, "markdown.ext", "Extended markdown parser")
+        .register_parser(&mut activation, "markdown.ext", "Extended markdown parser")
         .unwrap();
 
     let parsers = resources.parsers();
@@ -215,12 +219,16 @@ fn resource_register_parser() {
 
 #[test]
 fn resource_register_event() {
-    let reg = Registry::new_shared();
-    let resources = ResourceRegistry::new(reg.clone());
-    let mut act = PluginActivation::new(ActivationId(1), "test-plugin");
+    let registry = Registry::new_shared();
+    let resources = ResourceRegistry::new(registry.clone());
+    let mut activation = PluginActivation::new(ActivationId(1), "test-plugin");
 
     resources
-        .register_event(&mut act, "chat.after_response", "After response handler")
+        .register_event(
+            &mut activation,
+            "chat.after_response",
+            "After response handler",
+        )
         .unwrap();
 
     let events = resources.events();
@@ -230,12 +238,12 @@ fn resource_register_event() {
 
 #[test]
 fn resource_register_task() {
-    let reg = Registry::new_shared();
-    let resources = ResourceRegistry::new(reg.clone());
-    let mut act = PluginActivation::new(ActivationId(1), "test-plugin");
+    let registry = Registry::new_shared();
+    let resources = ResourceRegistry::new(registry.clone());
+    let mut activation = PluginActivation::new(ActivationId(1), "test-plugin");
 
     resources
-        .register_task(&mut act, "worker.task", "Background worker")
+        .register_task(&mut activation, "worker.task", "Background worker")
         .unwrap();
 
     let tasks = resources.tasks();
@@ -245,21 +253,21 @@ fn resource_register_task() {
 
 #[test]
 fn resource_dispose_removes_all() {
-    let reg = Registry::new_shared();
-    let resources = ResourceRegistry::new(reg.clone());
-    let mut act = PluginActivation::new(ActivationId(1), "test-plugin");
+    let registry = Registry::new_shared();
+    let resources = ResourceRegistry::new(registry.clone());
+    let mut activation = PluginActivation::new(ActivationId(1), "test-plugin");
 
     resources
-        .register_service(&mut act, "svc1", "Service 1")
+        .register_service(&mut activation, "svc1", "Service 1")
         .unwrap();
     resources
-        .register_prompt(&mut act, "prm1", "Prompt 1")
+        .register_prompt(&mut activation, "prm1", "Prompt 1")
         .unwrap();
     resources
-        .register_parser(&mut act, "prs1", "Parser 1")
+        .register_parser(&mut activation, "prs1", "Parser 1")
         .unwrap();
     resources
-        .register_event(&mut act, "evt1", "Event 1")
+        .register_event(&mut activation, "evt1", "Event 1")
         .unwrap();
 
     assert_eq!(resources.services().len(), 1);
@@ -267,7 +275,7 @@ fn resource_dispose_removes_all() {
     assert_eq!(resources.parsers().len(), 1);
     assert_eq!(resources.events().len(), 1);
 
-    resources.dispose(&mut act);
+    resources.dispose(&mut activation);
 
     assert_eq!(resources.services().len(), 0);
     assert_eq!(resources.prompts().len(), 0);
@@ -277,52 +285,53 @@ fn resource_dispose_removes_all() {
 
 #[test]
 fn resource_provided_capabilities() {
-    let reg = Registry::new_shared();
-    let resources = ResourceRegistry::new(reg.clone());
-    let mut act = PluginActivation::new(ActivationId(1), "test-plugin");
+    let registry = Registry::new_shared();
+    let resources = ResourceRegistry::new(registry.clone());
+    let mut activation = PluginActivation::new(ActivationId(1), "test-plugin");
 
     resources
-        .register_service(&mut act, "core.store", "Core store")
+        .register_service(&mut activation, "core.store", "Core store")
         .unwrap();
     resources
-        .register_service(&mut act, "tts.engine", "TTS engine")
+        .register_service(&mut activation, "tts.engine", "TTS engine")
         .unwrap();
 
-    let caps = resources.provided_capabilities();
-    assert_eq!(caps.len(), 2);
-    assert!(caps.iter().any(|c| c.0 == "core.store"));
-    assert!(caps.iter().any(|c| c.0 == "tts.engine"));
+    let capabilities = resources.provided_capabilities();
+    assert_eq!(capabilities.len(), 2);
+    assert!(capabilities.iter().any(|c| c.0 == "core.store"));
+    assert!(capabilities.iter().any(|c| c.0 == "tts.engine"));
 }
 
 #[test]
 fn resource_duplicate_service_rejected() {
-    let reg = Registry::new_shared();
-    let resources = ResourceRegistry::new(reg.clone());
-    let mut act1 = PluginActivation::new(ActivationId(1), "plugin-1");
-    let mut act2 = PluginActivation::new(ActivationId(2), "plugin-2");
+    let registry = Registry::new_shared();
+    let resources = ResourceRegistry::new(registry.clone());
+    let mut activation1 = PluginActivation::new(ActivationId(1), "plugin-1");
+    let mut activation2 = PluginActivation::new(ActivationId(2), "plugin-2");
 
     resources
-        .register_service(&mut act1, "core.store", "Service from plugin 1")
+        .register_service(&mut activation1, "core.store", "Service from plugin 1")
         .unwrap();
 
-    let result = resources.register_service(&mut act2, "core.store", "Service from plugin 2");
+    let result =
+        resources.register_service(&mut activation2, "core.store", "Service from plugin 2");
     assert!(result.is_err());
 }
 
 #[test]
 fn resource_different_kinds_same_target() {
-    let reg = Registry::new_shared();
-    let resources = ResourceRegistry::new(reg.clone());
-    let mut act = PluginActivation::new(ActivationId(1), "test-plugin");
+    let registry = Registry::new_shared();
+    let resources = ResourceRegistry::new(registry.clone());
+    let mut activation = PluginActivation::new(ActivationId(1), "test-plugin");
 
     resources
-        .register_service(&mut act, "shared.name", "Service")
+        .register_service(&mut activation, "shared.name", "Service")
         .unwrap();
     resources
-        .register_prompt(&mut act, "shared.name", "Prompt")
+        .register_prompt(&mut activation, "shared.name", "Prompt")
         .unwrap();
     resources
-        .register_parser(&mut act, "shared.name", "Parser")
+        .register_parser(&mut activation, "shared.name", "Parser")
         .unwrap();
 
     assert_eq!(resources.services().len(), 1);
@@ -332,18 +341,18 @@ fn resource_different_kinds_same_target() {
 
 #[test]
 fn resource_services_sorted_deterministic() {
-    let reg = Registry::new_shared();
-    let resources = ResourceRegistry::new(reg.clone());
-    let mut act = PluginActivation::new(ActivationId(1), "test-plugin");
+    let registry = Registry::new_shared();
+    let resources = ResourceRegistry::new(registry.clone());
+    let mut activation = PluginActivation::new(ActivationId(1), "test-plugin");
 
     resources
-        .register_service(&mut act, "z.service", "Z")
+        .register_service(&mut activation, "z.service", "Z")
         .unwrap();
     resources
-        .register_service(&mut act, "a.service", "A")
+        .register_service(&mut activation, "a.service", "A")
         .unwrap();
     resources
-        .register_service(&mut act, "m.service", "M")
+        .register_service(&mut activation, "m.service", "M")
         .unwrap();
 
     let services1 = resources.services();

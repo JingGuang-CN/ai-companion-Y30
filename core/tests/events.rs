@@ -6,20 +6,20 @@ use yoruprism_core::seams::events::{CapabilityBus, CapabilityChange, ChangeKind}
 #[test]
 fn bus_watch_and_publish() {
     let mut bus = CapabilityBus::new();
-    let cap = Capability("core.store".into());
+    let capability = Capability("core.store".into());
 
     let received = Rc::new(RefCell::new(Vec::new()));
     let received_clone = Rc::clone(&received);
 
     let token = bus.watch(
-        cap.clone(),
+        capability.clone(),
         Box::new(move |change| {
             received_clone.borrow_mut().push(change.kind);
         }),
     );
 
     bus.publish(&CapabilityChange {
-        capability: cap.clone(),
+        capability: capability.clone(),
         kind: ChangeKind::Added,
     });
 
@@ -27,7 +27,7 @@ fn bus_watch_and_publish() {
     assert_eq!(received.borrow()[0], ChangeKind::Added);
 
     bus.publish(&CapabilityChange {
-        capability: cap.clone(),
+        capability: capability.clone(),
         kind: ChangeKind::Removed,
     });
 
@@ -40,29 +40,29 @@ fn bus_watch_and_publish() {
 #[test]
 fn bus_unwatch() {
     let mut bus = CapabilityBus::new();
-    let cap = Capability("core.store".into());
+    let capability = Capability("core.store".into());
 
     let received = Rc::new(RefCell::new(Vec::new()));
     let received_clone = Rc::clone(&received);
 
     let token = bus.watch(
-        cap.clone(),
+        capability.clone(),
         Box::new(move |change| {
             received_clone.borrow_mut().push(change.kind);
         }),
     );
 
     bus.publish(&CapabilityChange {
-        capability: cap.clone(),
+        capability: capability.clone(),
         kind: ChangeKind::Added,
     });
 
     assert_eq!(received.borrow().len(), 1);
 
-    bus.unwatch(&cap, token);
+    bus.unwatch(&capability, token);
 
     bus.publish(&CapabilityChange {
-        capability: cap.clone(),
+        capability: capability.clone(),
         kind: ChangeKind::Removed,
     });
 
@@ -72,7 +72,7 @@ fn bus_unwatch() {
 #[test]
 fn bus_multiple_subscribers() {
     let mut bus = CapabilityBus::new();
-    let cap = Capability("core.store".into());
+    let capability = Capability("core.store".into());
 
     let received1 = Rc::new(RefCell::new(Vec::new()));
     let received1_clone = Rc::clone(&received1);
@@ -81,21 +81,21 @@ fn bus_multiple_subscribers() {
     let received2_clone = Rc::clone(&received2);
 
     let token1 = bus.watch(
-        cap.clone(),
+        capability.clone(),
         Box::new(move |change| {
             received1_clone.borrow_mut().push(change.kind);
         }),
     );
 
     let token2 = bus.watch(
-        cap.clone(),
+        capability.clone(),
         Box::new(move |change| {
             received2_clone.borrow_mut().push(change.kind);
         }),
     );
 
     bus.publish(&CapabilityChange {
-        capability: cap.clone(),
+        capability: capability.clone(),
         kind: ChangeKind::Added,
     });
 
@@ -109,8 +109,8 @@ fn bus_multiple_subscribers() {
 #[test]
 fn bus_different_capabilities() {
     let mut bus = CapabilityBus::new();
-    let cap1 = Capability("core.store".into());
-    let cap2 = Capability("tts.engine".into());
+    let capability1 = Capability("core.store".into());
+    let capability2 = Capability("tts.engine".into());
 
     let received1 = Rc::new(RefCell::new(Vec::new()));
     let received1_clone = Rc::clone(&received1);
@@ -119,21 +119,21 @@ fn bus_different_capabilities() {
     let received2_clone = Rc::clone(&received2);
 
     let token1 = bus.watch(
-        cap1.clone(),
+        capability1.clone(),
         Box::new(move |change| {
             received1_clone.borrow_mut().push(change.kind);
         }),
     );
 
     let token2 = bus.watch(
-        cap2.clone(),
+        capability2.clone(),
         Box::new(move |change| {
             received2_clone.borrow_mut().push(change.kind);
         }),
     );
 
     bus.publish(&CapabilityChange {
-        capability: cap1.clone(),
+        capability: capability1.clone(),
         kind: ChangeKind::Added,
     });
 
@@ -141,7 +141,7 @@ fn bus_different_capabilities() {
     assert_eq!(received2.borrow().len(), 0);
 
     bus.publish(&CapabilityChange {
-        capability: cap2.clone(),
+        capability: capability2.clone(),
         kind: ChangeKind::Removed,
     });
 
@@ -155,48 +155,48 @@ fn bus_different_capabilities() {
 #[test]
 fn bus_unwatch_nonexistent_token() {
     let mut bus = CapabilityBus::new();
-    let cap = Capability("core.store".into());
+    let capability = Capability("core.store".into());
 
-    bus.unwatch(&cap, yoruprism_core::seams::events::WatchToken(999));
+    bus.unwatch(&capability, yoruprism_core::seams::events::WatchToken(999));
 }
 
 #[test]
 fn bus_watched_capabilities_count() {
     let mut bus = CapabilityBus::new();
-    let cap1 = Capability("core.store".into());
-    let cap2 = Capability("tts.engine".into());
+    let capability1 = Capability("core.store".into());
+    let capability2 = Capability("tts.engine".into());
 
     assert_eq!(bus.watched_capabilities(), 0);
 
-    let token1 = bus.watch(cap1.clone(), Box::new(|_| {}));
+    let token1 = bus.watch(capability1.clone(), Box::new(|_| {}));
     assert_eq!(bus.watched_capabilities(), 1);
 
-    let token2 = bus.watch(cap2.clone(), Box::new(|_| {}));
+    let token2 = bus.watch(capability2.clone(), Box::new(|_| {}));
     assert_eq!(bus.watched_capabilities(), 2);
 
-    bus.unwatch(&cap1, token1);
+    bus.unwatch(&capability1, token1);
     assert_eq!(bus.watched_capabilities(), 1);
 
-    bus.unwatch(&cap2, token2);
+    bus.unwatch(&capability2, token2);
     assert_eq!(bus.watched_capabilities(), 0);
 }
 
 #[test]
 fn bus_subscribers_of_count() {
     let mut bus = CapabilityBus::new();
-    let cap = Capability("core.store".into());
+    let capability = Capability("core.store".into());
 
-    assert_eq!(bus.subscribers_of(&cap), 0);
+    assert_eq!(bus.subscribers_of(&capability), 0);
 
-    let token1 = bus.watch(cap.clone(), Box::new(|_| {}));
-    assert_eq!(bus.subscribers_of(&cap), 1);
+    let token1 = bus.watch(capability.clone(), Box::new(|_| {}));
+    assert_eq!(bus.subscribers_of(&capability), 1);
 
-    let token2 = bus.watch(cap.clone(), Box::new(|_| {}));
-    assert_eq!(bus.subscribers_of(&cap), 2);
+    let token2 = bus.watch(capability.clone(), Box::new(|_| {}));
+    assert_eq!(bus.subscribers_of(&capability), 2);
 
-    bus.unwatch(&cap, token1);
-    assert_eq!(bus.subscribers_of(&cap), 1);
+    bus.unwatch(&capability, token1);
+    assert_eq!(bus.subscribers_of(&capability), 1);
 
-    bus.unwatch(&cap, token2);
-    assert_eq!(bus.subscribers_of(&cap), 0);
+    bus.unwatch(&capability, token2);
+    assert_eq!(bus.subscribers_of(&capability), 0);
 }

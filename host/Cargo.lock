@@ -1827,10 +1827,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "yoruprism-core"
-version = "0.0.1"
-
-[[package]]
 name = "yoruprism-host"
 version = "0.0.12"
 dependencies = [
@@ -1841,7 +1837,6 @@ dependencies = [
  "tar",
  "url",
  "winapi",
- "yoruprism-core",
  "zip",
 ]
 

@@ -40,22 +40,27 @@ pub struct DependencyCoordinator {
 
 impl DependencyCoordinator {
     pub fn new(specs: Vec<PluginSpec>) -> Self {
-        let map = specs.into_iter().map(|s| (s.id.clone(), s)).collect();
-        Self { specs: map }
+        let specs_by_id = specs
+            .into_iter()
+            .map(|spec| (spec.id.clone(), spec))
+            .collect();
+        Self { specs: specs_by_id }
     }
 
     pub fn topo_order(&self) -> Result<Vec<String>, ResolveError> {
         let mut owned_by: HashMap<Capability, String> = HashMap::new();
         let mut specs: Vec<(&String, &PluginSpec)> = self.specs.iter().collect();
-        specs.sort_by(|(left, _), (right, _)| left.cmp(right));
+        specs.sort_by_key(|(left, _)| *left);
         for (id, spec) in specs {
-            for c in &spec.provides {
-                owned_by.entry(c.clone()).or_insert_with(|| id.clone());
+            for capability in &spec.provides {
+                owned_by
+                    .entry(capability.clone())
+                    .or_insert_with(|| id.clone());
             }
         }
 
         let mut graph: HashMap<String, HashSet<String>> = HashMap::new();
-        for (id, _) in &self.specs {
+        for id in self.specs.keys() {
             graph.entry(id.clone()).or_default();
         }
         for (id, spec) in &self.specs {
@@ -80,39 +85,43 @@ impl DependencyCoordinator {
             }
         }
 
-        let mut indeg: HashMap<String, usize> = self.specs.keys().map(|k| (k.clone(), 0)).collect();
-        for (_, succs) in &graph {
-            for s in succs {
-                *indeg.get_mut(s).unwrap() += 1;
+        let mut in_degree: HashMap<String, usize> = self
+            .specs
+            .keys()
+            .map(|plugin_id| (plugin_id.clone(), 0))
+            .collect();
+        for successors in graph.values() {
+            for successor in successors {
+                *in_degree.get_mut(successor).unwrap() += 1;
             }
         }
 
-        let mut queue: VecDeque<String> = indeg
+        let mut queue: VecDeque<String> = in_degree
             .iter()
-            .filter(|(_, v)| **v == 0)
-            .map(|(k, _)| k.clone())
+            .filter(|(_, degree)| **degree == 0)
+            .map(|(plugin_id, _)| plugin_id.clone())
             .collect();
         queue.make_contiguous().sort();
 
         let mut order: Vec<String> = Vec::with_capacity(self.specs.len());
         while let Some(id) = queue.pop_front() {
             order.push(id.clone());
-            let mut succs: Vec<&String> = graph.get(&id).unwrap().iter().collect();
-            succs.sort();
-            for s in succs {
-                let d = indeg.get_mut(s).unwrap();
-                *d -= 1;
-                if *d == 0 {
-                    queue.push_back(s.clone());
+            let mut successors: Vec<&String> = graph.get(&id).unwrap().iter().collect();
+            successors.sort();
+            for successor in successors {
+                let remaining = in_degree.get_mut(successor).unwrap();
+                *remaining -= 1;
+                if *remaining == 0 {
+                    queue.push_back(successor.clone());
                 }
             }
         }
 
         if order.len() != self.specs.len() {
-            let mut cycle: Vec<String> = indeg
+            let mut cycle: Vec<String> = in_degree
                 .iter()
-                .filter(|(_, v)| **v > 0)
-                .map(|(k, _)| k.clone())
+                .filter(|(_, degree)| **degree > 0)
+                .map(|(plugin_id, _)| plugin_id.clone())
                 .collect();
             cycle.sort();
             return Err(ResolveError::Cycle(cycle));
@@ -121,23 +130,23 @@ impl DependencyCoordinator {
     }
 
     pub fn readiness(&self, currently_provided: &HashSet<Capability>) -> Vec<Readiness> {
-        let mut ids: Vec<&String> = self.specs.keys().collect();
-        ids.sort();
-        let mut out = Vec::with_capacity(ids.len());
-        for id in ids {
+        let mut plugin_ids: Vec<&String> = self.specs.keys().collect();
+        plugin_ids.sort();
+        let mut readiness_list = Vec::with_capacity(plugin_ids.len());
+        for id in plugin_ids {
             let spec = &self.specs[id];
             let missing: Vec<Capability> = spec
                 .requires
                 .iter()
-                .filter(|c| !currently_provided.contains(*c))
+                .filter(|capability| !currently_provided.contains(*capability))
                 .cloned()
                 .collect();
-            out.push(Readiness {
+            readiness_list.push(Readiness {
                 plugin_id: id.clone(),
                 missing,
             });
         }
-        out
+        readiness_list
     }
 
     pub fn spec_of(&self, id: &str) -> Option<&PluginSpec> {

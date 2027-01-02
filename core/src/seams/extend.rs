@@ -106,7 +106,7 @@ pub struct ExtensionPipeline {
     by_binding: HashMap<String, Vec<u64>>,
     permanent: Vec<ContentAction>,
     paused_owners: Rc<RefCell<HashSet<ActivationId>>>,
-    seq: u64,
+    next_sequence: u64,
 }
 
 #[derive(Debug, Default)]
@@ -127,7 +127,7 @@ impl ExtensionPipeline {
             by_binding: HashMap::new(),
             permanent: Vec::new(),
             paused_owners: paused,
-            seq: 0,
+            next_sequence: 0,
         }
     }
 
@@ -140,19 +140,19 @@ impl ExtensionPipeline {
 
     pub fn revert_one(&mut self, owner: ActivationId) -> Option<ContentAction> {
         loop {
-            let seq = self.by_owner.get_mut(&owner)?.pop()?;
-            if let Some(a) = self.remove_seq(seq) {
-                return Some(a);
+            let sequence = self.by_owner.get_mut(&owner)?.pop()?;
+            if let Some(action) = self.remove_seq(sequence) {
+                return Some(action);
             }
         }
     }
 
     pub fn dispose_owner(&mut self, owner: ActivationId) -> usize {
-        let mut out = 0;
+        let mut reverted = 0;
         while self.revert_one(owner).is_some() {
-            out += 1;
+            reverted += 1;
         }
-        out
+        reverted
     }
 
     pub fn submit_bound(
@@ -166,8 +166,8 @@ impl ExtensionPipeline {
         }
         let binding = binding.into();
         let mut action = action;
-        action.sequence = self.seq;
-        self.seq += 1;
+        action.sequence = self.next_sequence;
+        self.next_sequence += 1;
         self.actions.push(action.clone());
         self.by_owner
             .entry(owner)
@@ -181,31 +181,37 @@ impl ExtensionPipeline {
     }
 
     pub fn revert_binding(&mut self, binding: &str) -> usize {
-        let mut out = 0;
-        while let Some(seq) = self.by_binding.get_mut(binding).and_then(|v| v.pop()) {
-            if self.remove_seq(seq).is_some() {
-                out += 1;
+        let mut reverted = 0;
+        while let Some(sequence) = self
+            .by_binding
+            .get_mut(binding)
+            .and_then(|sequences| sequences.pop())
+        {
+            if self.remove_seq(sequence).is_some() {
+                reverted += 1;
             }
         }
-        out
+        reverted
     }
 
     pub fn binding_len(&self, binding: &str) -> usize {
-        self.by_binding.get(binding).map_or(0, |v| v.len())
+        self.by_binding
+            .get(binding)
+            .map_or(0, |sequences| sequences.len())
     }
 
     pub fn submit_permanent(&mut self, mut action: ContentAction) -> ContentAction {
         action.lifetime = ExtensionLifetime::Permanent;
-        action.sequence = self.seq;
-        self.seq += 1;
+        action.sequence = self.next_sequence;
+        self.next_sequence += 1;
         self.permanent.push(action.clone());
         action
     }
 
     pub fn clear_permanent(&mut self) -> usize {
-        let n = self.permanent.len();
+        let count = self.permanent.len();
         self.permanent.clear();
-        n
+        count
     }
 
     pub fn permanent_len(&self) -> usize {
@@ -213,8 +219,8 @@ impl ExtensionPipeline {
     }
 
     fn submit_owned(&mut self, owner: ActivationId, mut action: ContentAction) -> ContentAction {
-        action.sequence = self.seq;
-        self.seq += 1;
+        action.sequence = self.next_sequence;
+        self.next_sequence += 1;
         self.actions.push(action.clone());
         self.by_owner
             .entry(owner)
@@ -223,37 +229,46 @@ impl ExtensionPipeline {
         action
     }
 
-    fn remove_seq(&mut self, seq: u64) -> Option<ContentAction> {
-        let pos = self.actions.iter().position(|a| a.sequence == seq)?;
-        let removed = self.actions.remove(pos);
+    fn remove_seq(&mut self, sequence: u64) -> Option<ContentAction> {
+        let index = self
+            .actions
+            .iter()
+            .position(|action| action.sequence == sequence)?;
+        let removed = self.actions.remove(index);
         for list in self.by_owner.values_mut() {
-            list.retain(|&s| s != seq);
+            list.retain(|&entry| entry != sequence);
         }
         Some(removed)
     }
 
     pub fn resolve(&self, target: &str) -> Resolved {
-        let paused_seqs: HashSet<u64> = {
+        let paused_sequences: HashSet<u64> = {
             let paused = self.paused_owners.borrow();
             self.by_owner
                 .iter()
                 .filter(|(owner, _)| paused.contains(owner))
-                .flat_map(|(_, seqs)| seqs.iter().copied())
+                .flat_map(|(_, sequences)| sequences.iter().copied())
                 .collect()
         };
         let mut on_target: Vec<&ContentAction> = self
             .actions
             .iter()
-            .filter(|a| a.target == target && !paused_seqs.contains(&a.sequence))
-            .chain(self.permanent.iter().filter(|a| a.target == target))
+            .filter(|action| {
+                action.target == target && !paused_sequences.contains(&action.sequence)
+            })
+            .chain(
+                self.permanent
+                    .iter()
+                    .filter(|action| action.target == target),
+            )
             .collect();
 
-        on_target.sort_by_key(|a| {
+        on_target.sort_by_key(|action| {
             (
-                a.phase.rank(),
-                std::cmp::Reverse(a.priority),
-                a.source_plugin.clone(),
-                a.sequence,
+                action.phase.rank(),
+                std::cmp::Reverse(action.priority),
+                action.source_plugin.clone(),
+                action.sequence,
             )
         });
 
@@ -271,33 +286,33 @@ impl ExtensionPipeline {
                 Operation::Replace | Operation::Wrap | Operation::Transform
             )
         }
-        let mut out = Vec::new();
-        for (i, a) in actions.iter().enumerate() {
-            for b in actions.iter().skip(i + 1) {
-                let hostile = match (a.operation, b.operation) {
+        let mut conflicts = Vec::new();
+        for (index, action) in actions.iter().enumerate() {
+            for other in actions.iter().skip(index + 1) {
+                let hostile = match (action.operation, other.operation) {
                     (Operation::Veto, _) | (_, Operation::Veto) => true,
-                    (la, lb) => {
-                        (is_single_write(la) && lb != Operation::Observe)
-                            || (is_single_write(lb) && la != Operation::Observe)
+                    (left_op, right_op) => {
+                        (is_single_write(left_op) && right_op != Operation::Observe)
+                            || (is_single_write(right_op) && left_op != Operation::Observe)
                     }
                 };
                 if hostile {
-                    out.push(Conflict {
+                    conflicts.push(Conflict {
                         target: target.to_string(),
-                        operation: a.operation,
-                        left: a.source_plugin.clone(),
-                        right: b.source_plugin.clone(),
+                        operation: action.operation,
+                        left: action.source_plugin.clone(),
+                        right: other.source_plugin.clone(),
                     });
                 }
             }
         }
-        out
+        conflicts
     }
 
     pub fn resolve_directed(&self, target: &str, director: &dyn Director) -> Resolved {
-        let mut r = self.resolve(target);
-        r.ordered = director.decide(target, r.ordered.clone(), &r.conflicts);
-        r
+        let mut resolved = self.resolve(target);
+        resolved.ordered = director.decide(target, resolved.ordered.clone(), &resolved.conflicts);
+        resolved
     }
 
     pub fn len(&self) -> usize {
@@ -321,17 +336,12 @@ pub struct LayoutRequest {
     pub priority: LayoutPriority,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum LayoutPriority {
     HostDefault,
+    #[default]
     Plugin,
     User,
-}
-
-impl Default for LayoutPriority {
-    fn default() -> Self {
-        LayoutPriority::Plugin
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

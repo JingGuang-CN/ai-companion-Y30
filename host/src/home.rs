@@ -69,15 +69,16 @@ impl HomeSandbox {
     ) -> Vec<Value> {
         commands
             .iter()
-            .map(|(id, action, params)| {
-                self.control(id, action, params).unwrap_or_else(|e| {
-                    Value::Obj(vec![
-                        ("device_id".into(), Value::Str(id.clone())),
-                        ("action".into(), Value::Str(action.clone())),
-                        ("error".into(), Value::Str(e)),
-                        ("status".into(), Value::Str("error".into())),
-                    ])
-                })
+            .map(|(device_id, action, params)| {
+                self.control(device_id, action, params)
+                    .unwrap_or_else(|error| {
+                        Value::Obj(vec![
+                            ("device_id".into(), Value::Str(device_id.clone())),
+                            ("action".into(), Value::Str(action.clone())),
+                            ("error".into(), Value::Str(error)),
+                            ("status".into(), Value::Str("error".into())),
+                        ])
+                    })
             })
             .collect()
     }
@@ -89,14 +90,14 @@ pub fn invoke(sandbox: &HomeSandbox, method: &str, params: &Value) -> Result<Val
             let devices: Vec<Value> = sandbox
                 .list_devices()
                 .iter()
-                .map(|d| {
+                .map(|device| {
                     let mut fields: Vec<(String, Value)> = vec![
-                        ("device_id".into(), Value::Str(d.device_id.clone())),
-                        ("name".into(), Value::Str(d.name.clone())),
-                        ("type".into(), Value::Str(d.device_type.clone())),
-                        ("online".into(), Value::Bool(d.online)),
+                        ("device_id".into(), Value::Str(device.device_id.clone())),
+                        ("name".into(), Value::Str(device.name.clone())),
+                        ("type".into(), Value::Str(device.device_type.clone())),
+                        ("online".into(), Value::Bool(device.online)),
                     ];
-                    fields.extend(d.state.clone().into_iter().map(|(k, v)| (k, v)));
+                    fields.extend(device.state.clone());
                     Value::Obj(fields)
                 })
                 .collect();
@@ -129,41 +130,41 @@ pub fn invoke(sandbox: &HomeSandbox, method: &str, params: &Value) -> Result<Val
                 .and_then(|v| v.as_str())
                 .ok_or("缺少 action 字段")?;
             let params_map: HashMap<String, Value> = match params.get("params") {
-                Some(Value::Obj(m)) => m.clone().into_iter().collect(),
+                Some(Value::Obj(fields)) => fields.clone().into_iter().collect(),
                 _ => HashMap::new(),
             };
             sandbox.control(device_id, action, &params_map)
         }
         "control_batch" => {
             let commands = match params.get("commands") {
-                Some(Value::Arr(arr)) => arr
+                Some(Value::Arr(items)) => items
                     .iter()
-                    .filter_map(|c| {
-                        let obj = match c {
-                            Value::Obj(ref m) => m,
+                    .filter_map(|command| {
+                        let obj = match command {
+                            Value::Obj(ref fields) => fields,
                             _ => return None,
                         };
                         let device_id = obj
                             .iter()
-                            .find(|(k, _)| k == "device_id")?
+                            .find(|(key, _)| key == "device_id")?
                             .1
                             .as_str()?
                             .to_string();
                         let action = obj
                             .iter()
-                            .find(|(k, _)| k == "action")?
+                            .find(|(key, _)| key == "action")?
                             .1
                             .as_str()?
                             .to_string();
-                        let params_vec: Vec<(String, Value)> = obj
+                        let param_fields: Vec<(String, Value)> = obj
                             .iter()
-                            .find(|(k, _)| k == "params")
-                            .map(|(_, v)| match v {
-                                Value::Obj(m) => m.clone(),
+                            .find(|(key, _)| key == "params")
+                            .map(|(_, value)| match value {
+                                Value::Obj(fields) => fields.clone(),
                                 _ => vec![],
                             })
                             .unwrap_or_default();
-                        let params_map: HashMap<String, Value> = params_vec.into_iter().collect();
+                        let params_map: HashMap<String, Value> = param_fields.into_iter().collect();
                         Some((device_id, action, params_map))
                     })
                     .collect::<Vec<_>>(),
@@ -182,28 +183,28 @@ mod tests {
 
     #[test]
     fn register_and_list() {
-        let mut sb = HomeSandbox::new();
-        sb.register_device(DeviceState {
+        let mut sandbox = HomeSandbox::new();
+        sandbox.register_device(DeviceState {
             device_id: "light_01".to_string(),
             name: "客厅灯".to_string(),
             device_type: "light".to_string(),
             online: true,
             state: {
-                let mut m = HashMap::new();
-                m.insert("on".into(), Value::Bool(true));
-                m.insert("brightness".into(), Value::Num(80.0));
-                m
+                let mut state = HashMap::new();
+                state.insert("on".into(), Value::Bool(true));
+                state.insert("brightness".into(), Value::Num(80.0));
+                state
             },
         });
-        let devices = sb.list_devices();
+        let devices = sandbox.list_devices();
         assert_eq!(devices.len(), 1);
         assert_eq!(devices[0].name, "客厅灯");
     }
 
     #[test]
     fn control_is_honest_without_real_channel() {
-        let mut sb = HomeSandbox::new();
-        sb.register_device(DeviceState {
+        let mut sandbox = HomeSandbox::new();
+        sandbox.register_device(DeviceState {
             device_id: "light_01".to_string(),
             name: "客厅灯".to_string(),
             device_type: "light".to_string(),
@@ -212,6 +213,6 @@ mod tests {
         });
         let mut params = HashMap::new();
         params.insert("on".into(), Value::Bool(false));
-        assert!(sb.control("light_01", "set", &params).is_err());
+        assert!(sandbox.control("light_01", "set", &params).is_err());
     }
 }

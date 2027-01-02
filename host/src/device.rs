@@ -125,48 +125,48 @@ pub fn invoke(sandbox: &DeviceSandbox, method: &str, params: &Value) -> Result<V
             Ok(Value::Obj(vec![("cameras".into(), Value::Arr(cameras))]))
         }
         "start_audio_capture" => {
-            let idx = params
+            let device_index = params
                 .get("device_index")
                 .and_then(|v| v.as_u64())
                 .unwrap_or(0) as u32;
-            let sr = params
+            let sample_rate = params
                 .get("sample_rate")
                 .and_then(|v| v.as_u64())
                 .unwrap_or(44100) as u32;
-            let id = sandbox.start_audio_capture(idx, sr)?;
+            let session_id = sandbox.start_audio_capture(device_index, sample_rate)?;
             Ok(Value::Obj(vec![
-                ("session_id".into(), Value::Num(id as f64)),
-                ("sample_rate".into(), Value::Num(sr as f64)),
+                ("session_id".into(), Value::Num(session_id as f64)),
+                ("sample_rate".into(), Value::Num(sample_rate as f64)),
             ]))
         }
         "stop_audio_capture" => {
-            let id = params
+            let session_id = params
                 .get("session_id")
                 .and_then(|v| v.as_u64())
                 .ok_or("缺少 session_id")?;
-            sandbox.stop_audio_capture(id)?;
+            sandbox.stop_audio_capture(session_id)?;
             Ok(Value::Obj(vec![(
                 "status".into(),
                 Value::Str("stopped".into()),
             )]))
         }
         "start_camera_capture" => {
-            let idx = params
+            let device_index = params
                 .get("device_index")
                 .and_then(|v| v.as_u64())
                 .unwrap_or(0) as u32;
-            let id = sandbox.start_camera_capture(idx)?;
+            let session_id = sandbox.start_camera_capture(device_index)?;
             Ok(Value::Obj(vec![(
                 "session_id".into(),
-                Value::Num(id as f64),
+                Value::Num(session_id as f64),
             )]))
         }
         "stop_camera_capture" => {
-            let id = params
+            let session_id = params
                 .get("session_id")
                 .and_then(|v| v.as_u64())
                 .ok_or("缺少 session_id")?;
-            sandbox.stop_camera_capture(id)?;
+            sandbox.stop_camera_capture(session_id)?;
             Ok(Value::Obj(vec![(
                 "status".into(),
                 Value::Str("stopped".into()),
@@ -209,11 +209,11 @@ mod tests {
 
     #[test]
     fn list_audio_inputs_returns_real_devices() {
-        let sb = DeviceSandbox::new();
-        let devices = sb.list_audio_inputs().unwrap();
-        for d in devices {
-            match d {
-                Value::Obj(f) => assert!(f.iter().any(|(k, _)| k == "name")),
+        let sandbox = DeviceSandbox::new();
+        let devices = sandbox.list_audio_inputs().unwrap();
+        for device in devices {
+            match device {
+                Value::Obj(fields) => assert!(fields.iter().any(|(key, _)| key == "name")),
                 _ => panic!("音频设备应为对象"),
             }
         }
@@ -221,11 +221,11 @@ mod tests {
 
     #[test]
     fn list_cameras_returns_structured_or_empty() {
-        let sb = DeviceSandbox::new();
-        let cameras = sb.list_cameras().unwrap();
-        for c in cameras {
-            match c {
-                Value::Obj(f) => assert!(f.iter().any(|(k, _)| k == "name")),
+        let sandbox = DeviceSandbox::new();
+        let cameras = sandbox.list_cameras().unwrap();
+        for camera in cameras {
+            match camera {
+                Value::Obj(fields) => assert!(fields.iter().any(|(key, _)| key == "name")),
                 _ => panic!("摄像头应为对象"),
             }
         }
@@ -233,8 +233,8 @@ mod tests {
 
     #[test]
     fn capture_is_honestly_unsupported() {
-        let sb = DeviceSandbox::new();
-        assert!(sb.start_audio_capture(0, 44100).is_err());
-        assert!(sb.start_camera_capture(0).is_err());
+        let sandbox = DeviceSandbox::new();
+        assert!(sandbox.start_audio_capture(0, 44100).is_err());
+        assert!(sandbox.start_camera_capture(0).is_err());
     }
 }

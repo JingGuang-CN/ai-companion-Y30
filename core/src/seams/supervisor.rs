@@ -6,7 +6,7 @@ pub enum FailurePolicy {
     RollbackFailed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SupervisorOutcome {
     pub attempted: usize,
     pub succeeded: Vec<String>,
@@ -14,20 +14,12 @@ pub struct SupervisorOutcome {
     pub stopped_early: bool,
 }
 
-impl Default for SupervisorOutcome {
-    fn default() -> Self {
-        Self {
-            attempted: 0,
-            succeeded: Vec::new(),
-            failed: Vec::new(),
-            stopped_early: false,
-        }
-    }
-}
-
 impl SupervisorOutcome {
     pub fn failed_ids(&self) -> Vec<String> {
-        self.failed.iter().map(|f| f.plugin_id.clone()).collect()
+        self.failed
+            .iter()
+            .map(|failure| failure.plugin_id.clone())
+            .collect()
     }
 }
 
@@ -57,24 +49,24 @@ impl FailureSupervisor {
         M: Fn(&str) -> Result<(), String>,
         R: FnMut(&str),
     {
-        let mut o = SupervisorOutcome::default();
+        let mut outcome = SupervisorOutcome::default();
         for id in order {
-            o.attempted += 1;
+            outcome.attempted += 1;
             match try_mount(&id) {
-                Ok(()) => o.succeeded.push(id),
+                Ok(()) => outcome.succeeded.push(id),
                 Err(reason) => {
                     rollback(&id);
-                    o.failed.push(SupervisorFailure {
+                    outcome.failed.push(SupervisorFailure {
                         plugin_id: id.clone(),
                         reason,
                     });
                     if matches!(self.policy, FailurePolicy::EmergencyStop) {
-                        o.stopped_early = true;
+                        outcome.stopped_early = true;
                         break;
                     }
                 }
             }
         }
-        o
+        outcome
     }
 }

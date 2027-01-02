@@ -25,7 +25,7 @@ pub struct UnmountReport {
 }
 
 pub struct HostAssembly {
-    reg: crate::seams::registry::RegistryRef,
+    registry: crate::seams::registry::RegistryRef,
     pub ui: UiSlotRegistry,
     pub resources: ResourceRegistry,
     pub pipeline: ExtensionPipeline,
@@ -57,13 +57,13 @@ pub const DEFAULT_ANCHOR_PREFIXES: &[&str] = &[
 
 impl HostAssembly {
     pub fn with_specs(specs: Vec<PluginSpec>) -> Self {
-        let reg = Registry::new_shared();
+        let registry = Registry::new_shared();
         let paused_owners: Rc<RefCell<HashSet<ActivationId>>> =
             Rc::new(RefCell::new(HashSet::new()));
         Self {
-            reg: reg.clone(),
-            ui: UiSlotRegistry::with_paused_owners(reg.clone(), Rc::clone(&paused_owners)),
-            resources: ResourceRegistry::with_paused_owners(reg, Rc::clone(&paused_owners)),
+            registry: registry.clone(),
+            ui: UiSlotRegistry::with_paused_owners(registry.clone(), Rc::clone(&paused_owners)),
+            resources: ResourceRegistry::with_paused_owners(registry, Rc::clone(&paused_owners)),
             pipeline: ExtensionPipeline::with_paused_owners(Rc::clone(&paused_owners)),
             layout: LayoutCoordinator::new(),
             coordinator: DependencyCoordinator::new(specs),
@@ -90,55 +90,54 @@ impl HostAssembly {
     }
 
     pub fn allocate_id(&mut self) -> ActivationId {
-        let id = ActivationId::next(&mut self.next_id);
-        id
+        ActivationId::next(&mut self.next_id)
     }
 
     pub fn new_activation(&mut self, plugin_id: impl Into<String>) -> PluginActivation {
         PluginActivation::new(self.allocate_id(), plugin_id)
     }
 
-    pub fn mount(&mut self, act: &mut PluginActivation) -> Result<(), RegisterError> {
-        if act.is_paused() {
+    pub fn mount(&mut self, activation: &mut PluginActivation) -> Result<(), RegisterError> {
+        if activation.is_paused() {
             return Err(RegisterError::ActivationIdInUse {
-                id: act.id(),
-                plugin_id: act.plugin_id().to_string(),
+                id: activation.id(),
+                plugin_id: activation.plugin_id().to_string(),
             });
         }
-        if self.used_ids.contains(&act.id()) {
+        if self.used_ids.contains(&activation.id()) {
             return Err(RegisterError::ActivationIdInUse {
-                id: act.id(),
-                plugin_id: act.plugin_id().to_string(),
+                id: activation.id(),
+                plugin_id: activation.plugin_id().to_string(),
             });
         }
-        self.used_ids.insert(act.id());
+        self.used_ids.insert(activation.id());
         Ok(())
     }
 
-    pub fn pause(&mut self, act: &mut PluginActivation) {
-        act.pause();
-        self.paused_owners.borrow_mut().insert(act.id());
+    pub fn pause(&mut self, activation: &mut PluginActivation) {
+        activation.pause();
+        self.paused_owners.borrow_mut().insert(activation.id());
     }
 
-    pub fn resume(&mut self, act: &mut PluginActivation) {
-        act.resume();
-        self.paused_owners.borrow_mut().remove(&act.id());
+    pub fn resume(&mut self, activation: &mut PluginActivation) {
+        activation.resume();
+        self.paused_owners.borrow_mut().remove(&activation.id());
     }
 
-    pub fn dispose(&mut self, act: &mut PluginActivation) -> UnmountReport {
-        let report = self.unmount(act);
-        self.used_ids.remove(&act.id());
+    pub fn dispose(&mut self, activation: &mut PluginActivation) -> UnmountReport {
+        let report = self.unmount(activation);
+        self.used_ids.remove(&activation.id());
         report
     }
 
     pub fn inject(
         &self,
-        act: &mut PluginActivation,
+        activation: &mut PluginActivation,
         kind: ScopeKind,
         name: impl Into<String>,
         value: impl Into<String>,
     ) {
-        act.inject(kind, name, value);
+        activation.inject(kind, name, value);
     }
 
     pub fn topo_order(&self) -> Result<Vec<String>, crate::seams::coordinator::ResolveError> {
@@ -157,8 +156,11 @@ impl HostAssembly {
     }
 
     pub fn render(&self, target: &str) -> Run {
-        let known = self.known_anchors.iter().any(|p| target.starts_with(p));
-        if !known {
+        let is_known = self
+            .known_anchors
+            .iter()
+            .any(|prefix| target.starts_with(prefix));
+        if !is_known {
             return Run {
                 frames: Vec::new(),
                 gaps: vec![Gap {
@@ -175,24 +177,24 @@ impl HostAssembly {
         RunCoordinator::new(self.driver.as_ref()).run(&self.pipeline, target)
     }
 
-    pub fn unmount(&mut self, act: &mut PluginActivation) -> UnmountReport {
+    pub fn unmount(&mut self, activation: &mut PluginActivation) -> UnmountReport {
         let before: std::collections::HashSet<Capability> =
             self.resources.provided_capabilities().into_iter().collect();
-        let d = act.dispose_detailed(&mut self.reg.borrow_mut());
-        self.paused_owners.borrow_mut().remove(&act.id());
+        let disposed = activation.dispose_detailed(&mut self.registry.borrow_mut());
+        self.paused_owners.borrow_mut().remove(&activation.id());
         let after: std::collections::HashSet<Capability> =
             self.resources.provided_capabilities().into_iter().collect();
-        for cap in before.difference(&after).cloned() {
+        for capability in before.difference(&after).cloned() {
             self.cap_events.publish(&CapabilityChange {
-                capability: cap,
+                capability,
                 kind: ChangeKind::Removed,
             });
         }
-        let action_reverted = self.pipeline.dispose_owner(act.id());
-        let layout_released = self.layout.dispose_owner(act.id());
+        let action_reverted = self.pipeline.dispose_owner(activation.id());
+        let layout_released = self.layout.dispose_owner(activation.id());
         UnmountReport {
-            ui_released: d.ui,
-            resource_released: d.resource,
+            ui_released: disposed.ui,
+            resource_released: disposed.resource,
             action_reverted,
             layout_released,
         }
@@ -200,22 +202,22 @@ impl HostAssembly {
 
     pub fn add_entry(
         &self,
-        act: &mut PluginActivation,
+        activation: &mut PluginActivation,
         entry: UiEntry,
     ) -> Result<(), crate::seams::registry::RegisterError> {
-        self.ui.claim_entry(act, entry)
+        self.ui.claim_entry(activation, entry)
     }
 
     pub fn claim_layout(
         &mut self,
-        act: &mut PluginActivation,
+        activation: &mut PluginActivation,
         request: LayoutRequest,
     ) -> LayoutRequest {
-        self.layout.claim(act.id(), request)
+        self.layout.claim(activation.id(), request)
     }
 
-    pub fn register_transform(&mut self, name: impl Into<String>, f: TransformFn) {
-        self.operation.transforms().register(name, f);
+    pub fn register_transform(&mut self, name: impl Into<String>, transform: TransformFn) {
+        self.operation.transforms().register(name, transform);
     }
 
     pub fn adopt(&mut self, target: impl Into<String>, content: Vec<ContentNode>) {
@@ -226,9 +228,9 @@ impl HostAssembly {
         let base: &[ContentNode] = self
             .anchor_base
             .get(target)
-            .map_or(&[][..], |v| v.as_slice());
-        let res = self.pipeline.resolve(target);
-        self.operation.apply(base, &res.ordered)
+            .map_or(&[][..], |content| content.as_slice());
+        let resolved = self.pipeline.resolve(target);
+        self.operation.apply(base, &resolved.ordered)
     }
 
     pub fn watch_capability<F>(&mut self, capability: Capability, observer: F) -> WatchToken
@@ -244,14 +246,14 @@ impl HostAssembly {
 
     pub fn register_service(
         &mut self,
-        act: &mut PluginActivation,
+        activation: &mut PluginActivation,
         service: &str,
         note: impl Into<String>,
     ) -> Result<(), RegisterError> {
-        self.resources.register_service(act, service, note)?;
-        let cap = Capability(service.to_string());
+        self.resources.register_service(activation, service, note)?;
+        let capability = Capability(service.to_string());
         self.cap_events.publish(&CapabilityChange {
-            capability: cap,
+            capability,
             kind: ChangeKind::Added,
         });
         Ok(())

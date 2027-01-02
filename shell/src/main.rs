@@ -17,9 +17,9 @@ struct HostBridge {
     child: Option<Child>,
     area: String,
     next_id: u64,
-    drop_badjson: u64,
-    drop_noid: u64,
-    drop_nomatch: u64,
+    drop_bad_json: u64,
+    drop_no_id: u64,
+    drop_no_match: u64,
     probe_log: OnceCell<std::fs::File>,
     resource_dir: Option<PathBuf>,
 }
@@ -32,9 +32,9 @@ impl HostBridge {
             child: None,
             area: area.to_string(),
             next_id: 1,
-            drop_badjson: 0,
-            drop_noid: 0,
-            drop_nomatch: 0,
+            drop_bad_json: 0,
+            drop_no_id: 0,
+            drop_no_match: 0,
             probe_log: OnceCell::new(),
             resource_dir: None,
         }
@@ -83,27 +83,28 @@ impl HostBridge {
     }
 
     fn ensure_started(&mut self) -> Result<(), String> {
-        if let Some(ref mut c) = self.child {
-            match c.try_wait().map_err(|e| e.to_string())? {
+        if let Some(ref mut child) = self.child {
+            match child.try_wait().map_err(|e| e.to_string())? {
                 Some(_) => {
                     self.child = None;
                 }
                 None => return Ok(()),
             }
         }
-        let bin = self.resolve_bin();
-        eprintln!("[yoruprism-shell] HostBridge::resolve_bin => {}", bin);
-        let mut cmd = Command::new(&bin);
-        cmd.arg(&self.area)
+        let binary = self.resolve_bin();
+        eprintln!("[yoruprism-shell] HostBridge::resolve_bin => {}", binary);
+        let mut command = Command::new(&binary);
+        command
+            .arg(&self.area)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         #[cfg(target_os = "windows")]
         {
             use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000);
+            command.creation_flags(0x0800_0000);
         }
-        let child = cmd
+        let child = command
             .spawn()
             .map_err(|e| format!("无法启动 yoruprism-host：{e}"))?;
         self.child = Some(child);
@@ -114,11 +115,11 @@ impl HostBridge {
         self.ensure_started()?;
         let mut child = self.child.take().ok_or("子进程不存在")?;
 
-        let rid = self.next_id;
+        let request_id = self.next_id;
         self.next_id += 1;
 
-        let line = serde_json::to_string(&serde_json::json!({
-            "request_id": rid,
+        let request_line = serde_json::to_string(&serde_json::json!({
+            "request_id": request_id,
             "method": method,
             "params": params,
         }))
@@ -128,7 +129,7 @@ impl HostBridge {
         {
             let stdin = child.stdin.as_mut().ok_or("stdin 丢失")?;
             stdin
-                .write_all(line.as_bytes())
+                .write_all(request_line.as_bytes())
                 .map_err(|e| format!("写入请求失败：{e}"))?;
             stdin.flush().map_err(|e| format!("刷新请求失败：{e}"))?;
         }
@@ -145,39 +146,38 @@ impl HostBridge {
                     if line.is_empty() {
                         continue;
                     }
-                    let msg: Value = match serde_json::from_str(line) {
-                        Ok(v) => v,
+                    let response: Value = match serde_json::from_str(line) {
+                        Ok(value) => value,
                         Err(_) => {
-                            self.drop_badjson += 1;
+                            self.drop_bad_json += 1;
                             self.log_probe(&format!(
                                 "drop#badjson total={} in={}",
-                                self.drop_badjson,
+                                self.drop_bad_json,
                                 line.chars().take(80).collect::<String>()
                             ));
                             continue;
                         }
                     };
-                    let msg_rid = match msg.get("request_id").and_then(|v| v.as_u64()) {
-                        Some(id) => id,
-                        None => {
-                            self.drop_noid += 1;
-                            let mt = match msg.get("type").and_then(|v| v.as_str()) {
-                                Some(t) => t,
-                                None => "?",
-                            };
-                            self.log_probe(&format!(
-                                "drop#noid total={} type={} line={}",
-                                self.drop_noid,
-                                mt,
-                                line.chars().take(80).collect::<String>()
-                            ));
-                            continue;
-                        }
-                    };
-                    if msg_rid == rid {
-                        break Ok(msg);
+                    let response_request_id =
+                        match response.get("request_id").and_then(|v| v.as_u64()) {
+                            Some(id) => id,
+                            None => {
+                                self.drop_no_id += 1;
+                                let message_type =
+                                    response.get("type").and_then(|v| v.as_str()).unwrap_or("?");
+                                self.log_probe(&format!(
+                                    "drop#noid total={} type={} line={}",
+                                    self.drop_no_id,
+                                    message_type,
+                                    line.chars().take(80).collect::<String>()
+                                ));
+                                continue;
+                            }
+                        };
+                    if response_request_id == request_id {
+                        break Ok(response);
                     }
-                    self.drop_stray(msg_rid);
+                    self.drop_stray(response_request_id);
                 }
                 Err(e) => break Err(format!("读取响应失败：{e}")),
             }
@@ -187,45 +187,45 @@ impl HostBridge {
     }
 
     fn log_probe(&self, entry: &str) {
-        let now = std::time::SystemTime::now()
+        let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis())
+            .map(|duration| duration.as_millis())
             .unwrap_or(0);
-        if let Some(f) = self.probe_log.get() {
-            let mut f = match f.try_clone() {
-                Ok(x) => x,
+        if let Some(file) = self.probe_log.get() {
+            let mut file = match file.try_clone() {
+                Ok(cloned) => cloned,
                 Err(_) => return,
             };
-            let _ = writeln!(f, "[{now}] {entry}");
-            let _ = f.flush();
+            let _ = writeln!(file, "[{timestamp}] {entry}");
+            let _ = file.flush();
             return;
         }
         let dir = std::path::Path::new(&self.area).join("logs");
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("shell-probe.ndjson");
-        let ok = std::fs::OpenOptions::new()
+        let opened = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(&path);
-        if let Ok(f) = ok {
-            if self.probe_log.set(f).is_ok() {
-                if let Some(f) = self.probe_log.get() {
-                    let mut f = match f.try_clone() {
-                        Ok(x) => x,
+        if let Ok(file) = opened {
+            if self.probe_log.set(file).is_ok() {
+                if let Some(file) = self.probe_log.get() {
+                    let mut file = match file.try_clone() {
+                        Ok(cloned) => cloned,
                         Err(_) => return,
                     };
-                    let _ = writeln!(f, "[{now}] {entry}");
-                    let _ = f.flush();
+                    let _ = writeln!(file, "[{timestamp}] {entry}");
+                    let _ = file.flush();
                 }
             }
         }
     }
 
-    fn drop_stray(&mut self, rid: u64) {
-        self.drop_nomatch += 1;
+    fn drop_stray(&mut self, request_id: u64) {
+        self.drop_no_match += 1;
         self.log_probe(&format!(
-            "drop#nomatch rid={rid} total={}",
-            self.drop_nomatch
+            "drop#nomatch rid={request_id} total={}",
+            self.drop_no_match
         ));
     }
 }
@@ -258,16 +258,16 @@ pub fn run() {
         //    Windows: %LOCALAPPDATA%/YoruPrism/.yoruprism-data
         //    macOS:   ~/Library/Application Support/com.yoruprism.ai-companion/.yoruprism-data
         //    Linux:   ~/.config/YoruPrism/.yoruprism-data
-        if let Some(base) = dirs::data_local_dir().or_else(|| dirs::config_dir()) {
+        if let Some(base) = dirs::data_local_dir().or_else(dirs::config_dir) {
             let data_dir = base.join("YoruPrism");
             if data_dir.exists() || std::fs::create_dir_all(&data_dir).is_ok() {
                 return data_dir.join(DEFAULT_AREA).to_string_lossy().to_string();
             }
         }
         if let Ok(manifest) = std::env::var("CARGO_MANIFEST_DIR") {
-            let m = manifest.trim();
-            if !m.is_empty() && std::path::Path::new(m).is_dir() {
-                return std::path::PathBuf::from(m)
+            let manifest_dir = manifest.trim();
+            if !manifest_dir.is_empty() && std::path::Path::new(manifest_dir).is_dir() {
+                return std::path::PathBuf::from(manifest_dir)
                     .join(DEFAULT_AREA)
                     .to_string_lossy()
                     .to_string();
@@ -291,10 +291,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(bridge)
         .setup(|app| {
-            if let Ok(rd) = app.path().resource_dir() {
+            if let Ok(resource_dir) = app.path().resource_dir() {
                 let bridge = app.state::<Arc<StdMutex<HostBridge>>>();
                 let mut guard = bridge.lock().unwrap_or_else(|e| e.into_inner());
-                guard.resource_dir = Some(rd);
+                guard.resource_dir = Some(resource_dir);
             }
             Ok(())
         })

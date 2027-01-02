@@ -26,7 +26,8 @@ impl Scope {
 
     pub fn provide(&mut self, kind: ScopeKind, name: impl Into<String>, value: impl Into<String>) {
         let name = name.into();
-        self.provided.retain(|r| r.kind != kind || r.name != name);
+        self.provided
+            .retain(|entry| entry.kind != kind || entry.name != name);
         self.provided.push(ScopedRef {
             kind,
             name,
@@ -37,8 +38,8 @@ impl Scope {
     pub fn get(&self, kind: ScopeKind, name: &str) -> Option<&str> {
         self.provided
             .iter()
-            .find(|r| r.kind == kind && r.name == name)
-            .map(|r| r.value.as_str())
+            .find(|entry| entry.kind == kind && entry.name == name)
+            .map(|entry| entry.value.as_str())
     }
 
     pub fn len(&self) -> usize {

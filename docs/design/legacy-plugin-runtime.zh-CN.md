@@ -108,7 +108,7 @@ python sidecar 协议：启动即向 stdout 打一行 `plugin.ready`（ capabili
   → worker 线程 run_reply_batch：
       ├─ 合并窗口（同会话连发并成一批，只回一次）
       ├─ ChatCollector.collect("system/combined", query)   ← 向量召回/记忆回注
-      │    经 set_assembler_view 注入的最小共享快照，后台限时降级
+      │    经 set_collector_view 注入的最小共享快照，后台限时降级
       ├─ run_agent：function calling 循环（OpenAI tools 格式）
       │    工具沙箱 = tools.rs 内置 11 件（文件读写删/shell/进程/时间/…）
       │    超过 MAX_AGENT_ROUNDS 强制收尾；调用审计写 agent_audit.json

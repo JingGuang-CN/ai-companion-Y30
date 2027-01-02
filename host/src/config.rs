@@ -186,7 +186,7 @@ pub struct ConfigManager {
 impl ConfigManager {
     pub fn new(area: &str) -> Self {
         let config = match Self::load(area) {
-            Ok(c) => c,
+            Ok(config) => config,
             Err(_) => default_config(),
         };
         Self {
@@ -198,8 +198,8 @@ impl ConfigManager {
     fn load(area: &str) -> Result<Value, String> {
         let path = PathBuf::from(area).join("config.json");
         let content = fs::read_to_string(&path).map_err(|e| format!("读取配置失败: {e}"))?;
-        let v = parse(&content).map_err(|e| format!("解析配置失败: {e}"))?;
-        Ok(v)
+        let value = parse(&content).map_err(|e| format!("解析配置失败: {e}"))?;
+        Ok(value)
     }
 
     fn save(&self) -> Result<(), String> {
@@ -207,10 +207,10 @@ impl ConfigManager {
             return Ok(());
         }
         let path = PathBuf::from(&self.area).join("config.json");
-        let tmp = format!("{}.tmp", path.display());
+        let temp_path = format!("{}.tmp", path.display());
         let content = to_string(&self.config);
-        fs::write(&tmp, content).map_err(|e| format!("写配置失败: {e}"))?;
-        fs::rename(&tmp, &path).map_err(|e| format!("保存配置失败: {e}"))?;
+        fs::write(&temp_path, content).map_err(|e| format!("写配置失败: {e}"))?;
+        fs::rename(&temp_path, &path).map_err(|e| format!("保存配置失败: {e}"))?;
         Ok(())
     }
 
@@ -222,12 +222,12 @@ impl ConfigManager {
         match &self.config {
             Value::Obj(fields) => fields
                 .iter()
-                .find(|(k, _)| k == "plugins")
-                .and_then(|(_, v)| match v {
-                    Value::Obj(p) => p
+                .find(|(key, _)| key == "plugins")
+                .and_then(|(_, value)| match value {
+                    Value::Obj(plugins) => plugins
                         .iter()
-                        .find(|(k, _)| k == plugin_id)
-                        .map(|(_, v)| v.clone()),
+                        .find(|(key, _)| key == plugin_id)
+                        .map(|(_, value)| value.clone()),
                     _ => None,
                 })
                 .unwrap_or(Value::Obj(vec![])),
@@ -246,9 +246,9 @@ impl ConfigManager {
         match &self.config {
             Value::Obj(fields) => fields
                 .iter()
-                .find(|(k, _)| k == "plugins")
-                .and_then(|(_, v)| match v {
-                    Value::Obj(p) => Some(p.clone()),
+                .find(|(key, _)| key == "plugins")
+                .and_then(|(_, value)| match value {
+                    Value::Obj(plugins) => Some(plugins.clone()),
                     _ => None,
                 })
                 .unwrap_or_default(),
@@ -265,13 +265,13 @@ impl ConfigManager {
         };
         let target = plugin_ns_mut(&mut self.config, plugin_id)
             .ok_or_else(|| "配置结构异常，无法写入插件命名空间".to_string())?;
-        let updates_vec: Vec<(String, Value)> = updates
+        let entries: Vec<(String, Value)> = updates
             .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
+            .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
-        for (k, v) in updates_vec {
-            target.retain(|(kk, _)| kk != &k);
-            target.push((k, v));
+        for (key, value) in entries {
+            target.retain(|(existing_key, _)| existing_key != &key);
+            target.push((key, value));
         }
         self.save()
     }
@@ -281,13 +281,13 @@ impl ConfigManager {
             return Err("配置更新必须是对象".to_string());
         };
         if let Value::Obj(ref mut current) = self.config {
-            let updates_vec: Vec<(String, Value)> = updates
+            let entries: Vec<(String, Value)> = updates
                 .iter()
-                .map(|(k, v)| (k.clone(), v.clone()))
+                .map(|(key, value)| (key.clone(), value.clone()))
                 .collect();
-            for (k, v) in updates_vec {
-                current.retain(|(kk, _)| *kk != k);
-                current.push((k, v));
+            for (key, value) in entries {
+                current.retain(|(existing_key, _)| *existing_key != key);
+                current.push((key, value));
             }
         }
         self.save()?;
@@ -306,23 +306,23 @@ fn plugin_ns_mut<'a>(
     plugin_id: &str,
 ) -> Option<&'a mut Vec<(String, Value)>> {
     let fields = match config {
-        Value::Obj(f) => f,
+        Value::Obj(fields) => fields,
         _ => return None,
     };
-    if !fields.iter().any(|(k, _)| k == "plugins") {
+    if !fields.iter().any(|(key, _)| key == "plugins") {
         fields.push(("plugins".into(), Value::Obj(vec![])));
     }
-    let plugins_idx = fields.iter().position(|(k, _)| k == "plugins")?;
+    let plugins_idx = fields.iter().position(|(key, _)| key == "plugins")?;
     let plugins = match &mut fields[plugins_idx].1 {
-        Value::Obj(p) => p,
+        Value::Obj(plugins) => plugins,
         _ => return None,
     };
-    if !plugins.iter().any(|(k, _)| k == plugin_id) {
+    if !plugins.iter().any(|(key, _)| key == plugin_id) {
         plugins.push((plugin_id.to_string(), Value::Obj(vec![])));
     }
-    let ns_idx = plugins.iter().position(|(k, _)| k == plugin_id)?;
+    let ns_idx = plugins.iter().position(|(key, _)| key == plugin_id)?;
     match &mut plugins[ns_idx].1 {
-        Value::Obj(o) => Some(o),
+        Value::Obj(namespace) => Some(namespace),
         _ => None,
     }
 }
@@ -333,9 +333,9 @@ mod tests {
 
     #[test]
     fn default_config_has_expected_keys() {
-        let c = default_config();
-        assert!(c.get("theme").is_some());
-        assert!(c.get("language").is_some());
+        let config = default_config();
+        assert!(config.get("theme").is_some());
+        assert!(config.get("language").is_some());
     }
 
     #[test]
@@ -346,16 +346,17 @@ mod tests {
             .into_owned();
         let _ = fs::create_dir_all(&area);
         {
-            let mut mgr = ConfigManager::new(&area);
-            let before = mgr.get();
+            let mut manager = ConfigManager::new(&area);
+            let before = manager.get();
             assert_eq!(before.get("theme").unwrap().as_str(), Some("default"));
 
-            mgr.set(&Value::Obj(vec![(
-                "theme".into(),
-                Value::Str("dark".into()),
-            )]))
-            .unwrap();
-            let after = mgr.get();
+            manager
+                .set(&Value::Obj(vec![(
+                    "theme".into(),
+                    Value::Str("dark".into()),
+                )]))
+                .unwrap();
+            let after = manager.get();
             assert_eq!(after.get("theme").unwrap().as_str(), Some("dark"));
         }
         let _ = fs::remove_dir_all(&area);
@@ -369,15 +370,16 @@ mod tests {
             .into_owned();
         let _ = fs::create_dir_all(&area);
         {
-            let mut mgr = ConfigManager::new(&area);
-            mgr.set(&Value::Obj(vec![(
-                "theme".into(),
-                Value::Str("dark".into()),
-            )]))
-            .unwrap();
-            mgr.reset().unwrap();
-            let c = mgr.get();
-            assert_eq!(c.get("theme").unwrap().as_str(), Some("default"));
+            let mut manager = ConfigManager::new(&area);
+            manager
+                .set(&Value::Obj(vec![(
+                    "theme".into(),
+                    Value::Str("dark".into()),
+                )]))
+                .unwrap();
+            manager.reset().unwrap();
+            let config = manager.get();
+            assert_eq!(config.get("theme").unwrap().as_str(), Some("default"));
         }
         let _ = fs::remove_dir_all(&area);
     }
@@ -390,30 +392,38 @@ mod tests {
             .into_owned();
         let _ = fs::create_dir_all(&area);
         {
-            let mut mgr = ConfigManager::new(&area);
-            assert_eq!(mgr.get_ns("plug-a"), Value::Obj(vec![]));
-            assert_eq!(mgr.get_ns_key("plug-a", "x"), Value::Null);
+            let mut manager = ConfigManager::new(&area);
+            assert_eq!(manager.get_ns("plug-a"), Value::Obj(vec![]));
+            assert_eq!(manager.get_ns_key("plug-a", "x"), Value::Null);
 
-            mgr.set_ns(
-                "plug-a",
-                &Value::Obj(vec![
-                    ("greeting".into(), Value::Str("hi".into())),
-                    ("tick".into(), Value::Num(1.0)),
-                ]),
-            )
-            .unwrap();
-            mgr.set_ns(
-                "plug-b",
-                &Value::Obj(vec![("greeting".into(), Value::Str("yo".into()))]),
-            )
-            .unwrap();
+            manager
+                .set_ns(
+                    "plug-a",
+                    &Value::Obj(vec![
+                        ("greeting".into(), Value::Str("hi".into())),
+                        ("tick".into(), Value::Num(1.0)),
+                    ]),
+                )
+                .unwrap();
+            manager
+                .set_ns(
+                    "plug-b",
+                    &Value::Obj(vec![("greeting".into(), Value::Str("yo".into()))]),
+                )
+                .unwrap();
 
-            assert_eq!(mgr.get_ns_key("plug-a", "greeting").as_str(), Some("hi"));
-            assert_eq!(mgr.get_ns_key("plug-b", "greeting").as_str(), Some("yo"));
-            assert_eq!(mgr.get_ns_key("plug-a", "nope"), Value::Null);
+            assert_eq!(
+                manager.get_ns_key("plug-a", "greeting").as_str(),
+                Some("hi")
+            );
+            assert_eq!(
+                manager.get_ns_key("plug-b", "greeting").as_str(),
+                Some("yo")
+            );
+            assert_eq!(manager.get_ns_key("plug-a", "nope"), Value::Null);
 
-            let all = mgr.all_ns();
-            let ids: Vec<&str> = all.iter().map(|(k, _)| k.as_str()).collect();
+            let all = manager.all_ns();
+            let ids: Vec<&str> = all.iter().map(|(key, _)| key.as_str()).collect();
             assert!(ids.contains(&"plug-a") && ids.contains(&"plug-b"));
             assert_eq!(all.len(), 2);
         }
@@ -428,42 +438,44 @@ mod tests {
             .into_owned();
         let _ = fs::create_dir_all(&area);
         {
-            let mut mgr = ConfigManager::new(&area);
-            mgr.set_ns(
-                "plug-p",
-                &Value::Obj(vec![
-                    ("a".into(), Value::Str("1".into())),
-                    ("b".into(), Value::Str("2".into())),
-                ]),
-            )
-            .unwrap();
+            let mut manager = ConfigManager::new(&area);
+            manager
+                .set_ns(
+                    "plug-p",
+                    &Value::Obj(vec![
+                        ("a".into(), Value::Str("1".into())),
+                        ("b".into(), Value::Str("2".into())),
+                    ]),
+                )
+                .unwrap();
         }
         {
-            let mut mgr = ConfigManager::new(&area);
-            assert_eq!(mgr.get_ns_key("plug-p", "a").as_str(), Some("1"));
-            mgr.set_ns(
-                "plug-p",
-                &Value::Obj(vec![
-                    ("b".into(), Value::Str("22".into())),
-                    ("c".into(), Value::Bool(true)),
-                ]),
-            )
-            .unwrap();
-            assert_eq!(mgr.get_ns_key("plug-p", "a").as_str(), Some("1"));
-            assert_eq!(mgr.get_ns_key("plug-p", "b").as_str(), Some("22"));
-            assert_eq!(mgr.get_ns_key("plug-p", "c").as_bool(), Some(true));
+            let mut manager = ConfigManager::new(&area);
+            assert_eq!(manager.get_ns_key("plug-p", "a").as_str(), Some("1"));
+            manager
+                .set_ns(
+                    "plug-p",
+                    &Value::Obj(vec![
+                        ("b".into(), Value::Str("22".into())),
+                        ("c".into(), Value::Bool(true)),
+                    ]),
+                )
+                .unwrap();
+            assert_eq!(manager.get_ns_key("plug-p", "a").as_str(), Some("1"));
+            assert_eq!(manager.get_ns_key("plug-p", "b").as_str(), Some("22"));
+            assert_eq!(manager.get_ns_key("plug-p", "c").as_bool(), Some(true));
         }
         {
-            let mgr = ConfigManager::new(&area);
-            assert_eq!(mgr.get_ns_key("plug-p", "b").as_str(), Some("22"));
+            let manager = ConfigManager::new(&area);
+            assert_eq!(manager.get_ns_key("plug-p", "b").as_str(), Some("22"));
         }
         let _ = fs::remove_dir_all(&area);
     }
 
     #[test]
     fn ns_empty_id_rejected() {
-        let mut mgr = ConfigManager::new("");
-        let r = mgr.set_ns("", &Value::Obj(vec![]));
-        assert!(r.is_err());
+        let mut manager = ConfigManager::new("");
+        let result = manager.set_ns("", &Value::Obj(vec![]));
+        assert!(result.is_err());
     }
 }

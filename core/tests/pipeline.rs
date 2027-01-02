@@ -21,17 +21,17 @@ fn pipeline_submit_assigns_sequence() {
     let mut pipeline = ExtensionPipeline::new();
     let owner = ActivationId(1);
 
-    let a1 = pipeline.submit(
+    let action_a = pipeline.submit(
         owner,
         action("chat.message", Operation::Append, "plugin-a", 10),
     );
-    let a2 = pipeline.submit(
+    let action_b = pipeline.submit(
         owner,
         action("chat.message", Operation::Append, "plugin-b", 20),
     );
 
-    assert_eq!(a1.sequence, 0);
-    assert_eq!(a2.sequence, 1);
+    assert_eq!(action_a.sequence, 0);
+    assert_eq!(action_b.sequence, 1);
     assert_eq!(pipeline.len(), 2);
 }
 
@@ -168,11 +168,11 @@ fn pipeline_revert_one() {
     let mut pipeline = ExtensionPipeline::new();
     let owner = ActivationId(1);
 
-    let a1 = pipeline.submit(
+    let action_a = pipeline.submit(
         owner,
         action("chat.message", Operation::Append, "plugin-a", 10),
     );
-    let a2 = pipeline.submit(
+    let action_b = pipeline.submit(
         owner,
         action("chat.message", Operation::Append, "plugin-b", 20),
     );
@@ -180,11 +180,11 @@ fn pipeline_revert_one() {
     assert_eq!(pipeline.len(), 2);
 
     let reverted = pipeline.revert_one(owner).unwrap();
-    assert_eq!(reverted.sequence, a2.sequence);
+    assert_eq!(reverted.sequence, action_b.sequence);
     assert_eq!(pipeline.len(), 1);
 
     let reverted = pipeline.revert_one(owner).unwrap();
-    assert_eq!(reverted.sequence, a1.sequence);
+    assert_eq!(reverted.sequence, action_a.sequence);
     assert_eq!(pipeline.len(), 0);
 
     assert!(pipeline.revert_one(owner).is_none());
@@ -305,18 +305,18 @@ fn pipeline_phase_ordering() {
     let mut pipeline = ExtensionPipeline::new();
     let owner = ActivationId(1);
 
-    let mut a1 = action("chat.message", Operation::Append, "plugin-a", 10);
-    a1.phase = Phase::AfterRender;
+    let mut action_a = action("chat.message", Operation::Append, "plugin-a", 10);
+    action_a.phase = Phase::AfterRender;
 
-    let mut a2 = action("chat.message", Operation::Append, "plugin-b", 10);
-    a2.phase = Phase::BeforeRender;
+    let mut action_b = action("chat.message", Operation::Append, "plugin-b", 10);
+    action_b.phase = Phase::BeforeRender;
 
-    let mut a3 = action("chat.message", Operation::Append, "plugin-c", 10);
-    a3.phase = Phase::OnAction;
+    let mut action_c = action("chat.message", Operation::Append, "plugin-c", 10);
+    action_c.phase = Phase::OnAction;
 
-    pipeline.submit(owner, a1);
-    pipeline.submit(owner, a2);
-    pipeline.submit(owner, a3);
+    pipeline.submit(owner, action_a);
+    pipeline.submit(owner, action_b);
+    pipeline.submit(owner, action_c);
 
     let resolved = pipeline.resolve("chat.message");
 
@@ -333,20 +333,26 @@ fn pipeline_paused_owner_actions_hidden_from_resolve() {
 
     let paused = Rc::new(RefCell::new(HashSet::new()));
     let mut pipeline = ExtensionPipeline::with_paused_owners(Rc::clone(&paused));
-    let a = ActivationId(1);
-    let b = ActivationId(2);
+    let owner_a = ActivationId(1);
+    let owner_b = ActivationId(2);
 
-    pipeline.submit(a, action("chat.message", Operation::Append, "plugin-a", 10));
-    pipeline.submit(b, action("chat.message", Operation::Append, "plugin-b", 10));
+    pipeline.submit(
+        owner_a,
+        action("chat.message", Operation::Append, "plugin-a", 10),
+    );
+    pipeline.submit(
+        owner_b,
+        action("chat.message", Operation::Append, "plugin-b", 10),
+    );
 
     assert_eq!(pipeline.resolve("chat.message").ordered.len(), 2);
 
-    paused.borrow_mut().insert(a);
-    let res = pipeline.resolve("chat.message");
-    assert_eq!(res.ordered.len(), 1);
-    assert_eq!(res.ordered[0].source_plugin, "plugin-b");
+    paused.borrow_mut().insert(owner_a);
+    let resolved = pipeline.resolve("chat.message");
+    assert_eq!(resolved.ordered.len(), 1);
+    assert_eq!(resolved.ordered[0].source_plugin, "plugin-b");
 
-    paused.borrow_mut().remove(&a);
+    paused.borrow_mut().remove(&owner_a);
     assert_eq!(pipeline.resolve("chat.message").ordered.len(), 2);
 }
 
@@ -377,9 +383,9 @@ fn pipeline_permanent_lifetime_via_submit_stays_host_resident() {
     let owner = ActivationId(1);
     let mut pipeline = ExtensionPipeline::new();
 
-    let mut perm = action("chat.message", Operation::Append, "host-meta", 0);
-    perm.lifetime = ExtensionLifetime::Permanent;
-    pipeline.submit(owner, perm);
+    let mut permanent_action = action("chat.message", Operation::Append, "host-meta", 0);
+    permanent_action.lifetime = ExtensionLifetime::Permanent;
+    pipeline.submit(owner, permanent_action);
     pipeline.submit(
         owner,
         action("chat.message", Operation::Append, "plugin-a", 10),
@@ -399,10 +405,10 @@ fn pipeline_permanent_lifetime_via_submit_stays_host_resident() {
 #[test]
 fn pipeline_submit_permanent_enforces_lifetime() {
     let mut pipeline = ExtensionPipeline::new();
-    let mut a = action("chat.message", Operation::Append, "x", 0);
-    a.lifetime = ExtensionLifetime::Temporary;
+    let mut submitted_action = action("chat.message", Operation::Append, "x", 0);
+    submitted_action.lifetime = ExtensionLifetime::Temporary;
 
-    let returned = pipeline.submit_permanent(a);
+    let returned = pipeline.submit_permanent(submitted_action);
     assert_eq!(returned.lifetime, ExtensionLifetime::Permanent);
     assert_eq!(pipeline.permanent_len(), 1);
 }

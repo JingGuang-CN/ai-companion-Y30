@@ -21,8 +21,8 @@ pub struct WatchToken(pub usize);
 
 #[derive(Default)]
 pub struct CapabilityBus {
-    subs: std::collections::HashMap<Capability, Vec<(WatchToken, Observer)>>,
-    next: usize,
+    subscribers: std::collections::HashMap<Capability, Vec<(WatchToken, Observer)>>,
+    next_token: usize,
 }
 
 impl CapabilityBus {
@@ -31,9 +31,9 @@ impl CapabilityBus {
     }
 
     pub fn watch(&mut self, capability: Capability, observer: Observer) -> WatchToken {
-        let token = WatchToken(self.next);
-        self.next += 1;
-        self.subs
+        let token = WatchToken(self.next_token);
+        self.next_token += 1;
+        self.subscribers
             .entry(capability)
             .or_default()
             .push((token, observer));
@@ -41,25 +41,30 @@ impl CapabilityBus {
     }
 
     pub fn unwatch(&mut self, capability: &Capability, token: WatchToken) {
-        if let Some(list) = self.subs.get_mut(capability) {
-            list.retain(|(t, _)| *t != token);
+        if let Some(list) = self.subscribers.get_mut(capability) {
+            list.retain(|(candidate, _)| *candidate != token);
         }
     }
 
     pub fn publish(&mut self, change: &CapabilityChange) {
-        if let Some(list) = self.subs.get_mut(&change.capability) {
-            for (_, obs) in list.iter_mut() {
-                obs(change);
+        if let Some(list) = self.subscribers.get_mut(&change.capability) {
+            for (_, observer) in list.iter_mut() {
+                observer(change);
             }
         }
     }
 
     pub fn watched_capabilities(&self) -> usize {
-        self.subs.values().filter(|v| !v.is_empty()).count()
+        self.subscribers
+            .values()
+            .filter(|list| !list.is_empty())
+            .count()
     }
 
     pub fn subscribers_of(&self, capability: &Capability) -> usize {
-        self.subs.get(capability).map_or(0, |list| list.len())
+        self.subscribers
+            .get(capability)
+            .map_or(0, |list| list.len())
     }
 }
 
@@ -72,29 +77,29 @@ mod tests {
         use std::cell::RefCell;
         use std::rc::Rc;
         let mut bus = CapabilityBus::new();
-        let cap = Capability("core.store".into());
+        let capability = Capability("core.store".into());
         let seen = Rc::new(RefCell::new(Vec::new()));
-        let seen_c = Rc::clone(&seen);
+        let seen_clone = Rc::clone(&seen);
         let token = bus.watch(
-            cap.clone(),
-            Box::new(move |e| seen_c.borrow_mut().push(e.kind)),
+            capability.clone(),
+            Box::new(move |change| seen_clone.borrow_mut().push(change.kind)),
         );
 
         bus.publish(&CapabilityChange {
-            capability: cap.clone(),
+            capability: capability.clone(),
             kind: ChangeKind::Added,
         });
         assert_eq!(*seen.borrow(), vec![ChangeKind::Added]);
 
         bus.publish(&CapabilityChange {
-            capability: cap.clone(),
+            capability: capability.clone(),
             kind: ChangeKind::Removed,
         });
         assert_eq!(*seen.borrow(), vec![ChangeKind::Added, ChangeKind::Removed]);
 
-        bus.unwatch(&cap, token);
+        bus.unwatch(&capability, token);
         bus.publish(&CapabilityChange {
-            capability: cap,
+            capability,
             kind: ChangeKind::Added,
         });
         assert_eq!(seen.borrow().len(), 2);

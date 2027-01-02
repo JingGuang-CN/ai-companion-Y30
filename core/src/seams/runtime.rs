@@ -65,25 +65,25 @@ impl ViewDriver for BuiltinDriver {
     fn render(&self, node: &ContentNode) -> Result<RenderKey, String> {
         use ContentNode::*;
         match node {
-            Text(s) => Ok(RenderKey::Text(s.clone())),
-            Markdown(s) => Ok(RenderKey::Markdown(s.clone())),
-            HtmlFragment(s) => Ok(RenderKey::Panel {
-                document: format!("<!doctype html><div>{s}</div>"),
+            Text(text) => Ok(RenderKey::Text(text.clone())),
+            Markdown(text) => Ok(RenderKey::Markdown(text.clone())),
+            HtmlFragment(html) => Ok(RenderKey::Panel {
+                document: format!("<!doctype html><div>{html}</div>"),
             }),
-            IframePanel(doc) => Ok(RenderKey::Panel {
-                document: doc.clone(),
+            IframePanel(document) => Ok(RenderKey::Panel {
+                document: document.clone(),
             }),
-            Image(src) => Ok(RenderKey::Media {
+            Image(source) => Ok(RenderKey::Media {
                 mime: "image/*",
-                src: src.clone(),
+                src: source.clone(),
             }),
-            Video(src) => Ok(RenderKey::Media {
+            Video(source) => Ok(RenderKey::Media {
                 mime: "video/*",
-                src: src.clone(),
+                src: source.clone(),
             }),
-            AudioControl(src) => Ok(RenderKey::Media {
+            AudioControl(source) => Ok(RenderKey::Media {
                 mime: "audio/*",
-                src: src.clone(),
+                src: source.clone(),
             }),
             Button { label, action } => Ok(RenderKey::Control {
                 kind: "button",
@@ -126,29 +126,29 @@ impl<D: ViewDriver> RunCoordinator<D> {
         Self { driver }
     }
 
-    pub fn run(&self, pl: &ExtensionPipeline, target: &str) -> Run {
-        let res = pl.resolve(target);
-        let mut out = Run::default();
-        for a in res.ordered {
-            match self.driver.render(&a.content) {
-                Ok(render_key) => out.frames.push(Frame {
-                    source: a.source_plugin.clone(),
-                    sequence: a.sequence,
-                    target: a.target.clone(),
-                    operation: a.operation,
-                    phase: a.phase,
+    pub fn run(&self, pipeline: &ExtensionPipeline, target: &str) -> Run {
+        let resolved = pipeline.resolve(target);
+        let mut run = Run::default();
+        for action in resolved.ordered {
+            match self.driver.render(&action.content) {
+                Ok(render_key) => run.frames.push(Frame {
+                    source: action.source_plugin.clone(),
+                    sequence: action.sequence,
+                    target: action.target.clone(),
+                    operation: action.operation,
+                    phase: action.phase,
                     render_key,
                 }),
-                Err(msg) => out.gaps.push(Gap {
-                    source: a.source_plugin.clone(),
-                    sequence: a.sequence,
-                    target: a.target.clone(),
-                    variant: variant_of(&a.content),
-                    message: msg,
+                Err(message) => run.gaps.push(Gap {
+                    source: action.source_plugin.clone(),
+                    sequence: action.sequence,
+                    target: action.target.clone(),
+                    variant: variant_of(&action.content),
+                    message,
                 }),
             }
         }
-        out
+        run
     }
 }
 

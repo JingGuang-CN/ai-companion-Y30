@@ -80,8 +80,8 @@ impl PluginActivation {
 
     pub fn dispose(&mut self, registry: &mut Registry) -> usize {
         let mut released = 0;
-        while let Some(h) = self.handles.pop() {
-            if registry.unregister(&h) {
+        while let Some(handle) = self.handles.pop() {
+            if registry.unregister(&handle) {
                 released += 1;
             }
         }
@@ -91,21 +91,21 @@ impl PluginActivation {
     }
 
     pub fn dispose_detailed(&mut self, registry: &mut Registry) -> Disposed {
-        let mut d = Disposed::default();
-        while let Some(h) = self.handles.pop() {
-            if !registry.unregister(&h) {
+        let mut disposed = Disposed::default();
+        while let Some(handle) = self.handles.pop() {
+            if !registry.unregister(&handle) {
                 continue;
             }
             use RegistrationKind::*;
-            match h.kind {
-                UiEntry | Overlay => d.ui += 1,
-                Service | Event | Prompts | Parser => d.resource += 1,
-                Task | Sidecar => d.other += 1,
+            match handle.kind {
+                UiEntry | Overlay => disposed.ui += 1,
+                Service | Event | Prompts | Parser => disposed.resource += 1,
+                Task | Sidecar => disposed.other += 1,
             }
         }
         self.scope.clear();
         self.paused = false;
-        d
+        disposed
     }
 }
 

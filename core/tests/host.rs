@@ -30,12 +30,12 @@ fn specs() -> Vec<PluginSpec> {
 #[test]
 fn host_mount_and_unmount() {
     let mut host = HostAssembly::with_specs(specs());
-    let mut act = host.new_activation("test-plugin");
+    let mut activation = host.new_activation("test-plugin");
 
-    host.mount(&mut act).unwrap();
+    host.mount(&mut activation).unwrap();
 
     host.add_entry(
-        &mut act,
+        &mut activation,
         UiEntry {
             slot: "core.chat".into(),
             order: 10,
@@ -46,10 +46,10 @@ fn host_mount_and_unmount() {
     )
     .unwrap();
 
-    host.register_service(&mut act, "test.service", "Test service")
+    host.register_service(&mut activation, "test.service", "Test service")
         .unwrap();
 
-    let report = host.unmount(&mut act);
+    let report = host.unmount(&mut activation);
     assert_eq!(report.ui_released, 1);
     assert_eq!(report.resource_released, 1);
 }
@@ -57,13 +57,13 @@ fn host_mount_and_unmount() {
 #[test]
 fn host_mount_duplicate_id_rejected() {
     let mut host = HostAssembly::with_specs(specs());
-    let mut act1 = host.new_activation("plugin-1");
-    let id1 = act1.id();
+    let mut activation1 = host.new_activation("plugin-1");
+    let id1 = activation1.id();
 
-    host.mount(&mut act1).unwrap();
+    host.mount(&mut activation1).unwrap();
 
-    let mut act2 = yoruprism_core::seams::activation::PluginActivation::new(id1, "plugin-2");
-    let result = host.mount(&mut act2);
+    let mut activation2 = yoruprism_core::seams::activation::PluginActivation::new(id1, "plugin-2");
+    let result = host.mount(&mut activation2);
 
     match result {
         Err(RegisterError::ActivationIdInUse { id, plugin_id }) => {
@@ -77,11 +77,11 @@ fn host_mount_duplicate_id_rejected() {
 #[test]
 fn host_mount_paused_rejected() {
     let mut host = HostAssembly::with_specs(specs());
-    let mut act = host.new_activation("test-plugin");
+    let mut activation = host.new_activation("test-plugin");
 
-    act.pause();
+    activation.pause();
 
-    let result = host.mount(&mut act);
+    let result = host.mount(&mut activation);
 
     match result {
         Err(RegisterError::ActivationIdInUse { .. }) => {}
@@ -92,50 +92,50 @@ fn host_mount_paused_rejected() {
 #[test]
 fn host_unmount_idempotent() {
     let mut host = HostAssembly::with_specs(specs());
-    let mut act = host.new_activation("test-plugin");
+    let mut activation = host.new_activation("test-plugin");
 
-    host.mount(&mut act).unwrap();
-    host.register_service(&mut act, "test.service", "Test")
+    host.mount(&mut activation).unwrap();
+    host.register_service(&mut activation, "test.service", "Test")
         .unwrap();
 
-    let report1 = host.unmount(&mut act);
+    let report1 = host.unmount(&mut activation);
     assert_eq!(report1.resource_released, 1);
 
-    let report2 = host.unmount(&mut act);
+    let report2 = host.unmount(&mut activation);
     assert_eq!(report2.resource_released, 0);
 }
 
 #[test]
 fn host_dispose_returns_id() {
     let mut host = HostAssembly::with_specs(specs());
-    let mut act = host.new_activation("test-plugin");
-    let id = act.id();
+    let mut activation = host.new_activation("test-plugin");
+    let id = activation.id();
 
-    host.mount(&mut act).unwrap();
+    host.mount(&mut activation).unwrap();
 
-    let report = host.dispose(&mut act);
+    let report = host.dispose(&mut activation);
     assert_eq!(report.resource_released, 0);
 
-    let mut act2 = yoruprism_core::seams::activation::PluginActivation::new(id, "plugin-2");
-    host.mount(&mut act2).unwrap();
+    let mut activation2 = yoruprism_core::seams::activation::PluginActivation::new(id, "plugin-2");
+    host.mount(&mut activation2).unwrap();
 }
 
 #[test]
 fn host_pause_resume() {
     let mut host = HostAssembly::with_specs(specs());
-    let mut act = host.new_activation("test-plugin");
+    let mut activation = host.new_activation("test-plugin");
 
-    host.mount(&mut act).unwrap();
-    host.register_service(&mut act, "test.service", "Test")
+    host.mount(&mut activation).unwrap();
+    host.register_service(&mut activation, "test.service", "Test")
         .unwrap();
 
-    host.pause(&mut act);
-    assert!(act.is_paused());
+    host.pause(&mut activation);
+    assert!(activation.is_paused());
     assert_eq!(host.resources.services().len(), 0);
     assert_eq!(host.ui.entries_in("core.chat").len(), 0);
 
-    host.resume(&mut act);
-    assert!(!act.is_paused());
+    host.resume(&mut activation);
+    assert!(!activation.is_paused());
     assert_eq!(host.resources.services().len(), 1);
     assert_eq!(host.ui.entries_in("core.chat").len(), 0);
 }
@@ -173,14 +173,14 @@ fn host_readiness() {
 #[test]
 fn host_provided_capabilities() {
     let mut host = HostAssembly::with_specs(specs());
-    let mut act = host.new_activation("test-plugin");
+    let mut activation = host.new_activation("test-plugin");
 
-    host.mount(&mut act).unwrap();
-    host.register_service(&mut act, "core.store", "Core store")
+    host.mount(&mut activation).unwrap();
+    host.register_service(&mut activation, "core.store", "Core store")
         .unwrap();
 
-    let caps = host.provided_capabilities();
-    assert!(caps.contains(&Capability("core.store".into())));
+    let capabilities = host.provided_capabilities();
+    assert!(capabilities.contains(&Capability("core.store".into())));
 }
 
 #[test]
@@ -197,12 +197,12 @@ fn host_render_unknown_anchor_gap() {
 #[test]
 fn host_render_known_anchor() {
     let mut host = HostAssembly::with_specs(specs());
-    let mut act = host.new_activation("test-plugin");
+    let mut activation = host.new_activation("test-plugin");
 
-    host.mount(&mut act).unwrap();
+    host.mount(&mut activation).unwrap();
 
     host.pipeline.submit(
-        act.id(),
+        activation.id(),
         ContentAction {
             target: "chat.message".into(),
             operation: Operation::Append,
@@ -234,11 +234,11 @@ fn host_add_anchor() {
 #[test]
 fn host_claim_layout() {
     let mut host = HostAssembly::with_specs(specs());
-    let mut act = host.new_activation("test-plugin");
+    let mut activation = host.new_activation("test-plugin");
 
-    host.mount(&mut act).unwrap();
+    host.mount(&mut activation).unwrap();
 
-    let req = LayoutRequest {
+    let request = LayoutRequest {
         target: "workspace.root".into(),
         region: yoruprism_core::seams::extend::Region::Left,
         preferred_size: 200,
@@ -249,7 +249,7 @@ fn host_claim_layout() {
         priority: yoruprism_core::seams::extend::LayoutPriority::Plugin,
     };
 
-    host.claim_layout(&mut act, req);
+    host.claim_layout(&mut activation, request);
 
     assert_eq!(host.layout.len(), 1);
 }
@@ -272,11 +272,11 @@ fn host_register_transform() {
 
     host.adopt("test.target", vec![ContentNode::Text("hello".into())]);
 
-    let mut act = host.new_activation("test-plugin");
-    host.mount(&mut act).unwrap();
+    let mut activation = host.new_activation("test-plugin");
+    host.mount(&mut activation).unwrap();
 
     host.pipeline.submit(
-        act.id(),
+        activation.id(),
         ContentAction {
             target: "test.target".into(),
             operation: Operation::Transform,
@@ -303,14 +303,14 @@ fn host_register_transform() {
 #[test]
 fn host_adopt_and_apply() {
     let mut host = HostAssembly::with_specs(specs());
-    let mut act = host.new_activation("test-plugin");
+    let mut activation = host.new_activation("test-plugin");
 
-    host.mount(&mut act).unwrap();
+    host.mount(&mut activation).unwrap();
 
     host.adopt("chat.message", vec![ContentNode::Text("original".into())]);
 
     host.pipeline.submit(
-        act.id(),
+        activation.id(),
         ContentAction {
             target: "chat.message".into(),
             operation: Operation::Append,
@@ -336,9 +336,9 @@ fn host_capability_events() {
     use std::rc::Rc;
 
     let mut host = HostAssembly::with_specs(specs());
-    let mut act = host.new_activation("test-plugin");
+    let mut activation = host.new_activation("test-plugin");
 
-    host.mount(&mut act).unwrap();
+    host.mount(&mut activation).unwrap();
 
     let seen = Rc::new(RefCell::new(Vec::new()));
     let seen_c = Rc::clone(&seen);
@@ -346,7 +346,7 @@ fn host_capability_events() {
         seen_c.borrow_mut().push(e.kind);
     });
 
-    host.register_service(&mut act, "cap_a", "Capability A")
+    host.register_service(&mut activation, "cap_a", "Capability A")
         .unwrap();
 
     assert_eq!(seen.borrow().len(), 1);
@@ -355,7 +355,7 @@ fn host_capability_events() {
         yoruprism_core::seams::events::ChangeKind::Added
     );
 
-    host.unmount(&mut act);
+    host.unmount(&mut activation);
 
     assert_eq!(seen.borrow().len(), 2);
     assert_eq!(
